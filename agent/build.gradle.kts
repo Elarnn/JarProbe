@@ -7,10 +7,11 @@
 //   (loaded by the bootstrap loader) can call it.
 
 val bootstrapSourceSet = sourceSets.create("bootstrap")
+val asmVersion = providers.gradleProperty("asmVersion").get()
 
 dependencies {
-    implementation("org.ow2.asm:asm:9.7")
-    implementation("org.ow2.asm:asm-tree:9.7")
+    implementation("org.ow2.asm:asm:$asmVersion")
+    implementation("org.ow2.asm:asm-tree:$asmVersion")
     // Recorder is needed by main only for compilation: at runtime it comes from the bootstrap classpath.
     compileOnly(bootstrapSourceSet.output)
 

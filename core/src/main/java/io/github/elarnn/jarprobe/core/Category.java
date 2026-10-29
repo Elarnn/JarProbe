@@ -7,5 +7,7 @@ public enum Category {
     PROCESS,
     CLASS_LOADING,
     REFLECTION,
-    OBFUSCATION
+    OBFUSCATION,
+    /** Information about the jar itself: Fabric/Forge mod metadata, entry points. */
+    METADATA
 }

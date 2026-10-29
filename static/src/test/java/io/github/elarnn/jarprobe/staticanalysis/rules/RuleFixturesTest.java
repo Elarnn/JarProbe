@@ -1,0 +1,90 @@
+package io.github.elarnn.jarprobe.staticanalysis.rules;
+
+import io.github.elarnn.jarprobe.core.Category;
+import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.RiskLevel;
+import io.github.elarnn.jarprobe.staticanalysis.ClassEntry;
+import io.github.elarnn.jarprobe.staticanalysis.fixtures.EncodedStrings;
+import io.github.elarnn.jarprobe.staticanalysis.fixtures.Fixtures;
+import io.github.elarnn.jarprobe.staticanalysis.fixtures.MethodReferences;
+import io.github.elarnn.jarprobe.staticanalysis.fixtures.ReflectionNames;
+import io.github.elarnn.jarprobe.staticanalysis.fixtures.Vector3;
+import org.junit.jupiter.api.Test;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Rules on fixture classes: real javac bytecode, including cases the rule must not flag. */
+class RuleFixturesTest {
+
+    @Test
+    void runtimeStringRuleDistinguishesConstantFromRuntimeNames() {
+        List<Finding> findings = new RuntimeStringRule().checkClass(Fixtures.entry(ReflectionNames.class));
+
+        Map<String, String> sourceByMethod = findings.stream().collect(Collectors.toMap(
+                Finding::methodName, f -> evidence(f, "nameSource=")));
+        assertEquals(Map.of(
+                "builderName", "результат StringBuilder.toString()",
+                "concatenatedName", "конкатенация строк",
+                "decodedName", "new String(…)",
+                "decryptedMethod", "результат ReflectionNames.decrypt()"), sourceByMethod);
+    }
+
+    @Test
+    void base64RuleDecodesHiddenUrlAndIgnoresLongClassNames() {
+        List<Finding> findings = new Base64BlobRule().checkClass(Fixtures.entry(EncodedStrings.class));
+
+        assertEquals(1, findings.size(), findings.toString());
+        Finding encoded = findings.get(0);
+        assertEquals("encodedUrl", encoded.methodName());
+        assertEquals(RiskLevel.HIGH, encoded.risk());
+        assertEquals("текст со ссылкой", evidence(encoded, "content="));
+        assertTrue(evidence(encoded, "preview=").startsWith("http://localhost:8080/jarprobe-fake-exfil"));
+    }
+
+    @Test
+    void obfuscatedNamesRuleIgnoresOrdinaryShortNames() {
+        assertTrue(new ObfuscatedNamesRule().checkClass(Fixtures.entry(Vector3.class)).isEmpty());
+    }
+
+    @Test
+    void obfuscatedNamesRuleFlagsNamesJavacCannotProduce() {
+        ClassNode classNode = new ClassNode();
+        classNode.name = "fixture/Payload";
+        classNode.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "if", "()V", null, null));
+        classNode.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "​run", "()V", null, null));
+        classNode.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "process", "()V", null, null));
+
+        List<Finding> findings = new ObfuscatedNamesRule().checkClass(new ClassEntry("fixture!/Payload.class", classNode));
+
+        assertEquals(1, findings.size(), findings.toString());
+        assertEquals(RiskLevel.MEDIUM, findings.get(0).risk());
+        assertEquals("if, \\u200Brun", evidence(findings.get(0), "names="));
+    }
+
+    @Test
+    void dangerousApiRuleSeesMethodReferences() {
+        List<Finding> findings = new DangerousApiCallRule().checkClass(Fixtures.entry(MethodReferences.class));
+
+        assertEquals(1, findings.size(), findings.toString());
+        Finding reference = findings.get(0);
+        assertEquals(Category.PROCESS, reference.category());
+        assertEquals("launcher", reference.methodName());
+        assertTrue(reference.description().startsWith("Ссылка на Runtime.exec()"), reference.description());
+    }
+
+    private static String evidence(Finding finding, String prefix) {
+        return finding.evidence().stream()
+                .filter(e -> e.startsWith(prefix))
+                .map(e -> e.substring(prefix.length()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("нет " + prefix + " в " + finding));
+    }
+}

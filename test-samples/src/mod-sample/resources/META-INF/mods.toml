@@ -1,0 +1,15 @@
+modLoader = "javafml"
+loaderVersion = "[47,)"
+license = "MIT"
+
+[[mods]]
+modId = "jarprobesample"
+version = "1.0.0"
+displayName = "JarProbe Sample Mod"
+description = '''
+Synthetic mod sample for JarProbe tests.
+modId = "not-a-real-key"
+'''
+
+[[mixins]]
+config = "jarprobe-sample.mixins.json"

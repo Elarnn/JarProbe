@@ -1,0 +1,84 @@
+package io.github.elarnn.jarprobe.staticanalysis;
+
+import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.RiskLevel;
+import io.github.elarnn.jarprobe.staticanalysis.fixtures.Fixtures;
+import io.github.elarnn.jarprobe.staticanalysis.fixtures.MethodReferences;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Archive traversal on jars assembled in memory: safety limits and non-standard content. */
+class JarScannerTest {
+
+    @TempDir
+    Path tempDir;
+
+    private final JarScanner scanner = JarScanner.withDefaultRules();
+
+    @Test
+    void stopsAtMaximumNestingDepth() throws IOException {
+        byte[] archive = zip("readme.txt", "innermost".getBytes(StandardCharsets.UTF_8));
+        for (int level = 0; level < JarScanner.MAX_DEPTH + 2; level++) {
+            archive = zip("inner.jar", archive);
+        }
+
+        List<Finding> findings = scan("deep.jar", archive);
+
+        Finding tooDeep = only(findings, "Архивы вложены глубже");
+        assertEquals(RiskLevel.MEDIUM, tooDeep.risk());
+    }
+
+    @Test
+    void scansClassHiddenUnderOtherExtension() throws IOException {
+        List<Finding> findings = scan("hidden.jar", zip("assets/data.bin", Fixtures.bytes(MethodReferences.class)));
+
+        assertEquals(RiskLevel.HIGH, only(findings, "Байткод класса спрятан").risk());
+        // A hidden class is still analyzed by the rules.
+        Finding exec = only(findings, "Ссылка на Runtime.exec()");
+        assertTrue(exec.evidence().contains("location=hidden.jar!/assets/data.bin"), exec.evidence().toString());
+    }
+
+    @Test
+    void reportsBrokenClassInsteadOfFailing() throws IOException {
+        byte[] broken = {(byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE, 0, 0, 0, 65, 1, 2, 3};
+
+        List<Finding> findings = scan("broken.jar", zip("Broken.class", broken));
+
+        assertEquals(1, findings.size(), findings.toString());
+        assertTrue(findings.get(0).description().startsWith("Класс не удалось разобрать"), findings.toString());
+    }
+
+    private List<Finding> scan(String fileName, byte[] archive) throws IOException {
+        Path jar = tempDir.resolve(fileName);
+        Files.write(jar, archive);
+        return scanner.scan(jar);
+    }
+
+    private static Finding only(List<Finding> findings, String descriptionPrefix) {
+        List<Finding> matching = findings.stream().filter(f -> f.description().startsWith(descriptionPrefix)).toList();
+        assertEquals(1, matching.size(), findings.toString());
+        return matching.get(0);
+    }
+
+    private static byte[] zip(String entryName, byte[] content) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry(entryName));
+            zip.write(content);
+            zip.closeEntry();
+        }
+        return bytes.toByteArray();
+    }
+}

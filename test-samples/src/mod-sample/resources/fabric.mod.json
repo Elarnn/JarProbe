@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "jarprobe-sample",
+  "version": "1.0.0",
+  "name": "JarProbe Sample Mod",
+  "description": "Synthetic mod sample for JarProbe tests",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["io.github.elarnn.jarprobe.samples.mod.ExampleMod"],
+    "client": [{"adapter": "default", "value": "io.github.elarnn.jarprobe.samples.mod.ExampleMod"}]
+  },
+  "mixins": ["jarprobe-sample.mixins.json"],
+  "jars": [{"file": "META-INF/jars/mod-lib.jar"}],
+  "depends": {"fabricloader": ">=0.15.0"}
+}
