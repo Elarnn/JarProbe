@@ -1,0 +1,144 @@
+package io.github.elarnn.jarprobe.agent;
+
+import io.github.elarnn.jarprobe.core.Category;
+import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.FindingJson;
+import io.github.elarnn.jarprobe.core.RiskLevel;
+import io.github.elarnn.jarprobe.core.Source;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+/**
+ * End-to-end check: a sample from test-samples is run in a separate JVM under the built agent.jar
+ * with the output=... argument, and the resulting file is read as core findings.
+ */
+class AgentOutputTest {
+
+    private static final Path AGENT_JAR = Path.of(System.getProperty("jarprobe.agentJar"));
+    private static final Path SAMPLES_DIR = Path.of(System.getProperty("jarprobe.samplesDir"));
+    private static final String SAMPLES_PACKAGE = "io.github.elarnn.jarprobe.samples.";
+
+    @TempDir
+    Path workDir;
+
+    @Test
+    void netSampleConnectionIsReported() throws Exception {
+        List<Finding> findings = runSample("net-sample");
+
+        Finding connect = single(findings, Category.NETWORK);
+        assertEquals(Source.DYNAMIC, connect.source());
+        assertEquals(RiskLevel.MEDIUM, connect.risk());
+        assertOrigin(connect, "net.NetSample", "main");
+        assertTrue(connect.evidence().containsAll(List.of("host=localhost", "port=8080")), connect.evidence().toString());
+    }
+
+    @Test
+    void fileSampleReportsEveryFileApi() throws Exception {
+        List<Finding> files = ofCategory(runSample("file-sample"), Category.FILE);
+
+        assertEquals(Set.of(
+                "via=java.nio.file.Files.newOutputStream",
+                "via=java.io.FileInputStream.open",
+                "via=java.io.RandomAccessFile.open",
+                "via=java.io.FileOutputStream.open",
+                "via=java.nio.file.Files.newByteChannel"), evidenceWithPrefix(files, "via="));
+        for (Finding file : files) {
+            assertOrigin(file, "file.FileSample", "main");
+        }
+        assertTrue(files.stream().anyMatch(f -> f.description().startsWith("Чтение файла") && f.description().endsWith("accounts.json")));
+    }
+
+    @Test
+    void execSampleReportsBothProcessApis() throws Exception {
+        List<Finding> processes = ofCategory(runSample("exec-sample"), Category.PROCESS);
+
+        assertEquals(2, processes.size());
+        for (Finding process : processes) {
+            assertEquals(RiskLevel.HIGH, process.risk());
+            assertOrigin(process, "exec.ExecSample", "main");
+            assertTrue(process.evidence().contains("command=[java, -version]"), process.evidence().toString());
+        }
+    }
+
+    @Test
+    void loaderSampleReportsDynamicClassesWithDumps() throws Exception {
+        List<Finding> findings = runSample("loader-sample");
+
+        List<Finding> defines = ofCategory(findings, Category.CLASS_LOADING);
+        assertEquals(3, defines.size());
+        for (Finding define : defines) {
+            assertEquals(RiskLevel.HIGH, define.risk());
+            Path dump = Path.of(evidenceValue(define, "dump="));
+            assertTrue(Files.isRegularFile(dump), "дамп не найден: " + dump);
+        }
+        assertOrigin(defines.get(0), "loader.LoaderSample$BytesClassLoader", "define");
+
+        List<Finding> reflection = ofCategory(findings, Category.REFLECTION);
+        assertEquals(4, reflection.size(), reflection.toString());
+        assertTrue(evidenceWithPrefix(reflection, "name=").contains(
+                "name=" + SAMPLES_PACKAGE + "loader.DynamicPayload"));
+    }
+
+    private List<Finding> runSample(String sample) throws IOException, InterruptedException {
+        Path events = workDir.resolve("events.jsonl");
+        Path log = workDir.resolve("output.log");
+        String java = ProcessHandle.current().info().command().orElseThrow();
+        Process process = new ProcessBuilder(java,
+                "-javaagent:" + AGENT_JAR + "=output=" + events,
+                "-jar", SAMPLES_DIR.resolve(sample + ".jar").toString())
+                .directory(workDir.toFile())
+                .redirectErrorStream(true)
+                .redirectOutput(log.toFile())
+                .start();
+        if (!process.waitFor(60, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            fail(sample + " не завершился за 60 секунд:\n" + Files.readString(log));
+        }
+        if (process.exitValue() != 0) {
+            fail(sample + " завершился с кодом " + process.exitValue() + ":\n" + Files.readString(log));
+        }
+        return FindingJson.readLines(events);
+    }
+
+    private static void assertOrigin(Finding finding, String sampleClass, String method) {
+        assertEquals(SAMPLES_PACKAGE + sampleClass, finding.className(), finding.toString());
+        assertEquals(method, finding.methodName(), finding.toString());
+    }
+
+    private static Finding single(List<Finding> findings, Category category) {
+        List<Finding> matching = ofCategory(findings, category);
+        assertEquals(1, matching.size(), matching.toString());
+        return matching.get(0);
+    }
+
+    private static List<Finding> ofCategory(List<Finding> findings, Category category) {
+        return findings.stream().filter(f -> f.category() == category).toList();
+    }
+
+    private static Set<String> evidenceWithPrefix(List<Finding> findings, String prefix) {
+        return findings.stream()
+                .flatMap(f -> f.evidence().stream())
+                .filter(e -> e.startsWith(prefix))
+                .collect(Collectors.toSet());
+    }
+
+    private static String evidenceValue(Finding finding, String prefix) {
+        return finding.evidence().stream()
+                .filter(e -> e.startsWith(prefix))
+                .map(e -> e.substring(prefix.length()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("нет " + prefix + " в " + finding));
+    }
+}

@@ -28,3 +28,13 @@
 ```
 ./gradlew build
 ```
+
+## Запуск агента вручную
+
+```
+java -javaagent:agent/build/libs/agent.jar=output=events.jsonl -jar test-samples/build/libs/file-sample.jar
+```
+
+События печатаются в консоль; с аргументом `output=<путь>` они ещё и пишутся в файл
+в формате JSON Lines — одна находка `Finding` на строку. Байткод классов, определённых
+в рантайме, сохраняется в папку `jarprobe-dumps` в текущей директории.

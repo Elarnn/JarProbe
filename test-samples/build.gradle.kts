@@ -29,6 +29,24 @@ registerSampleJar(
     packagePath = "io/github/elarnn/jarprobe/samples/net",
 )
 
+registerSampleJar(
+    sampleName = "file-sample",
+    mainClass = "io.github.elarnn.jarprobe.samples.file.FileSample",
+    packagePath = "io/github/elarnn/jarprobe/samples/file",
+)
+
+registerSampleJar(
+    sampleName = "exec-sample",
+    mainClass = "io.github.elarnn.jarprobe.samples.exec.ExecSample",
+    packagePath = "io/github/elarnn/jarprobe/samples/exec",
+)
+
+registerSampleJar(
+    sampleName = "loader-sample",
+    mainClass = "io.github.elarnn.jarprobe.samples.loader.LoaderSample",
+    packagePath = "io/github/elarnn/jarprobe/samples/loader",
+)
+
 tasks.register("samplesJars") {
     group = "samples"
     description = "Собирает все тестовые образцы в отдельные jar-файлы"
