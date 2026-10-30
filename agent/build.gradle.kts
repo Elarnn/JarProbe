@@ -53,6 +53,11 @@ tasks.named<Jar>("jar") {
     }
 }
 
+// Ready-made agent.jar for other modules: cli embeds it into scanner.jar.
+configurations.consumable("agentJarElements") {
+    outgoing.artifact(tasks.named("jar"))
+}
+
 // End-to-end tests run the samples from test-samples under the built agent.jar in a separate JVM.
 tasks.test {
     val agentJar = layout.buildDirectory.file("libs/agent.jar").get().asFile

@@ -60,7 +60,7 @@ public final class MixinConfigRule implements StaticRule {
         }
         String fileName = entry.name().substring(entry.name().lastIndexOf('/') + 1);
         return List.of(Findings.inResource(Category.CLASS_LOADING, RiskLevel.LOW, entry,
-                "Mixin-конфиг " + fileName + ": " + count + " миксинов — мод изменяет байткод других классов при загрузке",
+                "Mixin-конфиг " + fileName + " (миксинов: " + count + ") — мод изменяет байткод других классов при загрузке",
                 evidence));
     }
 }

@@ -6,7 +6,7 @@ import java.io.IOException;
 public class MethodReferences {
 
     interface Command {
-        Process run(String command) throws IOException;
+        Process run(String[] command) throws IOException;
     }
 
     Command launcher() {

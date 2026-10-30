@@ -10,10 +10,15 @@ import org.objectweb.asm.tree.ClassNode;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
@@ -53,6 +58,29 @@ public final class JarScanner {
                         scanEntry(archive, entry.getName(), in, 0, findings);
                     }
                 }
+            }
+        }
+        return findings;
+    }
+
+    /**
+     * Individual .class files from a folder are class dumps the agent saved when they were defined at runtime.
+     * Files with identical content are processed once.
+     */
+    public List<Finding> scanClassFiles(Path directory) throws IOException {
+        List<Finding> findings = new ArrayList<>();
+        if (!Files.isDirectory(directory)) {
+            return findings;
+        }
+        Set<ByteBuffer> seen = new HashSet<>();
+        List<Path> classFiles;
+        try (Stream<Path> files = Files.list(directory)) {
+            classFiles = files.filter(file -> file.toString().endsWith(".class")).sorted().toList();
+        }
+        for (Path file : classFiles) {
+            byte[] content = Files.readAllBytes(file);
+            if (seen.add(ByteBuffer.wrap(content))) {
+                scanClass(directory.getFileName() + "/" + file.getFileName(), content, findings);
             }
         }
         return findings;

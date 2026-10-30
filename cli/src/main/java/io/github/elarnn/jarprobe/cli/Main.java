@@ -1,0 +1,110 @@
+package io.github.elarnn.jarprobe.cli;
+
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+
+/** java -jar scanner.jar scan &lt;file.jar&gt; [options] */
+public final class Main {
+
+    static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(20);
+
+    private static final String USAGE = """
+            Использование:
+              java -jar scanner.jar scan <файл.jar> [--timeout <секунд>] [--json <файл>] [--static-only]
+
+              --timeout <секунд>  сколько ждать завершения запущенного jar (по умолчанию 20)
+              --json <файл>       дополнительно сохранить отчёт в JSON
+              --static-only       не запускать jar, только статический анализ
+            """;
+
+    private static final String RUN_WARNING = """
+            Внимание: динамический анализ запускает проверяемый jar на этом компьютере. Агент только
+            наблюдает и ничего не блокирует. Подозрительные файлы проверяйте в виртуальной машине
+            или с флагом --static-only.
+            """;
+
+    private Main() {
+    }
+
+    public static void main(String[] args) {
+        System.exit(run(args, System.out, System.err));
+    }
+
+    /** Exit codes: 0 - report built, 1 - invalid arguments, 2 - scan error. */
+    static int run(String[] args, PrintStream out, PrintStream err) {
+        if (args.length < 2 || !args[0].equals("scan")) {
+            print(err, USAGE);
+            return 1;
+        }
+        Path target;
+        Path json = null;
+        Duration timeout = DEFAULT_TIMEOUT;
+        boolean staticOnly = false;
+        try {
+            target = Path.of(args[1]);
+            for (int i = 2; i < args.length; i++) {
+                switch (args[i]) {
+                    case "--timeout" -> timeout = Duration.ofSeconds(positive(value(args, ++i)));
+                    case "--json" -> json = Path.of(value(args, ++i));
+                    case "--static-only" -> staticOnly = true;
+                    default -> throw new IllegalArgumentException("неизвестный параметр " + args[i]);
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            // InvalidPathException - an invalid path - also lands here.
+            print(err, "Ошибка: " + e.getMessage() + System.lineSeparator() + USAGE);
+            return 1;
+        }
+        if (!Files.isRegularFile(target)) {
+            print(err, "Файл не найден: " + target.toAbsolutePath() + System.lineSeparator());
+            return 1;
+        }
+        if (!staticOnly) {
+            print(err, RUN_WARNING);
+        }
+
+        try {
+            ScanReport report = Scan.run(target, new Scan.Options(timeout, staticOnly, null));
+            print(out, TextReport.render(report));
+            if (json != null) {
+                JsonReport.write(report, json);
+                print(err, "JSON-отчёт: " + json.toAbsolutePath() + System.lineSeparator());
+            }
+            return 0;
+        } catch (IOException e) {
+            print(err, "Ошибка сканирования " + target + ": " + e.getMessage() + System.lineSeparator());
+            return 2;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            print(err, "Сканирование прервано" + System.lineSeparator());
+            return 2;
+        }
+    }
+
+    private static String value(String[] args, int index) {
+        if (index >= args.length) {
+            throw new IllegalArgumentException("у параметра " + args[index - 1] + " нет значения");
+        }
+        return args[index];
+    }
+
+    private static long positive(String text) {
+        try {
+            long value = Long.parseLong(text);
+            if (value > 0) {
+                return value;
+            }
+        } catch (NumberFormatException ignored) {
+            // below - a generic message
+        }
+        throw new IllegalArgumentException("таймаут должен быть целым числом секунд больше нуля: " + text);
+    }
+
+    private static void print(PrintStream stream, String text) {
+        stream.print(ConsoleText.forCharset(text, stream.charset()));
+        stream.flush();
+    }
+}

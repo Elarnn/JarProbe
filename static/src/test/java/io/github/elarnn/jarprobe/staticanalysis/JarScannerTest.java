@@ -60,6 +60,19 @@ class JarScannerTest {
         assertTrue(findings.get(0).description().startsWith("Класс не удалось разобрать"), findings.toString());
     }
 
+    @Test
+    void scansDumpedClassFilesOncePerContent() throws IOException {
+        Path dumps = Files.createDirectories(tempDir.resolve("jarprobe-dumps"));
+        byte[] dumped = Fixtures.bytes(MethodReferences.class);
+        Files.write(dumps.resolve("Payload-1.class"), dumped);
+        Files.write(dumps.resolve("Payload-2.class"), dumped);
+
+        List<Finding> findings = scanner.scanClassFiles(dumps);
+
+        Finding exec = only(findings, "Ссылка на Runtime.exec()");
+        assertTrue(exec.evidence().contains("location=jarprobe-dumps/Payload-1.class"), exec.evidence().toString());
+    }
+
     private List<Finding> scan(String fileName, byte[] archive) throws IOException {
         Path jar = tempDir.resolve(fileName);
         Files.write(jar, archive);
