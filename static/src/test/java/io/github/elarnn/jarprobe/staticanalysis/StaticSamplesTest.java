@@ -115,6 +115,23 @@ class StaticSamplesTest {
         assertEquals(SAMPLES + "modlib.a", names.className());
     }
 
+    @Test
+    void forgeModSampleEntryPointAndNetworkCall() throws IOException {
+        List<Finding> findings = scan("forge-mod-sample");
+
+        Finding forge = only(ofCategory(findings, Category.METADATA).stream()
+                .filter(f -> f.evidence().contains("loader=forge")).toList());
+        assertTrue(forge.evidence().containsAll(List.of("id=forgemodsample", "version=1.0.0")), forge.evidence().toString());
+
+        Finding modClass = single(findings, f -> f.evidence().contains("annotation=Lnet/minecraftforge/fml/common/Mod;"));
+        assertEquals(SAMPLES + "forgemod.ForgeModInit", modClass.className());
+        assertEquals(RiskLevel.INFO, modClass.risk());
+
+        Finding socket = only(ofCategory(findings, Category.NETWORK));
+        assertEquals("java.net.Socket.<init>", evidence(socket, "api="));
+        assertOrigin(socket, "forgemod.ForgeModInit", "onInitialize");
+    }
+
     private List<Finding> scan(String sample) throws IOException {
         return scanner.scan(SAMPLES_DIR.resolve(sample + ".jar"));
     }
@@ -147,5 +164,13 @@ class StaticSamplesTest {
 
     private static String location(Finding finding) {
         return values(List.of(finding), "location=").iterator().next();
+    }
+
+    private static String evidence(Finding finding, String prefix) {
+        return finding.evidence().stream()
+                .filter(e -> e.startsWith(prefix))
+                .map(e -> e.substring(prefix.length()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("нет " + prefix + " в " + finding));
     }
 }

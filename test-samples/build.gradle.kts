@@ -70,6 +70,26 @@ registerSampleJar(
     }
 }
 
+registerSampleJar(
+    sampleName = "fabric-mod-sample",
+    mainClass = "io.github.elarnn.jarprobe.samples.fabricmod.FabricModInit",
+    packagePath = "io/github/elarnn/jarprobe/samples/fabricmod",
+) {
+    from("src/fabric-mod-sample/resources")
+}
+
+registerSampleJar(
+    sampleName = "forge-mod-sample",
+    mainClass = "io.github.elarnn.jarprobe.samples.forgemod.ForgeModInit",
+    packagePath = "io/github/elarnn/jarprobe/samples/forgemod",
+) {
+    from("src/forge-mod-sample/resources")
+    // Forge annotation stubs (see net/minecraftforge/fml/common/Mod.java) - for this sample only.
+    from(sourceSets.main.get().output) {
+        include("net/minecraftforge/**")
+    }
+}
+
 tasks.register("samplesJars") {
     group = "samples"
     description = "Собирает все тестовые образцы в отдельные jar-файлы"

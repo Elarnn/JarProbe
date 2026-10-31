@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "jarprobe-fabric-sample",
+  "version": "1.0.0",
+  "name": "JarProbe Fabric Sample Mod",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["io.github.elarnn.jarprobe.samples.fabricmod.FabricModInit::onInitialize"]
+  },
+  "depends": {"fabricloader": ">=0.15.0"}
+}

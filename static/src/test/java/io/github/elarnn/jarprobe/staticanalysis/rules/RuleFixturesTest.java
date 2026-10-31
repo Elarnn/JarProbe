@@ -6,6 +6,8 @@ import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.staticanalysis.ClassEntry;
 import io.github.elarnn.jarprobe.staticanalysis.fixtures.EncodedStrings;
 import io.github.elarnn.jarprobe.staticanalysis.fixtures.Fixtures;
+import io.github.elarnn.jarprobe.staticanalysis.fixtures.ForgeEventBusSubscriber;
+import io.github.elarnn.jarprobe.staticanalysis.fixtures.ForgeMod;
 import io.github.elarnn.jarprobe.staticanalysis.fixtures.MethodReferences;
 import io.github.elarnn.jarprobe.staticanalysis.fixtures.ReflectionNames;
 import io.github.elarnn.jarprobe.staticanalysis.fixtures.Vector3;
@@ -78,6 +80,32 @@ class RuleFixturesTest {
         assertEquals(Category.PROCESS, reference.category());
         assertEquals("launcher", reference.methodName());
         assertTrue(reference.description().startsWith("Ссылка на Runtime.exec()"), reference.description());
+    }
+
+    @Test
+    void forgeEntryPointRuleFindsModClassAndEventHandler() {
+        List<Finding> findings = new ForgeEntryPointRule().checkClass(Fixtures.entry(ForgeMod.class));
+
+        assertEquals(2, findings.size(), findings.toString());
+        Finding modClass = findings.stream().filter(f -> f.methodName() == null).findFirst().orElseThrow();
+        assertTrue(modClass.description().contains("Главный класс мода"), modClass.description());
+        assertEquals("Lnet/minecraftforge/fml/common/Mod;", evidence(modClass, "annotation="));
+
+        Finding handler = findings.stream().filter(f -> "onServerStarting".equals(f.methodName())).findFirst().orElseThrow();
+        assertTrue(handler.description().contains("Метод-обработчик события"), handler.description());
+    }
+
+    @Test
+    void forgeEntryPointRuleFindsEventBusSubscriberClass() {
+        List<Finding> findings = new ForgeEntryPointRule().checkClass(Fixtures.entry(ForgeEventBusSubscriber.class));
+
+        assertEquals(1, findings.size(), findings.toString());
+        assertTrue(findings.get(0).description().contains("шину событий целиком"), findings.get(0).description());
+    }
+
+    @Test
+    void forgeEntryPointRuleIgnoresPlainClasses() {
+        assertTrue(new ForgeEntryPointRule().checkClass(Fixtures.entry(Vector3.class)).isEmpty());
     }
 
     private static String evidence(Finding finding, String prefix) {

@@ -3,6 +3,7 @@ package io.github.elarnn.jarprobe.staticanalysis;
 import io.github.elarnn.jarprobe.staticanalysis.rules.Base64BlobRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.DangerousApiCallRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.FabricModRule;
+import io.github.elarnn.jarprobe.staticanalysis.rules.ForgeEntryPointRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.ForgeModRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.MixinConfigRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.ObfuscatedNamesRule;
@@ -28,6 +29,7 @@ public final class DefaultRules {
                 new RuntimeStringRule(),
                 new FabricModRule(),
                 new ForgeModRule(),
+                new ForgeEntryPointRule(),
                 new MixinConfigRule()
         );
     }

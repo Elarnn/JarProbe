@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.jar.Attributes;
 import java.util.jar.JarFile;
@@ -59,7 +58,7 @@ final class DynamicRunner {
         Path log = workDir.resolve("output.log");
 
         long start = System.nanoTime();
-        Process process = new ProcessBuilder(javaExecutable(),
+        Process process = new ProcessBuilder(JavaExecutable.path(),
                 "-javaagent:" + agent + "=output=" + events,
                 "-jar", target.toAbsolutePath().toString())
                 .directory(programDir.toFile())
@@ -123,11 +122,5 @@ final class DynamicRunner {
             Files.copy(in, agent);
         }
         return agent;
-    }
-
-    /** The same JVM the scanner runs in: the agent is built for it. */
-    private static String javaExecutable() {
-        boolean windows = System.getProperty("os.name").toLowerCase(Locale.ROOT).startsWith("windows");
-        return Path.of(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java").toString();
     }
 }

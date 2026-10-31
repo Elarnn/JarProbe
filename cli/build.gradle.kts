@@ -34,13 +34,20 @@ tasks.named<Jar>("jar") {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
-// The tests run a full scan over the samples from test-samples and launch the built scanner.jar.
+// The tests run a full scan over the samples from test-samples, launch the built scanner.jar
+// and (for LoaderEnvironment) run agent.jar directly against the fake fixture servers.
 tasks.test {
     val samplesDir = rootDir.resolve("test-samples/build/libs")
     val scannerJar = layout.buildDirectory.file("libs/scanner.jar").get().asFile
     dependsOn(":test-samples:samplesJars", tasks.named("jar"))
     inputs.dir(samplesDir)
     inputs.file(scannerJar)
+    inputs.files(agentJarFiles)
     systemProperty("jarprobe.samplesDir", samplesDir.absolutePath)
     systemProperty("jarprobe.scannerJar", scannerJar.absolutePath)
+    // agentJarFiles is resolved only here, in doFirst: by this point :agent:jar has already run
+    // (via processResources), and Test does not unwrap systemProperty(..., Provider) lazily.
+    doFirst {
+        systemProperty("jarprobe.agentJar", agentJarFiles.get().singleFile.absolutePath)
+    }
 }

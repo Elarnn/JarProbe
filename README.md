@@ -51,3 +51,23 @@ java -javaagent:agent/build/libs/agent.jar=output=events.jsonl -jar test-samples
 События печатаются в консоль; с аргументом `output=<путь>` они ещё и пишутся в файл
 в формате JSON Lines — одна находка `Finding` на строку. Байткод классов, определённых
 в рантайме, сохраняется в папку `jarprobe-dumps` в текущей директории.
+
+## Моды Fabric/Forge/NeoForge
+
+Моды нельзя проверить обычным `scan`: у них нет `Main-Class`, их грузит сервер загрузчика.
+Для этого в `cli` есть `io.github.elarnn.jarprobe.cli.loader.LoaderEnvironment` (`FabricEnvironment`,
+`ForgeEnvironment`) — копирует готовый сервер во временную папку, подкладывает мод, добавляет
+агента в аргументы JVM, запускает, ждёт срабатывания мода или таймаута и останавливает сервер.
+Тип загрузчика определяется автоматически по `fabric.mod.json` / `META-INF/mods.toml` /
+`META-INF/neoforge.mods.toml` (`ModLoaderDetector`).
+
+JarProbe не скачивает и не устанавливает Minecraft/Fabric/Forge сам. Сервер готовится
+официальными установщиками, с принятым `eula.txt`, — `LoaderEnvironment` только копирует
+готовую папку:
+
+- **Fabric** — установщик в режиме `server` должен создать `fabric-server-launch.jar`.
+- **Forge/NeoForge (1.17+)** — установщик в режиме `server` должен создать `run.bat`/`run.sh`
+  и `user_jvm_args.txt` (туда и добавляется агент).
+
+**Ограничение:** Forge 1.12.2 (Java 8, запуск без `run`-скрипта и `user_jvm_args.txt`,
+старый FML) не поддерживается.

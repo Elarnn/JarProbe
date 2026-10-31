@@ -1,0 +1,59 @@
+package io.github.elarnn.jarprobe.cli.loader;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Optional;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ModLoaderDetectorTest {
+
+    private static final Path SAMPLES_DIR = Path.of(System.getProperty("jarprobe.samplesDir"));
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void detectsFabricSample() throws IOException {
+        assertEquals(Optional.of(LoaderType.FABRIC),
+                ModLoaderDetector.detect(SAMPLES_DIR.resolve("fabric-mod-sample.jar")));
+    }
+
+    @Test
+    void detectsForgeSample() throws IOException {
+        assertEquals(Optional.of(LoaderType.FORGE),
+                ModLoaderDetector.detect(SAMPLES_DIR.resolve("forge-mod-sample.jar")));
+    }
+
+    @Test
+    void detectsNeoForgeByItsOwnMetadataFile() throws IOException {
+        Path jar = tempDir.resolve("neoforge-sample.jar");
+        writeJarWithEntry(jar, "META-INF/neoforge.mods.toml", "modLoader=\"javafml\"");
+
+        assertEquals(Optional.of(LoaderType.NEOFORGE), ModLoaderDetector.detect(jar));
+    }
+
+    @Test
+    void plainJarWithoutModMetadataIsNotDetected() throws IOException {
+        assertTrue(ModLoaderDetector.detect(SAMPLES_DIR.resolve("net-sample.jar")).isEmpty());
+    }
+
+    private static void writeJarWithEntry(Path jar, String entryName, String content) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry(entryName));
+            zip.write(content.getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        Files.write(jar, bytes.toByteArray());
+    }
+}
