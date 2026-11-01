@@ -63,7 +63,20 @@ public final class Recorder {
     private static final Object OUTPUT_LOCK = new Object();
     private static OutputStream output;
 
+    // "Forced execution" label (stage 8): if set, every event gets evidence trigger=<label>,
+    // so the report can tell behavior we provoked ourselves from natural behavior.
+    private static volatile String trigger;
+
     private Recorder() {
+    }
+
+    /** Marks the following events as forced (forced method call, time shift); null - remove the label. */
+    public static void setTrigger(String label) {
+        trigger = label;
+    }
+
+    public static String trigger() {
+        return trigger;
     }
 
     /** Opens (overwrites) the findings file. Called by the agent before the hooks are installed. */
@@ -315,6 +328,10 @@ public final class Recorder {
         List<String> evidence = new ArrayList<>();
         evidence.add("event=" + type);
         evidence.addAll(details);
+        String currentTrigger = trigger;
+        if (currentTrigger != null) {
+            evidence.add("trigger=" + currentTrigger);
+        }
         evidence.add("time=" + time);
         for (String line : stackLines) {
             evidence.add("at " + line);

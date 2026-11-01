@@ -12,18 +12,30 @@ class JarProbeAgentTest {
 
     @Test
     void noArgumentsMeansConsoleOnly() {
-        assertNull(JarProbeAgent.parseOutput(null));
-        assertNull(JarProbeAgent.parseOutput(" "));
+        assertNull(JarProbeAgent.parseOptions(null).output());
+        assertEquals(0, JarProbeAgent.parseOptions(" ").timeShiftMillis());
     }
 
     @Test
     void outputPathMayContainEqualsAndSpaces() {
-        assertEquals(Path.of("C:\\my dir\\a=b.jsonl"), JarProbeAgent.parseOutput("output=C:\\my dir\\a=b.jsonl"));
+        JarProbeAgent.Options options = JarProbeAgent.parseOptions("output=C:\\my dir\\a=b.jsonl");
+
+        assertEquals(Path.of("C:\\my dir\\a=b.jsonl"), options.output());
+        assertEquals(0, options.timeShiftMillis());
     }
 
     @Test
-    void unknownArgumentIsRejected() {
-        assertThrows(IllegalArgumentException.class, () -> JarProbeAgent.parseOutput("ouput=events.jsonl"));
-        assertThrows(IllegalArgumentException.class, () -> JarProbeAgent.parseOutput("output="));
+    void outputAndTimeShiftTogether() {
+        JarProbeAgent.Options options = JarProbeAgent.parseOptions("output=events.jsonl,timeShift=86400000");
+
+        assertEquals(Path.of("events.jsonl"), options.output());
+        assertEquals(86_400_000L, options.timeShiftMillis());
+    }
+
+    @Test
+    void unknownOrMalformedArgumentIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> JarProbeAgent.parseOptions("ouput=events.jsonl"));
+        assertThrows(IllegalArgumentException.class, () -> JarProbeAgent.parseOptions("output="));
+        assertThrows(IllegalArgumentException.class, () -> JarProbeAgent.parseOptions("timeShift=soon"));
     }
 }

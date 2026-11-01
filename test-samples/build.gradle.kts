@@ -90,6 +90,18 @@ registerSampleJar(
     }
 }
 
+registerSampleJar(
+    sampleName = "date-bomb-sample",
+    mainClass = "io.github.elarnn.jarprobe.samples.datebomb.DateBombSample",
+    packagePath = "io/github/elarnn/jarprobe/samples/datebomb",
+)
+
+registerSampleJar(
+    sampleName = "event-mod-sample",
+    mainClass = "io.github.elarnn.jarprobe.samples.eventmod.EventModSample",
+    packagePath = "io/github/elarnn/jarprobe/samples/eventmod",
+)
+
 tasks.register("samplesJars") {
     group = "samples"
     description = "Собирает все тестовые образцы в отдельные jar-файлы"

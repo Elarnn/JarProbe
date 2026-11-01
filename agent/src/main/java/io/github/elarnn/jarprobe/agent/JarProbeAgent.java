@@ -1,6 +1,7 @@
 package io.github.elarnn.jarprobe.agent;
 
 import io.github.elarnn.jarprobe.agent.boot.Recorder;
+import io.github.elarnn.jarprobe.agent.boot.TimeProvider;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -9,7 +10,10 @@ import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.jar.JarFile;
 
@@ -49,46 +53,91 @@ public final class JarProbeAgent {
     }
 
     private static void install(String agentArgs, Instrumentation instrumentation) throws IOException {
-        Path output = parseOutput(agentArgs);
+        Options options = parseOptions(agentArgs);
         // Recorder is called from the instrumented bytecode of JDK classes (Socket, ClassLoader, etc.).
         // Those classes are loaded by the bootstrap loader (loader == null) and can resolve calls only
         // to classes visible to that same bootstrap loader. The agent's ordinary classes are loaded by the system
         // loader, so a call from Socket would fail with NoClassDefFoundError.
-        // appendToBootstrapClassLoaderSearch adds a separate jar with a single Recorder
-        // to the bootstrap classpath, so both JDK classes and the agent's ordinary code see the same class.
+        // appendToBootstrapClassLoaderSearch adds a separate jar with Recorder/TimeProvider
+        // to the bootstrap classpath - then both JDK classes and ordinary agent code see the same classes.
         appendBootstrapRecorder(instrumentation);
 
         // The file is opened before the hooks are installed so the agent's own writes do not end up in the events.
         // Recorder can only be used after appendBootstrapRecorder: before that no loader will find it.
-        if (output != null) {
-            Recorder.openOutput(output);
-            System.err.println("[jarprobe] output=" + output.toAbsolutePath());
+        if (options.output != null) {
+            Recorder.openOutput(options.output);
+            System.err.println("[jarprobe] output=" + options.output.toAbsolutePath());
         }
 
-        List<ClassFileTransformer> transformers = List.of(
+        List<ClassFileTransformer> transformers = new ArrayList<>(List.of(
                 new NetworkTransformer(),
                 new FileTransformer(),
                 new ProcessTransformer(),
                 new ClassLoadingTransformer(),
                 new ReflectionTransformer()
-        );
+        ));
+        if (options.timeShiftMillis != 0) {
+            // The shift is enabled before the transformer is installed so redirected calls see the offset right away.
+            TimeProvider.setOffsetMillis(options.timeShiftMillis);
+            transformers.add(new TimeShiftTransformer());
+            System.err.println("[jarprobe] timeShift=" + options.timeShiftMillis + "ms");
+        }
+        // Forced-execution label (stage 8): explicit from trigger=, otherwise a run with a time shift is forced by itself.
+        String triggerLabel = options.trigger != null ? options.trigger : (options.timeShiftMillis != 0 ? "timeShift" : null);
+        if (triggerLabel != null) {
+            Recorder.setTrigger(triggerLabel);
+        }
         for (ClassFileTransformer transformer : transformers) {
             instrumentation.addTransformer(transformer, true);
         }
         retransformAlreadyLoaded(instrumentation);
     }
 
-    /** Agent argument: output=&lt;path to the findings file&gt;. Without the argument, events are only printed to the console. */
-    static Path parseOutput(String agentArgs) {
+    /** Parsed agent arguments. */
+    record Options(Path output, long timeShiftMillis, String trigger) {
+    }
+
+    /**
+     * Agent arguments: key=value pairs separated by commas, for example
+     * output=&lt;path to the findings file&gt;,timeShift=&lt;time shift in ms&gt;,trigger=&lt;label&gt;.
+     * Paths containing commas are not supported (they do not occur in practice).
+     */
+    static Options parseOptions(String agentArgs) {
         if (agentArgs == null || agentArgs.isBlank()) {
-            return null;
+            return new Options(null, 0, null);
         }
-        String prefix = "output=";
-        if (!agentArgs.startsWith(prefix) || agentArgs.length() == prefix.length()) {
-            throw new IllegalArgumentException(
-                    "Неверный аргумент агента: \"" + agentArgs + "\". Ожидается output=<путь к файлу>");
+        Map<String, String> values = new LinkedHashMap<>();
+        for (String token : agentArgs.split(",")) {
+            if (token.isBlank()) {
+                continue;
+            }
+            int eq = token.indexOf('=');
+            if (eq <= 0 || eq == token.length() - 1) {
+                throw new IllegalArgumentException("Неверный аргумент агента: \"" + token
+                        + "\". Ожидается key=value (output=..., timeShift=..., trigger=...)");
+            }
+            values.put(token.substring(0, eq).trim(), token.substring(eq + 1).trim());
         }
-        return Path.of(agentArgs.substring(prefix.length()));
+        Path output = null;
+        long timeShiftMillis = 0;
+        String trigger = null;
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            switch (entry.getKey()) {
+                case "output" -> output = Path.of(entry.getValue());
+                case "timeShift" -> timeShiftMillis = parseMillis(entry.getValue());
+                case "trigger" -> trigger = entry.getValue();
+                default -> throw new IllegalArgumentException("Неизвестный аргумент агента: " + entry.getKey());
+            }
+        }
+        return new Options(output, timeShiftMillis, trigger);
+    }
+
+    private static long parseMillis(String value) {
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("timeShift должен быть целым числом миллисекунд: " + value);
+        }
     }
 
     private static void appendBootstrapRecorder(Instrumentation instrumentation) throws IOException {

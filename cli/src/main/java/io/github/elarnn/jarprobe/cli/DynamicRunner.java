@@ -1,15 +1,11 @@
 package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.core.Finding;
-import io.github.elarnn.jarprobe.core.FindingJson;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.jar.Attributes;
@@ -25,7 +21,6 @@ import java.util.jar.Manifest;
  */
 final class DynamicRunner {
 
-    private static final String AGENT_RESOURCE = "/jarprobe/agent.jar";
     private static final String DUMPS_DIR = "jarprobe-dumps";
     private static final long KILL_WAIT_SECONDS = 5;
 
@@ -45,6 +40,14 @@ final class DynamicRunner {
     }
 
     Result run(Path target, Duration timeout) throws IOException, InterruptedException {
+        return run(target, timeout, 0);
+    }
+
+    /**
+     * @param timeShiftMillis time shift for the run (stage 8): code waiting for a future date fires;
+     *                        0 - an ordinary run. With a shift the findings are marked as forced execution.
+     */
+    Result run(Path target, Duration timeout, long timeShiftMillis) throws IOException, InterruptedException {
         if (mainClass(target) == null) {
             return Result.skipped("в манифесте нет Main-Class — jar не запускается командой java -jar "
                     + "(моды Fabric/Forge запускаются только внутри своего загрузчика)");
@@ -53,13 +56,17 @@ final class DynamicRunner {
                 ? Files.createTempDirectory("jarprobe-run-")
                 : Files.createTempDirectory(workRoot, "jarprobe-run-");
         Path programDir = Files.createDirectories(workDir.resolve("cwd"));
-        Path agent = extractAgent(workDir);
+        Path agent = AgentJar.extractTo(workDir);
         Path events = workDir.resolve("events.jsonl");
         Path log = workDir.resolve("output.log");
 
+        String agentArgs = "output=" + events.toAbsolutePath();
+        if (timeShiftMillis != 0) {
+            agentArgs += ",timeShift=" + timeShiftMillis;
+        }
         long start = System.nanoTime();
         Process process = new ProcessBuilder(JavaExecutable.path(),
-                "-javaagent:" + agent + "=output=" + events,
+                "-javaagent:" + agent + "=" + agentArgs,
                 "-jar", target.toAbsolutePath().toString())
                 .directory(programDir.toFile())
                 .redirectErrorStream(true)
@@ -78,32 +85,7 @@ final class DynamicRunner {
 
         ScanReport.Run run = new ScanReport.Run(true, null, finished ? process.exitValue() : null, !finished,
                 durationMillis, workDir.toAbsolutePath().toString());
-        return new Result(run, readEvents(events), programDir.resolve(DUMPS_DIR));
-    }
-
-    /**
-     * Agent findings line by line. If the process is killed mid-write, the last line may be
-     * truncated - we skip it; an error on any other line means a corrupted file.
-     */
-    private static List<Finding> readEvents(Path events) throws IOException {
-        if (!Files.exists(events)) {
-            return List.of();
-        }
-        List<String> lines = Files.readAllLines(events, StandardCharsets.UTF_8);
-        List<Finding> findings = new ArrayList<>();
-        for (int i = 0; i < lines.size(); i++) {
-            if (lines.get(i).isBlank()) {
-                continue;
-            }
-            try {
-                findings.add(FindingJson.fromJson(lines.get(i)));
-            } catch (IOException e) {
-                if (i < lines.size() - 1) {
-                    throw new IOException(events + ":" + (i + 1) + ": некорректная находка агента", e);
-                }
-            }
-        }
-        return findings;
+        return new Result(run, AgentEvents.read(events), programDir.resolve(DUMPS_DIR));
     }
 
     private static String mainClass(Path target) throws IOException {
@@ -111,16 +93,5 @@ final class DynamicRunner {
             Manifest manifest = jar.getManifest();
             return manifest == null ? null : manifest.getMainAttributes().getValue(Attributes.Name.MAIN_CLASS);
         }
-    }
-
-    private static Path extractAgent(Path workDir) throws IOException {
-        Path agent = workDir.resolve("agent.jar");
-        try (InputStream in = DynamicRunner.class.getResourceAsStream(AGENT_RESOURCE)) {
-            if (in == null) {
-                throw new IOException("Нет встроенного агента " + AGENT_RESOURCE + " — scanner.jar собран неправильно");
-            }
-            Files.copy(in, agent);
-        }
-        return agent;
     }
 }
