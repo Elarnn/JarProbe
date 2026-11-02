@@ -64,6 +64,9 @@ public final class JarProbeAgent {
 
         // The file is opened before the hooks are installed so the agent's own writes do not end up in the events.
         // Recorder can only be used after appendBootstrapRecorder: before that no loader will find it.
+        Path agentJar = agentJarPath();
+        Recorder.configureProcess(options.child, childAgentSpec(agentJar, agentArgs, options),
+                agentJar == null ? null : agentJar.toString());
         if (options.output != null) {
             Recorder.openOutput(options.output);
             System.err.println("[jarprobe] output=" + options.output.toAbsolutePath());
@@ -93,18 +96,42 @@ public final class JarProbeAgent {
         retransformAlreadyLoaded(instrumentation);
     }
 
-    /** Parsed agent arguments. */
-    record Options(Path output, long timeShiftMillis, String trigger) {
+    /** Parsed agent arguments; child means a child JVM launched by the code under inspection. */
+    record Options(Path output, long timeShiftMillis, String trigger, boolean child) {
+    }
+
+    /** Path to the agent.jar the agent was started from; null if it could not be determined. */
+    private static Path agentJarPath() {
+        try {
+            return Path.of(JarProbeAgent.class.getProtectionDomain().getCodeSource().getLocation().toURI())
+                    .toAbsolutePath();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** -javaagent for child JVMs: the same jar, the same arguments (findings file, time shift, label) and child=1. */
+    static String childAgentSpec(Path agentJar, String agentArgs, Options options) {
+        if (agentJar == null) {
+            return null;
+        }
+        StringBuilder spec = new StringBuilder("-javaagent:").append(agentJar).append('=');
+        if (agentArgs != null && !agentArgs.isBlank()) {
+            spec.append(agentArgs.trim()).append(options.child ? "" : ",child=1");
+        } else {
+            spec.append("child=1");
+        }
+        return spec.toString();
     }
 
     /**
      * Agent arguments: key=value pairs separated by commas, for example
-     * output=&lt;path to the findings file&gt;,timeShift=&lt;time shift in ms&gt;,trigger=&lt;label&gt;.
-     * Paths containing commas are not supported (they do not occur in practice).
+     * output=&lt;path to the findings file&gt;,timeShift=&lt;time shift in ms&gt;,trigger=&lt;label&gt;,child=1.
+     * The agent adds child=1 to child JVMs itself. Paths containing commas are not supported (they do not occur in practice).
      */
     static Options parseOptions(String agentArgs) {
         if (agentArgs == null || agentArgs.isBlank()) {
-            return new Options(null, 0, null);
+            return new Options(null, 0, null, false);
         }
         Map<String, String> values = new LinkedHashMap<>();
         for (String token : agentArgs.split(",")) {
@@ -121,15 +148,17 @@ public final class JarProbeAgent {
         Path output = null;
         long timeShiftMillis = 0;
         String trigger = null;
+        boolean child = false;
         for (Map.Entry<String, String> entry : values.entrySet()) {
             switch (entry.getKey()) {
                 case "output" -> output = Path.of(entry.getValue());
                 case "timeShift" -> timeShiftMillis = parseMillis(entry.getValue());
                 case "trigger" -> trigger = entry.getValue();
+                case "child" -> child = entry.getValue().equals("1") || entry.getValue().equals("true");
                 default -> throw new IllegalArgumentException("Неизвестный аргумент агента: " + entry.getKey());
             }
         }
-        return new Options(output, timeShiftMillis, trigger);
+        return new Options(output, timeShiftMillis, trigger, child);
     }
 
     private static long parseMillis(String value) {

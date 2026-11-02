@@ -22,6 +22,7 @@ final class TextReport {
 
     static String render(ScanReport report) {
         StringBuilder out = new StringBuilder();
+        Map<String, String> processes = ReportSections.processLabels(report);
         line(out, RULE);
         line(out, "JarProbe: " + Path.of(report.target().path()).getFileName());
         line(out, RULE);
@@ -58,13 +59,13 @@ final class TextReport {
             for (MethodCorrelation correlation : report.confirmed()) {
                 line(out, "[" + correlation.risk() + "] " + correlation.className() + "." + correlation.methodName());
                 line(out, "  статика нашла:");
-                findings(out, correlation.staticFindings());
+                findings(out, correlation.staticFindings(), processes);
                 line(out, "  динамика подтвердила:");
-                findings(out, correlation.dynamicFindings());
+                findings(out, correlation.dynamicFindings(), processes);
             }
         }
-        standalone(out, "Только статика (при запуске не проявилось)", report.staticOnly());
-        standalone(out, "Только динамика (не связано со статическими находками)", report.dynamicOnly());
+        standalone(out, "Только статика (при запуске не проявилось)", report.staticOnly(), processes);
+        standalone(out, "Только динамика (не связано со статическими находками)", report.dynamicOnly(), processes);
 
         StringJoiner totals = new StringJoiner(", ", "Всего находок по исходному уровню риска: ", "");
         for (int i = RiskLevel.values().length - 1; i >= 0; i--) {
@@ -89,13 +90,14 @@ final class TextReport {
         line(out, "  вывод программы — output.log, находки агента — events.jsonl, дампы классов — cwd/jarprobe-dumps");
     }
 
-    private static void standalone(StringBuilder out, String title, List<Finding> findings) {
+    private static void standalone(StringBuilder out, String title, List<Finding> findings,
+                                   Map<String, String> processes) {
         if (findings.isEmpty()) {
             return;
         }
         section(out, title);
         for (Finding finding : findings) {
-            finding(out, finding, "");
+            finding(out, finding, "", 1, processes);
             if (finding.methodName() != null) {
                 line(out, "      метод: " + finding.className() + "." + finding.methodName());
             } else if (finding.className() != null) {
@@ -105,28 +107,27 @@ final class TextReport {
     }
 
     /** Findings of a method by descending risk; identical events (risk, description, dump) go on one line with (xN). */
-    private static void findings(StringBuilder out, List<Finding> findings) {
+    private static void findings(StringBuilder out, List<Finding> findings, Map<String, String> processes) {
         Map<String, Integer> repeats = new LinkedHashMap<>();
         Map<String, Finding> firstByKey = new LinkedHashMap<>();
         findings.stream()
                 .sorted(Comparator.comparing(Finding::risk).reversed())
                 .forEach(finding -> {
-                    String key = finding.risk() + "|" + finding.description() + "|" + evidence(finding, "dump=");
+                    String key = finding.risk() + "|" + finding.description() + "|" + evidence(finding, "dump=")
+                            + "|" + evidence(finding, "pid=");
                     repeats.merge(key, 1, Integer::sum);
                     firstByKey.putIfAbsent(key, finding);
                 });
-        firstByKey.forEach((key, finding) -> finding(out, finding, "    ", repeats.get(key)));
+        firstByKey.forEach((key, finding) -> finding(out, finding, "    ", repeats.get(key), processes));
     }
 
-    private static void finding(StringBuilder out, Finding finding, String indent) {
-        finding(out, finding, indent, 1);
-    }
-
-    private static void finding(StringBuilder out, Finding finding, String indent, int repeats) {
+    private static void finding(StringBuilder out, Finding finding, String indent, int repeats,
+                                Map<String, String> processes) {
         String sourceLine = evidence(finding, "line=");
         line(out, indent + "[" + finding.risk() + "] " + finding.description()
                 + (sourceLine != null ? " (строка " + sourceLine + ")" : "")
-                + (repeats > 1 ? " (x" + repeats + ")" : ""));
+                + (repeats > 1 ? " (x" + repeats + ")" : "")
+                + processSuffix(finding, processes));
         String dump = evidence(finding, "dump=");
         if (dump != null) {
             line(out, indent + "      дамп: " + dump);
@@ -136,6 +137,12 @@ final class TextReport {
         if (location != null && (finding.className() == null || location.indexOf("!/") != location.lastIndexOf("!/"))) {
             line(out, indent + "      файл: " + location);
         }
+    }
+
+    /** « [дочерний процесс 1 (pid 20)]» for an event of a child or main JVM, if there are several processes. */
+    private static String processSuffix(Finding finding, Map<String, String> processes) {
+        String pid = evidence(finding, "pid=");
+        return pid == null || !processes.containsKey(pid) ? "" : " [" + processes.get(pid) + "]";
     }
 
     private static String evidence(Finding finding, String prefix) {

@@ -6,7 +6,9 @@ import io.github.elarnn.jarprobe.core.Finding;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Breakdown of the report into sections for display: shared by the HTML report and the GUI. */
 public final class ReportSections {
@@ -23,6 +25,65 @@ public final class ReportSections {
         dynamic.addAll(report.dynamicOnly());
         dynamic.sort(Comparator.comparing(ReportSections::timeKey));
         return dynamic;
+    }
+
+    /** Events of one process; label null - there was only one process in the run and nothing to label. */
+    public record ProcessGroup(String label, List<Finding> events) {
+    }
+
+    /**
+     * Timeline by process (stage 12): the main process first, then child JVMs in order of appearance,
+     * within a group - by time. If there is one process (or the agent gave no pid), there is one group and no label.
+     */
+    public static List<ProcessGroup> timelineByProcess(ScanReport report) {
+        List<Finding> events = timeline(report);
+        Map<String, String> labels = processLabels(report);
+        if (labels.isEmpty()) {
+            return List.of(new ProcessGroup(null, events));
+        }
+        Map<String, List<Finding>> byLabel = new LinkedHashMap<>();
+        labels.values().forEach(label -> byLabel.put(label, new ArrayList<>()));
+        for (Finding event : events) {
+            String label = labels.get(evidence(event, "pid="));
+            byLabel.computeIfAbsent(label == null ? "неизвестный процесс" : label, key -> new ArrayList<>()).add(event);
+        }
+        List<ProcessGroup> groups = new ArrayList<>();
+        byLabel.forEach((label, group) -> {
+            if (!group.isEmpty()) {
+                groups.add(new ProcessGroup(label, group));
+            }
+        });
+        return groups;
+    }
+
+    /**
+     * pid -> process label: «основной процесс (pid 10)», «дочерний процесс 1 (pid 20)». Empty if
+     * there are no events from several processes. The main one goes first, children are numbered by the time of their first event.
+     */
+    public static Map<String, String> processLabels(ScanReport report) {
+        Map<String, String> roles = new LinkedHashMap<>();
+        for (Finding event : timeline(report)) {
+            String pid = evidence(event, "pid=");
+            if (pid != null) {
+                roles.putIfAbsent(pid, evidence(event, "role="));
+            }
+        }
+        if (roles.size() < 2) {
+            return Map.of();
+        }
+        Map<String, String> labels = new LinkedHashMap<>();
+        roles.forEach((pid, role) -> {
+            if (!"child".equals(role)) {
+                labels.put(pid, "основной процесс (pid " + pid + ")");
+            }
+        });
+        int number = 0;
+        for (Map.Entry<String, String> role : roles.entrySet()) {
+            if ("child".equals(role.getValue())) {
+                labels.put(role.getKey(), "дочерний процесс " + ++number + " (pid " + role.getKey() + ")");
+            }
+        }
+        return labels;
     }
 
     /** All static findings: first those linked to the run, then the rest. */

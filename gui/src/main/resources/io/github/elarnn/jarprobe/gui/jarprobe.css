@@ -295,6 +295,7 @@
 /* section headings lie right on the ground, so they are light, with a shadow like Minecraft text */
 .section-title { -fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: -mc-cream; -fx-graphic-text-gap: 10; -fx-effect: dropshadow(one-pass-box, rgba(0, 0, 0, 0.75), 0, 0, 2, 2); }
 .section-title .icon-path { -fx-stroke: -mc-red-light; }
+.process-title { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: -mc-cream; -fx-padding: 6 0 0 0; -fx-effect: dropshadow(one-pass-box, rgba(0, 0, 0, 0.75), 0, 0, 2, 2); }
 .section-hint { -fx-font-size: 13.5px; -fx-text-fill: -mc-cream-muted; -fx-effect: dropshadow(one-pass-box, rgba(0, 0, 0, 0.7), 0, 0, 2, 2); }
 .count-pill {
     -fx-background-color: -mc-ink, -mc-wood;

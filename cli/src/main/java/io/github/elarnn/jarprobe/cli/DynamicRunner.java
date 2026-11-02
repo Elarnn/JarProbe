@@ -7,7 +7,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.jar.Attributes;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
@@ -15,6 +14,8 @@ import java.util.jar.Manifest;
 /**
  * Runs the jar under inspection in a separate JVM under the agent and collects its findings.
  * This is not a sandbox: the agent only observes, the code runs with the user's privileges.
+ * Child JVMs of the program get the agent too (JAVA_TOOL_OPTIONS), and their findings go into the same file;
+ * the timeout applies to the whole process tree, and all descendants are killed at the end.
  *
  * Run folder: agent.jar, events.jsonl (agent findings), output.log (program output) and cwd -
  * the program's working folder, where the agent writes dumps of classes defined at runtime.
@@ -22,7 +23,6 @@ import java.util.jar.Manifest;
 final class DynamicRunner {
 
     private static final String DUMPS_DIR = "jarprobe-dumps";
-    private static final long KILL_WAIT_SECONDS = 5;
 
     /** dumpsDir - classes defined at runtime, for static analysis; null if there was no run. */
     record Result(ScanReport.Run run, List<Finding> findings, Path dumpsDir) {
@@ -65,38 +65,33 @@ final class DynamicRunner {
             agentArgs += ",timeShift=" + timeShiftMillis;
         }
         long start = System.nanoTime();
-        Process process = new ProcessBuilder(JavaExecutable.path(),
-                "-javaagent:" + agent + "=" + agentArgs,
-                "-jar", target.toAbsolutePath().toString())
+        // The agent is attached via JAVA_TOOL_OPTIONS: both the program itself and every JVM
+        // it launches (second stage) receive it. If the program clears the environment, the ProcessBuilder.start hook brings the agent back.
+        ProcessBuilder builder = new ProcessBuilder(JavaExecutable.path(), "-jar", target.toAbsolutePath().toString())
                 .directory(programDir.toFile())
                 .redirectErrorStream(true)
-                .redirectOutput(log.toFile())
-                .start();
+                .redirectOutput(log.toFile());
+        builder.environment().put("JAVA_TOOL_OPTIONS",
+                AgentJar.toolOptions(agent, agentArgs, builder.environment().get("JAVA_TOOL_OPTIONS")));
+        Process process = builder.start();
         // Empty stdin: a program waiting for input gets end of stream at once and does not hang until the timeout.
         process.getOutputStream().close();
-        boolean finished;
+        ProcessTree tree = new ProcessTree(process);
+        boolean timedOut;
+        Integer exitCode;
         try {
-            finished = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
-        } catch (InterruptedException e) {
-            // The scan was cancelled (for example from the GUI): the launched program must not be left alive.
-            kill(process);
-            throw e;
-        }
-        if (!finished) {
-            kill(process);
+            timedOut = tree.await(timeout, () -> AgentEvents.pids(events));
+            // Exit code only if the program itself finished before it (or its descendants) was killed.
+            exitCode = process.isAlive() ? null : process.exitValue();
+        } finally {
+            // Timeout, scan cancellation (for example from the GUI) or normal completion: descendants must not be left alive.
+            tree.killAll();
         }
         long durationMillis = Duration.ofNanos(System.nanoTime() - start).toMillis();
 
-        ScanReport.Run run = new ScanReport.Run(true, null, finished ? process.exitValue() : null, !finished,
+        ScanReport.Run run = new ScanReport.Run(true, null, exitCode, timedOut,
                 durationMillis, workDir.toAbsolutePath().toString());
         return new Result(run, AgentEvents.read(events), programDir.resolve(DUMPS_DIR));
-    }
-
-    private static void kill(Process process) throws InterruptedException {
-        // Descendants first: processes the program managed to start must not be left alive.
-        process.descendants().forEach(ProcessHandle::destroyForcibly);
-        process.destroyForcibly();
-        process.waitFor(KILL_WAIT_SECONDS, TimeUnit.SECONDS);
     }
 
     static boolean hasMainClass(Path target) throws IOException {

@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -38,6 +39,7 @@ public final class Recorder {
     private static final String AGENT_PACKAGE = SELF_PACKAGE + ".";
     private static final String BOOT_PACKAGE = SELF_PACKAGE + ".boot.";
     private static final String DUMP_DIR = "jarprobe-dumps";
+    private static final String CHILD_SUFFIX = ",child=1";
     private static final int RANDOM_ACCESS_READ_WRITE = 2;
     private static final char[] HEX = "0123456789abcdef".toCharArray();
     private static final AtomicLong DUMP_COUNTER = new AtomicLong();
@@ -67,7 +69,44 @@ public final class Recorder {
     // so the report can tell behavior we provoked ourselves from natural behavior.
     private static volatile String trigger;
 
+    // Process (stage 12): every event is signed with pid, parent pid and role (main process or child JVM).
+    private static volatile long pid = -1;
+    private static volatile long parentPid = -1;
+    private static volatile boolean childProcess;
+    // What to add to the java/javaw command launched by the code under inspection so the child JVM also runs under the agent.
+    private static volatile String childAgentSpec;
+    private static volatile String agentMarker;
+    private static volatile String ownJar;
+    private static volatile String ownMainClass;
+
     private Recorder() {
+    }
+
+    /**
+     * Information about the current process and how to pass the agent on to child JVMs. Called by the agent before the hooks are installed.
+     *
+     * @param childAgentSpec the -javaagent:... value for child JVMs; null - do not pass on
+     * @param agentMarker    part of the agent.jar path used to recognize that the agent is already attached (JAVA_TOOL_OPTIONS, arguments)
+     */
+    public static void configureProcess(boolean child, String childAgentSpec, String agentMarker) {
+        ProcessHandle self = ProcessHandle.current();
+        pid = self.pid();
+        java.util.Optional<ProcessHandle> parent = self.parent();
+        parentPid = parent.isPresent() ? parent.get().pid() : -1;
+        childProcess = child;
+        Recorder.childAgentSpec = childAgentSpec;
+        Recorder.agentMarker = agentMarker == null ? null : agentMarker.toLowerCase(java.util.Locale.ROOT);
+        // sun.java.command: "app.jar args..." for -jar or "main.Class args...".
+        String command = System.getProperty("sun.java.command");
+        if (command != null) {
+            int jarEnd = command.toLowerCase(java.util.Locale.ROOT).indexOf(".jar");
+            if (jarEnd >= 0) {
+                ownJar = normalize(command.substring(0, jarEnd + ".jar".length()), null);
+            } else {
+                int space = command.indexOf(' ');
+                ownMainClass = space < 0 ? command : command.substring(0, space);
+            }
+        }
     }
 
     /** Marks the following events as forced (forced method call, time shift); null - remove the label. */
@@ -79,14 +118,18 @@ public final class Recorder {
         return trigger;
     }
 
-    /** Opens (overwrites) the findings file. Called by the agent before the hooks are installed. */
+    /**
+     * Opens the findings file for appending: child JVMs under the same agent write to it too, so the file
+     * is not truncated. Each finding is written with a single write call - lines from different processes do not mix.
+     * Called by the agent before the hooks are installed.
+     */
     public static void openOutput(Path file) throws IOException {
         Path parent = file.toAbsolutePath().getParent();
         if (parent != null) {
             Files.createDirectories(parent);
         }
         synchronized (OUTPUT_LOCK) {
-            output = Files.newOutputStream(file);
+            output = Files.newOutputStream(file, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         }
     }
 
@@ -158,13 +201,86 @@ public final class Recorder {
             return;
         }
         try {
-            List<String> command = builder.command();
-            report(Thread.currentThread().getStackTrace(), "PROCESS_START", PROCESS, HIGH,
-                    "Запуск процесса: " + String.join(" ", command), List.of("command=" + command));
+            List<String> command = new ArrayList<>(builder.command());
+            StackTraceElement[] stack = Thread.currentThread().getStackTrace();
+            if (isSelfRelaunch(builder, command)) {
+                report(stack, "SELF_RELAUNCH", PROCESS, HIGH,
+                        "Самоперезапуск в новой JVM: " + String.join(" ", command), List.of("command=" + command));
+            } else {
+                report(stack, "PROCESS_START", PROCESS, HIGH,
+                        "Запуск процесса: " + String.join(" ", command), List.of("command=" + command));
+            }
+            // The event is recorded with the command exactly as the code under inspection wrote it; the agent is added afterwards.
+            if (!calledFromAgent(stack)) {
+                injectAgent(builder, command);
+            }
         } catch (RuntimeException e) {
             warn(e);
         } finally {
             exit();
+        }
+    }
+
+    /** java/javaw with -jar pointing at this same jar (or with this same main class): the program launches itself. */
+    private static boolean isSelfRelaunch(ProcessBuilder builder, List<String> command) {
+        if (!isJavaLauncher(command)) {
+            return false;
+        }
+        int jarFlag = command.indexOf("-jar");
+        if (jarFlag >= 0 && jarFlag + 1 < command.size() && ownJar != null) {
+            java.io.File directory = builder.directory();
+            return ownJar.equals(normalize(command.get(jarFlag + 1), directory));
+        }
+        return ownMainClass != null && jarFlag < 0 && command.contains(ownMainClass);
+    }
+
+    /**
+     * The child JVM must run under the same agent. Normally JAVA_TOOL_OPTIONS inherited from the
+     * environment attaches it; if the environment is cleared or has no agent, -javaagent is added to the command arguments.
+     */
+    private static void injectAgent(ProcessBuilder builder, List<String> command) {
+        String spec = childAgentSpec;
+        String marker = agentMarker;
+        if (spec == null || marker == null || !isJavaLauncher(command)) {
+            return;
+        }
+        String toolOptions = builder.environment().get("JAVA_TOOL_OPTIONS");
+        if (toolOptions != null && toolOptions.toLowerCase(java.util.Locale.ROOT).contains(marker)) {
+            // The main process was started without child=1: the inherited string would make the child JVM a "main" one.
+            String rootSpec = spec.endsWith(CHILD_SUFFIX) ? spec.substring(0, spec.length() - CHILD_SUFFIX.length()) : null;
+            if (rootSpec != null && toolOptions.contains(rootSpec) && !toolOptions.contains(spec)) {
+                builder.environment().put("JAVA_TOOL_OPTIONS", toolOptions.replace(rootSpec, spec));
+            }
+            return;
+        }
+        for (String argument : command) {
+            if (argument.startsWith("-javaagent:") && argument.toLowerCase(java.util.Locale.ROOT).contains(marker)) {
+                return;
+            }
+        }
+        command.add(1, spec);
+        builder.command(command);
+    }
+
+    private static boolean isJavaLauncher(List<String> command) {
+        if (command.isEmpty()) {
+            return false;
+        }
+        String executable = command.get(0);
+        int slash = Math.max(executable.lastIndexOf('/'), executable.lastIndexOf('\\'));
+        String name = executable.substring(slash + 1).toLowerCase(java.util.Locale.ROOT);
+        return name.equals("java") || name.equals("java.exe") || name.equals("javaw") || name.equals("javaw.exe");
+    }
+
+    private static String normalize(String path, java.io.File baseDirectory) {
+        try {
+            Path resolved = Path.of(path);
+            if (!resolved.isAbsolute() && baseDirectory != null) {
+                resolved = baseDirectory.toPath().resolve(resolved);
+            }
+            return resolved.toAbsolutePath().normalize().toString().toLowerCase(java.util.Locale.ROOT);
+        } catch (InvalidPathException e) {
+            return path.toLowerCase(java.util.Locale.ROOT);
         }
     }
 
@@ -327,6 +443,9 @@ public final class Recorder {
 
         List<String> evidence = new ArrayList<>();
         evidence.add("event=" + type);
+        evidence.add("pid=" + pid);
+        evidence.add("ppid=" + parentPid);
+        evidence.add("role=" + (childProcess ? "child" : "main"));
         evidence.addAll(details);
         String currentTrigger = trigger;
         if (currentTrigger != null) {

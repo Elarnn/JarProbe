@@ -2,7 +2,9 @@ package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.cli.ScanReport.MethodCorrelation;
 import io.github.elarnn.jarprobe.cli.fixtures.Sleeper;
+import io.github.elarnn.jarprobe.cli.fixtures.SleepingRelauncher;
 import io.github.elarnn.jarprobe.core.Category;
+import io.github.elarnn.jarprobe.core.Finding;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -15,6 +17,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -164,6 +168,57 @@ class ScanTest {
     }
 
     @Test
+    void relaunchSampleChildJvmsAreObservedAndSigned() throws Exception {
+        ScanReport report = scan("relaunch-sample");
+
+        assertEquals(Verdict.DANGEROUS, report.verdict(), report.reasons().toString());
+        assertEquals(0, report.run().exitCode());
+        List<Finding> events = ReportSections.timeline(report);
+        List<Finding> relaunches = events.stream()
+                .filter(f -> "SELF_RELAUNCH".equals(ReportSections.evidence(f, "event="))).toList();
+        assertEquals(2, relaunches.size(), events.toString());
+        assertTrue(relaunches.stream().allMatch(f -> f.risk() == RiskLevel.HIGH && f.category() == Category.PROCESS));
+
+        Map<String, String> labels = ReportSections.processLabels(report);
+        assertEquals(3, labels.size(), labels.toString());
+        assertEquals(1, labels.values().stream().filter(l -> l.startsWith("основной процесс")).count());
+        assertTrue(labels.values().contains("дочерний процесс 1 (pid " + pidOfChild(labels, 1) + ")"));
+        assertTrue(labels.values().stream().anyMatch(l -> l.startsWith("дочерний процесс 2")), labels.toString());
+        // The fake file and localhost in the second stages also made it into the report, labelled with child processes.
+        assertTrue(events.stream().anyMatch(f -> f.category() == Category.NETWORK
+                && "child".equals(ReportSections.evidence(f, "role="))), events.toString());
+        assertTrue(events.stream().anyMatch(f -> f.category() == Category.FILE
+                && f.description().contains("jarprobe-relaunch-")), events.toString());
+        assertTrue(ReportSections.timelineByProcess(report).size() >= 3);
+        assertTrue(TextReport.render(report).contains("[дочерний процесс 1"));
+        assertTrue(HtmlReport.render(report).contains("дочерний процесс 2"));
+    }
+
+    @Test
+    void timeoutAndInterruptReachChildJvms() throws Exception {
+        Path jar = jar("relauncher.jar", SleepingRelauncher.class.getName(), SleepingRelauncher.class);
+        Set<Long> before = ProcessHandle.current().descendants().map(ProcessHandle::pid).collect(Collectors.toSet());
+
+        ScanReport report = Scan.run(jar, new Scan.Options(Duration.ofSeconds(5), false, workRoot));
+
+        assertTrue(report.run().timedOut());
+        assertNull(report.run().exitCode());
+        // The second JVM hung and must be killed together with the first.
+        List<Finding> events = ReportSections.timeline(report);
+        assertTrue(events.stream().anyMatch(f -> "SELF_RELAUNCH".equals(ReportSections.evidence(f, "event="))), events.toString());
+        Set<String> pids = events.stream().map(f -> ReportSections.evidence(f, "pid=")).filter(p -> p != null)
+                .collect(Collectors.toSet());
+        for (String pid : pids) {
+            Optional<ProcessHandle> handle = ProcessHandle.of(Long.parseLong(pid));
+            assertTrue(handle.isEmpty() || !handle.get().isAlive(), "процесс " + pid + " остался жить");
+        }
+        assertTrue(ProcessHandle.current().descendants()
+                .filter(p -> !before.contains(p.pid()))
+                .noneMatch(p -> p.info().command().map(c -> c.toLowerCase().contains("java")).orElse(false)),
+                "после сканирования остались JVM");
+    }
+
+    @Test
     void jarWithoutMainClassIsNotRun() throws Exception {
         Path jar = jar("library.jar", null);
 
@@ -255,18 +310,30 @@ class ScanTest {
         return jar;
     }
 
+    private static String pidOfChild(Map<String, String> labels, int number) {
+        return labels.entrySet().stream()
+                .filter(e -> e.getValue().startsWith("дочерний процесс " + number + " "))
+                .map(Map.Entry::getKey)
+                .findFirst()
+                .orElseThrow();
+    }
+
     /** A jar with the Sleeper class; mainClass == null - no Main-Class in the manifest. */
     private Path jar(String fileName, String mainClass) throws IOException {
+        return jar(fileName, mainClass, Sleeper.class);
+    }
+
+    private Path jar(String fileName, String mainClass, Class<?> content) throws IOException {
         Manifest manifest = new Manifest();
         manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
         if (mainClass != null) {
             manifest.getMainAttributes().put(Attributes.Name.MAIN_CLASS, mainClass);
         }
         Path jar = workRoot.resolve(fileName);
-        String classFile = Sleeper.class.getName().replace('.', '/') + ".class";
+        String classFile = content.getName().replace('.', '/') + ".class";
         try (OutputStream file = Files.newOutputStream(jar);
              JarOutputStream out = new JarOutputStream(file, manifest);
-             InputStream classBytes = Sleeper.class.getClassLoader().getResourceAsStream(classFile)) {
+             InputStream classBytes = content.getClassLoader().getResourceAsStream(classFile)) {
             out.putNextEntry(new JarEntry(classFile));
             classBytes.transferTo(out);
             out.closeEntry();

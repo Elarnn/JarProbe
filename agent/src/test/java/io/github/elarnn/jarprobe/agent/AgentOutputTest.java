@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -89,6 +90,39 @@ class AgentOutputTest {
         assertEquals(4, reflection.size(), reflection.toString());
         assertTrue(evidenceWithPrefix(reflection, "name=").contains(
                 "name=" + SAMPLES_PACKAGE + "loader.DynamicPayload"));
+    }
+
+    @Test
+    void relaunchSampleSecondStagesRunUnderAgentAndAreSignedByProcess() throws Exception {
+        // The agent is attached only to the main JVM and JAVA_TOOL_OPTIONS is not set in the environment: the hook returns it to child JVMs.
+        List<Finding> findings = runSample("relaunch-sample");
+
+        List<Finding> relaunches = findings.stream()
+                .filter(f -> evidenceValue(f, "event=").equals("SELF_RELAUNCH")).toList();
+        assertEquals(2, relaunches.size(), findings.toString());
+        for (Finding relaunch : relaunches) {
+            assertEquals(Category.PROCESS, relaunch.category());
+            assertEquals(RiskLevel.HIGH, relaunch.risk());
+            assertEquals("main", evidenceValue(relaunch, "role="));
+        }
+
+        String mainPid = evidenceValue(relaunches.get(0), "pid=");
+        Set<String> childPids = findings.stream()
+                .filter(f -> evidenceValue(f, "role=").equals("child"))
+                .map(f -> evidenceValue(f, "pid="))
+                .collect(Collectors.toSet());
+        assertEquals(2, childPids.size(), "события должны прийти от двух дочерних JVM: " + findings);
+        assertFalse(childPids.contains(mainPid));
+        for (Finding f : findings) {
+            if (evidenceValue(f, "role=").equals("child")) {
+                assertEquals(mainPid, evidenceValue(f, "ppid="), f.toString());
+            }
+        }
+        // Second stage: a fake file in a temp folder and a connection to localhost.
+        List<Finding> childFindings = findings.stream().filter(f -> evidenceValue(f, "role=").equals("child")).toList();
+        assertTrue(childFindings.stream().anyMatch(f -> f.category() == Category.FILE
+                && f.description().contains("jarprobe-relaunch-")), childFindings.toString());
+        assertTrue(childFindings.stream().anyMatch(f -> f.category() == Category.NETWORK), childFindings.toString());
     }
 
     private List<Finding> runSample(String sample) throws IOException, InterruptedException {

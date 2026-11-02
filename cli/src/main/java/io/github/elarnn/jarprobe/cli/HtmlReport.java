@@ -41,7 +41,7 @@ public final class HtmlReport {
         unverified(html, report.unverified());
         runInfo(html, report.run());
         correlations(html, report.confirmed());
-        timeline(html, ReportSections.timeline(report));
+        timeline(html, ReportSections.timelineByProcess(report));
         staticFindings(html, ReportSections.staticFindings(report));
         metadata(html, report.metadata());
         totals(html, report);
@@ -117,34 +117,44 @@ public final class HtmlReport {
         html.append("</section>\n");
     }
 
-    private static void timeline(StringBuilder html, List<Finding> dynamic) {
+    private static void timeline(StringBuilder html, List<ReportSections.ProcessGroup> groups) {
         html.append("<section><h2>Таймлайн динамических событий</h2>\n");
-        if (dynamic.isEmpty()) {
+        if (groups.stream().allMatch(group -> group.events().isEmpty())) {
             html.append("<p class=\"hint\">Динамических событий нет.</p>\n</section>\n");
             return;
         }
-        html.append("<ol class=\"timeline\">\n");
-        for (Finding f : dynamic) {
-            html.append("<li>\n");
-            html.append("<div class=\"tl-head\">");
-            String time = evidence(f, "time=");
-            if (time != null) {
-                html.append("<span class=\"time\">").append(escape(ReportSections.shortTime(time))).append("</span> ");
+        for (ReportSections.ProcessGroup group : groups) {
+            if (group.label() != null) {
+                html.append("<h3 class=\"proc\">").append(escape(group.label())).append("</h3>\n");
             }
-            html.append(categoryBadge(f)).append(' ').append(triggerBadge(f)).append(' ')
-                    .append(riskBadge(f.risk())).append("</div>\n");
-            html.append("<div class=\"desc\">").append(escape(f.description())).append("</div>\n");
-            if (f.className() != null) {
-                html.append("<div class=\"where\"><code>").append(escape(f.className()));
-                if (f.methodName() != null) {
-                    html.append('.').append(escape(f.methodName()));
-                }
-                html.append("</code></div>\n");
+            html.append("<ol class=\"timeline\">\n");
+            for (Finding f : group.events()) {
+                timelineItem(html, f);
             }
-            stackDetails(html, f);
-            html.append("</li>\n");
+            html.append("</ol>\n");
         }
-        html.append("</ol>\n</section>\n");
+        html.append("</section>\n");
+    }
+
+    private static void timelineItem(StringBuilder html, Finding f) {
+        html.append("<li>\n");
+        html.append("<div class=\"tl-head\">");
+        String time = evidence(f, "time=");
+        if (time != null) {
+            html.append("<span class=\"time\">").append(escape(ReportSections.shortTime(time))).append("</span> ");
+        }
+        html.append(categoryBadge(f)).append(' ').append(triggerBadge(f)).append(' ')
+                .append(riskBadge(f.risk())).append("</div>\n");
+        html.append("<div class=\"desc\">").append(escape(f.description())).append("</div>\n");
+        if (f.className() != null) {
+            html.append("<div class=\"where\"><code>").append(escape(f.className()));
+            if (f.methodName() != null) {
+                html.append('.').append(escape(f.methodName()));
+            }
+            html.append("</code></div>\n");
+        }
+        stackDetails(html, f);
+        html.append("</li>\n");
     }
 
     private static void staticFindings(StringBuilder html, List<Finding> findings) {
@@ -308,6 +318,7 @@ public final class HtmlReport {
             .corr-col{flex:1 1 320px;padding:10px 12px;}
             .corr-col:first-child{border-right:1px solid var(--line);}
             .corr-title{font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:.4em;}
+            .proc{margin:18px 0 8px;font-size:15px;}
             .timeline{list-style:none;margin:0;padding:0;border-left:2px solid var(--line);}
             .timeline li{position:relative;margin:0 0 14px;padding:0 0 0 18px;}
             .timeline li::before{content:"";position:absolute;left:-7px;top:4px;width:10px;height:10px;

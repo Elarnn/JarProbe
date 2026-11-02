@@ -16,6 +16,20 @@ final class AgentEvents {
     private AgentEvents() {
     }
 
+    /** pids of all processes that sent events (evidence pid=); on a read error - empty, waiting continues. */
+    static List<Long> pids(Path events) {
+        try {
+            return read(events).stream()
+                    .map(finding -> ReportSections.evidence(finding, "pid="))
+                    .filter(pid -> pid != null && pid.matches("\\d+"))
+                    .map(Long::valueOf)
+                    .distinct()
+                    .toList();
+        } catch (IOException e) {
+            return List.of();
+        }
+    }
+
     /**
      * Findings by line. If the process is killed mid-write, the last line may be cut off -
      * it is skipped; an error in any other line means the file is corrupted.

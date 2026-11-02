@@ -23,4 +23,13 @@ final class AgentJar {
         }
         return agent;
     }
+
+    /**
+     * JAVA_TOOL_OPTIONS value: the agent is attached both to the JVM being launched and to every JVM it launches itself.
+     * The option is quoted - the path may contain a space; options already set by the user are preserved.
+     */
+    static String toolOptions(Path agent, String agentArgs, String existing) {
+        String option = "\"-javaagent:" + agent.toAbsolutePath() + "=" + agentArgs + "\"";
+        return existing == null || existing.isBlank() ? option : option + " " + existing;
+    }
 }

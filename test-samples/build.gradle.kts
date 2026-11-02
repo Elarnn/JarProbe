@@ -91,6 +91,12 @@ registerSampleJar(
 }
 
 registerSampleJar(
+    sampleName = "relaunch-sample",
+    mainClass = "io.github.elarnn.jarprobe.samples.relaunch.RelaunchSample",
+    packagePath = "io/github/elarnn/jarprobe/samples/relaunch",
+)
+
+registerSampleJar(
     sampleName = "date-bomb-sample",
     mainClass = "io.github.elarnn.jarprobe.samples.datebomb.DateBombSample",
     packagePath = "io/github/elarnn/jarprobe/samples/datebomb",

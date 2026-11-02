@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Targeted execution of suspicious code (stage 8): runs ForcedExecutionLauncher in a separate
@@ -23,8 +22,6 @@ import java.util.concurrent.TimeUnit;
  * This is not a sandbox: like an ordinary run, the code runs with the user's privileges - the agent only observes.
  */
 final class ForcedExecutor {
-
-    private static final long KILL_WAIT_SECONDS = 5;
 
     /** Class and method for a forced call; the specifier for the launcher is className#methodName. */
     record MethodRef(String className, String methodName) {
@@ -73,21 +70,24 @@ final class ForcedExecutor {
             agentArgs.append(",timeShift=").append(options.timeShiftMillis());
         }
 
-        Process process = new ProcessBuilder(JavaExecutable.path(),
-                "-javaagent:" + agent + "=" + agentArgs,
+        // The agent is passed to child JVMs launched by the code under inspection too (as in DynamicRunner).
+        ProcessBuilder builder = new ProcessBuilder(JavaExecutable.path(),
                 "-cp", launcherClasspath(),
                 "io.github.elarnn.jarprobe.cli.ForcedExecutionLauncher",
                 target.toAbsolutePath().toString(),
                 specsFile.toAbsolutePath().toString())
                 .directory(Files.createDirectories(workDir.resolve("cwd")).toFile())
                 .redirectErrorStream(true)
-                .redirectOutput(log.toFile())
-                .start();
+                .redirectOutput(log.toFile());
+        builder.environment().put("JAVA_TOOL_OPTIONS",
+                AgentJar.toolOptions(agent, agentArgs.toString(), builder.environment().get("JAVA_TOOL_OPTIONS")));
+        Process process = builder.start();
         process.getOutputStream().close();
-        if (!process.waitFor(options.timeout().toMillis(), TimeUnit.MILLISECONDS)) {
-            process.descendants().forEach(ProcessHandle::destroyForcibly);
-            process.destroyForcibly();
-            process.waitFor(KILL_WAIT_SECONDS, TimeUnit.SECONDS);
+        ProcessTree tree = new ProcessTree(process);
+        try {
+            tree.await(options.timeout(), () -> AgentEvents.pids(events));
+        } finally {
+            tree.killAll();
         }
         return AgentEvents.read(events);
     }

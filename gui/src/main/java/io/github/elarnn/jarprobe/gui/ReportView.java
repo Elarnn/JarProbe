@@ -56,7 +56,8 @@ final class ReportView extends ScrollPane {
         if (!report.confirmed().isEmpty()) {
             page.getChildren().add(correlations(report.confirmed()));
         }
-        page.getChildren().addAll(timeline(timeline, report.run()), statics(statics));
+        page.getChildren().addAll(timeline(ReportSections.timelineByProcess(report), timeline.size(), report.run()),
+                statics(statics));
         if (!report.metadata().isEmpty()) {
             page.getChildren().add(metadata(report.metadata()));
         }
@@ -233,21 +234,27 @@ final class ReportView extends ScrollPane {
         return column;
     }
 
-    private static Node timeline(List<Finding> findings, ScanReport.Run run) {
-        VBox section = section(Icon.CLOCK, "Таймлайн динамических событий", findings.size(),
+    private static Node timeline(List<ReportSections.ProcessGroup> groups, int count, ScanReport.Run run) {
+        VBox section = section(Icon.CLOCK, "Таймлайн динамических событий", count,
                 "Что делал код при запуске — по порядку, с местом в коде и стеком вызовов.");
-        if (findings.isEmpty()) {
+        if (count == 0) {
             section.getChildren().add(empty(run.executed()
                     ? "Во время запуска агент не зафиксировал опасных действий."
                     : "Jar не запускался — " + run.skippedReason()));
             return section;
         }
-        VBox items = new VBox();
         ZoneId zone = ZoneId.systemDefault();
-        for (int i = 0; i < findings.size(); i++) {
-            items.getChildren().add(timelineItem(findings.get(i), zone, i == findings.size() - 1));
+        for (ReportSections.ProcessGroup group : groups) {
+            if (group.label() != null) {
+                section.getChildren().add(Ui.label(group.label(), "process-title"));
+            }
+            VBox items = new VBox();
+            List<Finding> findings = group.events();
+            for (int i = 0; i < findings.size(); i++) {
+                items.getChildren().add(timelineItem(findings.get(i), zone, i == findings.size() - 1));
+            }
+            section.getChildren().add(items);
         }
-        section.getChildren().add(items);
         return section;
     }
 
