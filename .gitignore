@@ -5,6 +5,7 @@ build/
 !**/src/test/**/build/
 .kotlin
 jarprobe-dumps/
+.claude/
 
 ### IntelliJ IDEA ###
 .idea/modules.xml
