@@ -11,6 +11,7 @@
             <option value="$PROJECT_DIR$/agent" />
             <option value="$PROJECT_DIR$/cli" />
             <option value="$PROJECT_DIR$/core" />
+            <option value="$PROJECT_DIR$/gui" />
             <option value="$PROJECT_DIR$/static" />
             <option value="$PROJECT_DIR$/test-samples" />
           </set>

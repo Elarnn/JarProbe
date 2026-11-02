@@ -1,0 +1,23 @@
+package io.github.elarnn.jarprobe.gui;
+
+import java.io.File;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+/** Choosing the file to inspect from those dropped onto the window. */
+final class JarFiles {
+
+    private JarFiles() {
+    }
+
+    /** The first regular file with the .jar extension (any case); folders and other files are skipped. */
+    static Optional<Path> pick(List<File> files) {
+        return files.stream()
+                .filter(File::isFile)
+                .filter(file -> file.getName().toLowerCase(Locale.ROOT).endsWith(".jar"))
+                .map(File::toPath)
+                .findFirst();
+    }
+}

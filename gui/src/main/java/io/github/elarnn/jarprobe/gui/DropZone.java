@@ -1,0 +1,92 @@
+package io.github.elarnn.jarprobe.gui;
+
+import javafx.css.PseudoClass;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.input.DragEvent;
+import javafx.scene.input.TransferMode;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
+
+import java.io.File;
+import java.nio.file.Path;
+import java.util.Optional;
+import java.util.function.Consumer;
+
+/** The area jars are dragged onto; a click or the button opens an ordinary file chooser. */
+final class DropZone extends VBox {
+
+    private static final PseudoClass DRAG_OVER = PseudoClass.getPseudoClass("drag-over");
+    private static final PseudoClass DRAG_REJECT = PseudoClass.getPseudoClass("drag-reject");
+
+    /** Folder of the last choice - so the next dialog opens in the same place. */
+    private static File lastDirectory;
+
+    private final Consumer<Path> onJar;
+    private final Label title;
+
+    DropZone(Consumer<Path> onJar) {
+        this.onJar = onJar;
+        getStyleClass().add("drop-zone");
+        setAlignment(Pos.CENTER);
+
+        StackPane icon = Ui.iconTile(Icon.UPLOAD, 84, 38, "drop-icon");
+        title = Ui.label("Перетащите jar-файл сюда", "drop-title");
+        Label hint = Ui.label("Моды Fabric, Forge и NeoForge, плагины и обычные Java-приложения", "drop-hint");
+        Label or = Ui.label("или", "drop-or");
+        Button choose = Ui.button("Выбрать файл", Icon.FOLDER, true);
+        choose.setOnAction(e -> choose());
+
+        getChildren().addAll(icon, title, hint, or, choose);
+        setOnMouseClicked(e -> choose());
+        setOnDragEntered(this::dragEntered);
+        setOnDragOver(this::dragOver);
+        setOnDragExited(e -> resetDrag());
+        setOnDragDropped(this::dropped);
+    }
+
+    private void dragEntered(DragEvent e) {
+        boolean jar = JarFiles.pick(e.getDragboard().getFiles()).isPresent();
+        pseudoClassStateChanged(DRAG_OVER, jar);
+        pseudoClassStateChanged(DRAG_REJECT, !jar);
+        title.setText(jar ? "Отпустите, чтобы начать проверку" : "Нужен файл с расширением .jar");
+        e.consume();
+    }
+
+    private void dragOver(DragEvent e) {
+        if (JarFiles.pick(e.getDragboard().getFiles()).isPresent()) {
+            e.acceptTransferModes(TransferMode.COPY);
+        }
+        e.consume();
+    }
+
+    private void dropped(DragEvent e) {
+        Optional<Path> jar = JarFiles.pick(e.getDragboard().getFiles());
+        resetDrag();
+        e.setDropCompleted(jar.isPresent());
+        e.consume();
+        jar.ifPresent(onJar);
+    }
+
+    private void resetDrag() {
+        pseudoClassStateChanged(DRAG_OVER, false);
+        pseudoClassStateChanged(DRAG_REJECT, false);
+        title.setText("Перетащите jar-файл сюда");
+    }
+
+    private void choose() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Выберите jar для проверки");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Jar-файлы (*.jar)", "*.jar"));
+        if (lastDirectory != null && lastDirectory.isDirectory()) {
+            chooser.setInitialDirectory(lastDirectory);
+        }
+        File file = chooser.showOpenDialog(getScene().getWindow());
+        if (file != null) {
+            lastDirectory = file.getParentFile();
+            onJar.accept(file.toPath());
+        }
+    }
+}

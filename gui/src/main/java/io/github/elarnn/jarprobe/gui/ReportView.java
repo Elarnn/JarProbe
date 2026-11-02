@@ -1,0 +1,317 @@
+package io.github.elarnn.jarprobe.gui;
+
+import io.github.elarnn.jarprobe.cli.ReportSections;
+import io.github.elarnn.jarprobe.cli.ScanReport;
+import io.github.elarnn.jarprobe.cli.ScanReport.MethodCorrelation;
+import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.RiskLevel;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.RowConstraints;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.shape.Rectangle;
+
+import java.nio.file.Path;
+import java.time.ZoneId;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Report inside the window - the same sections as in the HTML report: verdict, links between static and dynamic findings,
+ * timeline of dynamic events, static findings, mod information.
+ */
+final class ReportView extends ScrollPane {
+
+    private static final double PAGE_WIDTH = 1040;
+
+    private final VBox page = new VBox(26);
+
+    ReportView(ScanReport report) {
+        getStyleClass().add("report");
+        setFitToWidth(true);
+        setHbarPolicy(ScrollBarPolicy.NEVER);
+
+        List<Finding> timeline = ReportSections.timeline(report);
+        List<Finding> statics = ReportSections.staticFindings(report);
+
+        page.getStyleClass().add("page");
+        page.setMaxWidth(PAGE_WIDTH);
+        page.getChildren().addAll(hero(report), stats(report, timeline.size(), statics.size()), runCard(report.run()));
+        if (!report.confirmed().isEmpty()) {
+            page.getChildren().add(correlations(report.confirmed()));
+        }
+        page.getChildren().addAll(timeline(timeline, report.run()), statics(statics));
+        if (!report.metadata().isEmpty()) {
+            page.getChildren().add(metadata(report.metadata()));
+        }
+
+        StackPane wrapper = new StackPane(page);
+        wrapper.setAlignment(Pos.TOP_CENTER);
+        wrapper.getStyleClass().add("page-wrapper");
+        setContent(wrapper);
+    }
+
+    /** Page content - for tests. */
+    VBox page() {
+        return page;
+    }
+
+    private static Node hero(ScanReport report) {
+        ScanReport.Target target = report.target();
+        Label file = Ui.label(Path.of(target.path()).getFileName().toString(), "hero-file");
+        file.setGraphic(Icon.PACKAGE.node(16));
+        VBox text = new VBox(4,
+                Ui.label("ВЕРДИКТ", "caption"),
+                Ui.label(report.verdict().title(), "hero-title"),
+                file,
+                Ui.wrapped(Format.fileSize(target.sizeBytes()) + "  ·  SHA-256 " + target.sha256(), "hero-meta", "mono"));
+        text.setMinWidth(0);
+        HBox.setHgrow(text, Priority.ALWAYS);
+        if (!report.reasons().isEmpty()) {
+            VBox reasons = new VBox(6);
+            reasons.getStyleClass().add("reasons");
+            for (String reason : report.reasons()) {
+                Label line = Ui.wrapped(reason, "reason");
+                line.setGraphic(Icon.CHEVRON_RIGHT.node(14));
+                reasons.getChildren().add(line);
+            }
+            VBox.setMargin(reasons, new Insets(10, 0, 0, 0));
+            text.getChildren().add(reasons);
+        }
+
+        HBox hero = new HBox(24, Ui.iconTile(Format.verdictIcon(report.verdict()), 80, 40, "hero-icon"), text);
+        hero.getStyleClass().addAll("hero", Format.verdictClass(report.verdict()));
+        return hero;
+    }
+
+    private static Node stats(ScanReport report, int dynamicCount, int staticCount) {
+        return new HBox(14,
+                stat(Icon.LINK, report.confirmed().size(), "подтверждено запуском"),
+                stat(Icon.ACTIVITY, dynamicCount, "динамических событий"),
+                stat(Icon.SEARCH, staticCount, "статических находок"),
+                riskTile(report.totals()));
+    }
+
+    private static Node stat(Icon icon, int value, String caption) {
+        VBox tile = new VBox(10, Ui.iconTile(icon, 34, 18, "stat-icon"),
+                Ui.label(String.valueOf(value), "stat-value"), Ui.wrapped(caption, "stat-label"));
+        tile.getStyleClass().addAll("card", "stat");
+        tile.setMinWidth(150);
+        HBox.setHgrow(tile, Priority.ALWAYS);
+        tile.setMaxWidth(Double.MAX_VALUE);
+        return tile;
+    }
+
+    /** Bar of the distribution of findings by risk and labels with numbers. */
+    private static Node riskTile(Map<RiskLevel, Long> totals) {
+        RiskLevel[] levels = RiskLevel.values();
+        long total = totals.values().stream().mapToLong(Long::longValue).sum();
+
+        GridPane bar = new GridPane();
+        bar.getStyleClass().add("risk-bar");
+        bar.setHgap(2);
+        RowConstraints row = new RowConstraints(14);
+        bar.getRowConstraints().add(row);
+        FlowPane legend = new FlowPane(14, 8);
+        int column = 0;
+        for (int i = levels.length - 1; i >= 0; i--) {
+            RiskLevel level = levels[i];
+            long count = totals.getOrDefault(level, 0L);
+            if (count == 0) {
+                continue;
+            }
+            ColumnConstraints constraints = new ColumnConstraints();
+            constraints.setPercentWidth(100.0 * count / total);
+            bar.getColumnConstraints().add(constraints);
+            Region segment = new Region();
+            segment.getStyleClass().addAll("risk-segment", Format.riskClass(level));
+            segment.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+            bar.add(segment, column++, 0);
+
+            Rectangle dot = new Rectangle(10, 10);
+            dot.getStyleClass().addAll("dot", Format.riskClass(level));
+            Label chip = Ui.label(Format.riskLabel(level) + "  " + count, "legend");
+            chip.setGraphic(dot);
+            legend.getChildren().add(chip);
+        }
+
+        VBox tile = new VBox(12, Ui.label("Находки по уровню риска", "stat-label"));
+        if (total == 0) {
+            tile.getChildren().add(Ui.label("Находок нет", "stat-value"));
+        } else {
+            tile.getChildren().addAll(bar, legend);
+        }
+        tile.getStyleClass().addAll("card", "stat", "risk-tile");
+        tile.setMinWidth(260);
+        tile.setPrefWidth(340);
+        HBox.setHgrow(tile, Priority.ALWAYS);
+        tile.setMaxWidth(Double.MAX_VALUE);
+        return tile;
+    }
+
+    private static Node runCard(ScanReport.Run run) {
+        Icon icon = !run.executed() ? Icon.INFO : run.timedOut() ? Icon.CLOCK : Icon.PLAY;
+        VBox text = new VBox(6, Ui.label("Запуск", "card-title"), Ui.wrapped(Format.runSummary(run), "run-summary"));
+        text.setMinWidth(0);
+        HBox.setHgrow(text, Priority.ALWAYS);
+        if (run.workDir() != null) {
+            // A read-only field - the run folder path can be selected and copied.
+            TextField path = new TextField(run.workDir());
+            path.setEditable(false);
+            path.setFocusTraversable(false);
+            path.getStyleClass().add("path-field");
+            text.getChildren().add(path);
+        }
+        HBox card = new HBox(16, Ui.iconTile(icon, 40, 20, "run-icon"), text);
+        card.getStyleClass().addAll("card", "run-card");
+        return card;
+    }
+
+    private static Node correlations(List<MethodCorrelation> correlations) {
+        VBox section = section(Icon.LINK, "Статика нашла — динамика подтвердила", correlations.size(),
+                "Подозрительное место в коде и реальное поведение при запуске в одном и том же методе.");
+        for (MethodCorrelation c : correlations) {
+            Label method = Ui.wrapped(c.className() + "." + c.methodName(), "corr-method", "mono");
+            HBox.setHgrow(method, Priority.ALWAYS);
+            method.setMaxWidth(Double.MAX_VALUE);
+            HBox head = new HBox(12, Ui.iconTile(Icon.CODE, 30, 16, "corr-icon"), method, FindingCard.riskBadge(c.risk()));
+            head.setAlignment(Pos.CENTER_LEFT);
+
+            GridPane columns = new GridPane();
+            columns.setHgap(14);
+            for (int i = 0; i < 2; i++) {
+                ColumnConstraints half = new ColumnConstraints();
+                half.setPercentWidth(50);
+                columns.getColumnConstraints().add(half);
+            }
+            columns.add(column("СТАТИКА НАШЛА", Icon.SEARCH, "caption-static", c.staticFindings(), false), 0, 0);
+            columns.add(column("ДИНАМИКА ПОДТВЕРДИЛА", Icon.ACTIVITY, "caption-dynamic", c.dynamicFindings(), true), 1, 0);
+
+            VBox card = new VBox(16, head, columns);
+            card.getStyleClass().addAll("card", "corr");
+            section.getChildren().add(card);
+        }
+        return section;
+    }
+
+    private static VBox column(String caption, Icon icon, String style, List<Finding> findings, boolean dynamic) {
+        Label title = Ui.label(caption, "corr-caption", style);
+        title.setGraphic(icon.node(14));
+        VBox column = new VBox(8, title);
+        for (Finding finding : findings) {
+            column.getChildren().add(FindingCard.create(finding, dynamic));
+        }
+        return column;
+    }
+
+    private static Node timeline(List<Finding> findings, ScanReport.Run run) {
+        VBox section = section(Icon.CLOCK, "Таймлайн динамических событий", findings.size(),
+                "Что делал код при запуске — по порядку, с местом в коде и стеком вызовов.");
+        if (findings.isEmpty()) {
+            section.getChildren().add(empty(run.executed()
+                    ? "Во время запуска агент не зафиксировал опасных действий."
+                    : "Jar не запускался — " + run.skippedReason()));
+            return section;
+        }
+        VBox items = new VBox();
+        ZoneId zone = ZoneId.systemDefault();
+        for (int i = 0; i < findings.size(); i++) {
+            items.getChildren().add(timelineItem(findings.get(i), zone, i == findings.size() - 1));
+        }
+        section.getChildren().add(items);
+        return section;
+    }
+
+    private static Node timelineItem(Finding finding, ZoneId zone, boolean last) {
+        String time = ReportSections.evidence(finding, "time=");
+        Label when = Ui.label(time == null ? "" : Format.time(time, zone), "tl-time", "mono");
+        when.setMinWidth(112);
+        when.setPrefWidth(112);
+        when.setAlignment(Pos.TOP_RIGHT);
+
+        Region line = new Region();
+        line.getStyleClass().add("tl-line");
+        line.setMaxHeight(last ? 18 : Double.MAX_VALUE);
+        Rectangle dot = new Rectangle(14, 14);
+        dot.getStyleClass().addAll("tl-dot", Format.riskClass(finding.risk()));
+        StackPane rail = new StackPane(line, dot);
+        rail.setMinWidth(22);
+        rail.setPrefWidth(22);
+        StackPane.setAlignment(line, Pos.TOP_CENTER);
+        StackPane.setAlignment(dot, Pos.TOP_CENTER);
+        StackPane.setMargin(dot, new Insets(16, 0, 0, 0));
+
+        HBox card = FindingCard.create(finding, true);
+        HBox.setHgrow(card, Priority.ALWAYS);
+        // Padding on the card, not on the row: the timeline line runs without gaps.
+        HBox.setMargin(card, new Insets(0, 0, 10, 0));
+        return new HBox(10, when, rail, card);
+    }
+
+    private static Node statics(List<Finding> findings) {
+        VBox section = section(Icon.SEARCH, "Статические находки", findings.size(),
+                "Подозрительные места в байткоде — от самых опасных.");
+        if (findings.isEmpty()) {
+            section.getChildren().add(empty("Статических находок нет."));
+            return section;
+        }
+        findings.stream()
+                .sorted(Comparator.comparing(Finding::risk).reversed())
+                .forEach(f -> section.getChildren().add(FindingCard.create(f, false)));
+        return section;
+    }
+
+    private static Node metadata(List<Finding> metadata) {
+        VBox section = section(Icon.TAG, "Сведения о моде", metadata.size(), null);
+        for (Finding finding : metadata) {
+            FlowPane chips = new FlowPane(8, 8);
+            for (String evidence : finding.evidence()) {
+                if (evidence.startsWith("location=")) {
+                    continue;
+                }
+                int eq = evidence.indexOf('=');
+                chips.getChildren().add(Ui.label(eq > 0
+                        ? evidence.substring(0, eq) + ": " + evidence.substring(eq + 1)
+                        : evidence, "chip"));
+            }
+            VBox card = new VBox(10, Ui.wrapped(finding.description(), "card-title"), chips);
+            card.getStyleClass().addAll("card", "meta-card");
+            section.getChildren().add(card);
+        }
+        return section;
+    }
+
+    private static VBox section(Icon icon, String title, int count, String hint) {
+        Label name = Ui.label(title, "section-title");
+        name.setGraphic(icon.node(20));
+        HBox head = new HBox(10, name, Ui.label(String.valueOf(count), "count-pill"));
+        head.setAlignment(Pos.CENTER_LEFT);
+        VBox section = new VBox(12, head);
+        if (hint != null) {
+            VBox.setMargin(head, new Insets(0, 0, -6, 0));
+            section.getChildren().add(Ui.wrapped(hint, "section-hint"));
+        }
+        section.getStyleClass().add("section");
+        return section;
+    }
+
+    private static Node empty(String text) {
+        Label label = Ui.wrapped(text, "empty-text");
+        label.setGraphic(Icon.INFO.node(18));
+        HBox box = new HBox(label);
+        box.getStyleClass().addAll("card", "empty");
+        return box;
+    }
+}

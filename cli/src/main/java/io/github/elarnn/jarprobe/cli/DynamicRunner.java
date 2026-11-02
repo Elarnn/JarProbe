@@ -74,18 +74,29 @@ final class DynamicRunner {
                 .start();
         // Empty stdin: a program waiting for input gets end of stream at once and does not hang until the timeout.
         process.getOutputStream().close();
-        boolean finished = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        boolean finished;
+        try {
+            finished = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            // The scan was cancelled (for example from the GUI): the launched program must not be left alive.
+            kill(process);
+            throw e;
+        }
         if (!finished) {
-            // Descendants first: processes the program managed to start must not be left alive.
-            process.descendants().forEach(ProcessHandle::destroyForcibly);
-            process.destroyForcibly();
-            process.waitFor(KILL_WAIT_SECONDS, TimeUnit.SECONDS);
+            kill(process);
         }
         long durationMillis = Duration.ofNanos(System.nanoTime() - start).toMillis();
 
         ScanReport.Run run = new ScanReport.Run(true, null, finished ? process.exitValue() : null, !finished,
                 durationMillis, workDir.toAbsolutePath().toString());
         return new Result(run, AgentEvents.read(events), programDir.resolve(DUMPS_DIR));
+    }
+
+    private static void kill(Process process) throws InterruptedException {
+        // Descendants first: processes the program managed to start must not be left alive.
+        process.descendants().forEach(ProcessHandle::destroyForcibly);
+        process.destroyForcibly();
+        process.waitFor(KILL_WAIT_SECONDS, TimeUnit.SECONDS);
     }
 
     private static String mainClass(Path target) throws IOException {

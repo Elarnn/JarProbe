@@ -1,0 +1,58 @@
+package io.github.elarnn.jarprobe.gui;
+
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+
+/** Small node factories so the views do not repeat the same thing. */
+final class Ui {
+
+    private Ui() {
+    }
+
+    static Label label(String text, String... styles) {
+        Label label = new Label(text);
+        label.getStyleClass().addAll(styles);
+        return label;
+    }
+
+    /** A multi-line label that wraps to the container width. */
+    static Label wrapped(String text, String... styles) {
+        Label label = label(text, styles);
+        label.setWrapText(true);
+        label.setMinHeight(Region.USE_PREF_SIZE);
+        return label;
+    }
+
+    static Button button(String text, Icon icon, boolean primary) {
+        Button button = new Button(text, icon.node(16));
+        button.getStyleClass().add(primary ? "button-primary" : "button-secondary");
+        return button;
+    }
+
+    /** An icon in a rounded plate. */
+    static StackPane iconTile(Icon icon, double tileSize, double iconSize, String... styles) {
+        StackPane tile = new StackPane(icon.node(iconSize));
+        tile.getStyleClass().addAll(styles);
+        tile.setMinSize(tileSize, tileSize);
+        tile.setPrefSize(tileSize, tileSize);
+        tile.setMaxSize(tileSize, tileSize);
+        return tile;
+    }
+
+    static Region hSpacer() {
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        return spacer;
+    }
+
+    static Region vSpacer() {
+        Region spacer = new Region();
+        VBox.setVgrow(spacer, Priority.ALWAYS);
+        return spacer;
+    }
+}

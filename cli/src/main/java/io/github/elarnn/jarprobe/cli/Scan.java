@@ -13,29 +13,61 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.function.Consumer;
 
-/** Full jar scan: static analysis, run under the agent, static analysis of dumps, correlation and verdict. */
-final class Scan {
+/**
+ * Full jar scan: static analysis, run under the agent, static analysis of dumps, correlation and verdict.
+ * A single entry point for the CLI and the GUI.
+ */
+public final class Scan {
+
+    public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(20);
 
     /** @param workRoot where to create the run folder; null - the system temp folder */
-    record Options(Duration timeout, boolean staticOnly, Path workRoot) {
+    public record Options(Duration timeout, boolean staticOnly, Path workRoot) {
+    }
+
+    /** Scan steps in order - for progress indication. */
+    public enum Phase {
+        STATIC_ANALYSIS,
+        DYNAMIC_RUN,
+        DUMPS_ANALYSIS,
+        REPORT
     }
 
     private Scan() {
     }
 
-    static ScanReport run(Path target, Options options) throws IOException, InterruptedException {
+    public static ScanReport run(Path target, Options options) throws IOException, InterruptedException {
+        return run(target, options, phase -> {
+        });
+    }
+
+    /**
+     * @param progress receives each step started, in the scan thread; skipped steps
+     *                 (the run with staticOnly, dumps without a run) are not reported.
+     *                 Interrupting the thread stops the launched jar and throws InterruptedException.
+     */
+    public static ScanReport run(Path target, Options options, Consumer<Phase> progress)
+            throws IOException, InterruptedException {
+        progress.accept(Phase.STATIC_ANALYSIS);
         JarScanner scanner = JarScanner.withDefaultRules();
         List<Finding> staticFindings = new ArrayList<>(scanner.scan(target));
 
-        DynamicRunner.Result result = options.staticOnly()
-                ? DynamicRunner.Result.skipped("запуск отключён флагом --static-only")
-                : new DynamicRunner(options.workRoot()).run(target, options.timeout());
+        DynamicRunner.Result result;
+        if (options.staticOnly()) {
+            result = DynamicRunner.Result.skipped("запуск отключён флагом --static-only");
+        } else {
+            progress.accept(Phase.DYNAMIC_RUN);
+            result = new DynamicRunner(options.workRoot()).run(target, options.timeout());
+        }
         // Classes defined at runtime are not in the jar itself - they are visible only in the agent's dumps.
         if (result.dumpsDir() != null) {
+            progress.accept(Phase.DUMPS_ANALYSIS);
             staticFindings.addAll(scanner.scanClassFiles(result.dumpsDir()));
         }
 
+        progress.accept(Phase.REPORT);
         ScanReport.Target info = new ScanReport.Target(target.toAbsolutePath().toString(), Files.size(target), sha256(target));
         return ReportBuilder.build(info, staticFindings, result.run(), result.findings());
     }

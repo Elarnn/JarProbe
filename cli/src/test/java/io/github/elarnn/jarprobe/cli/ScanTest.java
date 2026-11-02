@@ -13,6 +13,11 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -22,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /** Full scan of the samples: static analysis, run under the agent, correlation and verdict. */
 class ScanTest {
@@ -106,6 +112,54 @@ class ScanTest {
         assertTrue(report.run().timedOut());
         assertNull(report.run().exitCode());
         assertTrue(report.run().durationMillis() < 15_000, "раннер ждал дольше таймаута: " + report.run().durationMillis());
+    }
+
+    @Test
+    void reportsPhasesInOrder() throws Exception {
+        List<Scan.Phase> phases = new ArrayList<>();
+        Scan.run(sample("loader-sample"), new Scan.Options(Duration.ofSeconds(60), false, workRoot), phases::add);
+        assertEquals(List.of(Scan.Phase.STATIC_ANALYSIS, Scan.Phase.DYNAMIC_RUN, Scan.Phase.DUMPS_ANALYSIS,
+                Scan.Phase.REPORT), phases);
+
+        phases.clear();
+        Scan.run(sample("loader-sample"), new Scan.Options(Duration.ofSeconds(60), true, workRoot), phases::add);
+        assertEquals(List.of(Scan.Phase.STATIC_ANALYSIS, Scan.Phase.REPORT), phases);
+    }
+
+    @Test
+    void interruptStopsLaunchedProgram() throws Exception {
+        Path jar = jar("sleeper.jar", Sleeper.class.getName());
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread scan = new Thread(() -> {
+            try {
+                Scan.run(jar, new Scan.Options(Duration.ofSeconds(120), false, workRoot));
+                failure.set(new AssertionError("сканирование завершилось без прерывания"));
+            } catch (InterruptedException expected) {
+                // as expected
+            } catch (Throwable e) {
+                failure.set(e);
+            }
+        });
+        // Descendants that existed before the scan (on Windows - the JVM's own conhost.exe) are not part of the check.
+        Set<Long> before = ProcessHandle.current().descendants().map(ProcessHandle::pid).collect(Collectors.toSet());
+        scan.start();
+        // Wait until the scanner launches the program - we interrupt exactly the wait for its completion.
+        long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+        List<ProcessHandle> launched = List.of();
+        while (launched.isEmpty()) {
+            if (System.nanoTime() > deadline) {
+                fail("сканер не запустил программу");
+            }
+            Thread.sleep(50);
+            launched = ProcessHandle.current().descendants().filter(p -> !before.contains(p.pid())).toList();
+        }
+
+        scan.interrupt();
+        scan.join(15_000);
+
+        assertFalse(scan.isAlive(), "сканирование не остановилось после прерывания");
+        assertNull(failure.get(), () -> String.valueOf(failure.get()));
+        assertTrue(launched.stream().noneMatch(ProcessHandle::isAlive), "запущенная программа осталась жить");
     }
 
     @Test

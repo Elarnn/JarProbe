@@ -8,9 +8,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
@@ -19,12 +16,12 @@ import java.util.Locale;
  * so it can be forwarded. Collapsible call stacks use native &lt;details&gt;, no JS.
  * At the top the verdict, then links between static and dynamic findings, the timeline of dynamic events and the list of static findings.
  */
-final class HtmlReport {
+public final class HtmlReport {
 
     private HtmlReport() {
     }
 
-    static void write(ScanReport report, Path file) throws IOException {
+    public static void write(ScanReport report, Path file) throws IOException {
         Path parent = file.toAbsolutePath().getParent();
         if (parent != null) {
             Files.createDirectories(parent);
@@ -43,8 +40,8 @@ final class HtmlReport {
         verdict(html, report, fileName);
         runInfo(html, report.run());
         correlations(html, report.confirmed());
-        timeline(html, dynamicFindings(report));
-        staticFindings(html, staticFindings(report));
+        timeline(html, ReportSections.timeline(report));
+        staticFindings(html, ReportSections.staticFindings(report));
         metadata(html, report.metadata());
         totals(html, report);
 
@@ -122,7 +119,7 @@ final class HtmlReport {
             html.append("<div class=\"tl-head\">");
             String time = evidence(f, "time=");
             if (time != null) {
-                html.append("<span class=\"time\">").append(escape(shortTime(time))).append("</span> ");
+                html.append("<span class=\"time\">").append(escape(ReportSections.shortTime(time))).append("</span> ");
             }
             html.append(categoryBadge(f)).append(' ').append(triggerBadge(f)).append(' ')
                     .append(riskBadge(f.risk())).append("</div>\n");
@@ -207,12 +204,7 @@ final class HtmlReport {
 
     /** Collapsible call stack (evidence frames "at ...") on a native details element. */
     private static void stackDetails(StringBuilder html, Finding f) {
-        List<String> frames = new ArrayList<>();
-        for (String e : f.evidence()) {
-            if (e.startsWith("at ")) {
-                frames.add(e.substring("at ".length()));
-            }
-        }
+        List<String> frames = ReportSections.stackFrames(f);
         if (frames.isEmpty()) {
             return;
         }
@@ -221,47 +213,6 @@ final class HtmlReport {
             html.append(escape(frame)).append('\n');
         }
         html.append("</pre></details>\n");
-    }
-
-    private static List<Finding> dynamicFindings(ScanReport report) {
-        List<Finding> dynamic = new ArrayList<>();
-        for (MethodCorrelation c : report.confirmed()) {
-            dynamic.addAll(c.dynamicFindings());
-        }
-        dynamic.addAll(report.dynamicOnly());
-        dynamic.sort(Comparator.comparing(HtmlReport::timeKey));
-        return dynamic;
-    }
-
-    private static List<Finding> staticFindings(ScanReport report) {
-        List<Finding> statics = new ArrayList<>();
-        for (MethodCorrelation c : report.confirmed()) {
-            statics.addAll(c.staticFindings());
-        }
-        statics.addAll(report.staticOnly());
-        return statics;
-    }
-
-    /** Timeline sort key: the moment from evidence time=; anything unparsed goes last. */
-    private static Instant timeKey(Finding finding) {
-        String time = evidence(finding, "time=");
-        if (time != null) {
-            try {
-                return Instant.parse(time);
-            } catch (RuntimeException ignored) {
-                // to the end
-            }
-        }
-        return Instant.MAX;
-    }
-
-    private static String shortTime(String isoInstant) {
-        int t = isoInstant.indexOf('T');
-        int z = isoInstant.indexOf('Z');
-        if (t >= 0 && z > t) {
-            return isoInstant.substring(t + 1, z);
-        }
-        return isoInstant;
     }
 
     private static String categoryBadge(Finding f) {
@@ -282,11 +233,7 @@ final class HtmlReport {
     }
 
     private static String evidence(Finding finding, String prefix) {
-        return finding.evidence().stream()
-                .filter(e -> e.startsWith(prefix))
-                .map(e -> e.substring(prefix.length()))
-                .findFirst()
-                .orElse(null);
+        return ReportSections.evidence(finding, prefix);
     }
 
     static String escape(String text) {

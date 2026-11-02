@@ -9,8 +9,6 @@ import java.time.Duration;
 /** java -jar scanner.jar scan &lt;file.jar&gt; [options] */
 public final class Main {
 
-    static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(20);
-
     private static final String USAGE = """
             Использование:
               java -jar scanner.jar scan <файл.jar> [--timeout <секунд>] [--json <файл>] [--html <файл>] [--static-only]
@@ -43,7 +41,7 @@ public final class Main {
         Path target;
         Path json = null;
         Path htmlFile = null;
-        Duration timeout = DEFAULT_TIMEOUT;
+        Duration timeout = Scan.DEFAULT_TIMEOUT;
         boolean staticOnly = false;
         try {
             target = Path.of(args[1]);

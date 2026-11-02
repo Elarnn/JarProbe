@@ -1,0 +1,36 @@
+package io.github.elarnn.jarprobe.gui;
+
+import io.github.elarnn.jarprobe.cli.Scan;
+import io.github.elarnn.jarprobe.cli.ScanReport;
+import javafx.application.Platform;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.concurrent.Task;
+
+import java.nio.file.Path;
+
+/**
+ * Scanning in a background thread - the same Scan.run the CLI calls.
+ * Cancel interrupts the thread, and Scan stops the launched jar.
+ */
+final class ScanTask extends Task<ScanReport> {
+
+    private final Path jar;
+    private final Scan.Options options;
+    private final ReadOnlyObjectWrapper<Scan.Phase> phase = new ReadOnlyObjectWrapper<>(this, "phase");
+
+    ScanTask(Path jar, Scan.Options options) {
+        this.jar = jar;
+        this.options = options;
+    }
+
+    /** The current step; changes on the JavaFX thread. */
+    ReadOnlyObjectProperty<Scan.Phase> phaseProperty() {
+        return phase.getReadOnlyProperty();
+    }
+
+    @Override
+    protected ScanReport call() throws Exception {
+        return Scan.run(jar, options, step -> Platform.runLater(() -> phase.set(step)));
+    }
+}
