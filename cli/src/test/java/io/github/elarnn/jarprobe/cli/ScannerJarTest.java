@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 
@@ -24,8 +25,9 @@ class ScannerJarTest {
     Path tempDir;
 
     @Test
-    void scansSampleAndWritesTextAndJsonReports() throws Exception {
+    void scansSampleAndWritesTextJsonAndHtmlReports() throws Exception {
         Path json = tempDir.resolve("report.json");
+        Path html = tempDir.resolve("report.html");
         String java = ProcessHandle.current().info().command().orElseThrow();
         Process process = new ProcessBuilder(java,
                 "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
@@ -33,7 +35,8 @@ class ScannerJarTest {
                 "-Djava.io.tmpdir=" + tempDir,
                 "-jar", SCANNER_JAR.toString(),
                 "scan", SAMPLES_DIR.resolve("loader-sample.jar").toString(),
-                "--json", json.toString())
+                "--json", json.toString(),
+                "--html", html.toString())
                 .redirectErrorStream(true)
                 .start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
@@ -50,6 +53,10 @@ class ScannerJarTest {
         assertEquals("DANGEROUS", report.path("verdict").asText());
         assertTrue(report.path("confirmed").size() >= 3, report.toPrettyString());
         assertEquals(0, report.path("run").path("exitCode").asInt(-1));
+
+        String htmlText = Files.readString(html, StandardCharsets.UTF_8);
+        assertTrue(htmlText.startsWith("<!DOCTYPE html>"), htmlText.substring(0, Math.min(60, htmlText.length())));
+        assertTrue(htmlText.contains("ОПАСНО"), "в HTML нет вердикта");
     }
 
     @Test

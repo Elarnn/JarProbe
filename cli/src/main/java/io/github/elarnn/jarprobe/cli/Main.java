@@ -13,10 +13,11 @@ public final class Main {
 
     private static final String USAGE = """
             Использование:
-              java -jar scanner.jar scan <файл.jar> [--timeout <секунд>] [--json <файл>] [--static-only]
+              java -jar scanner.jar scan <файл.jar> [--timeout <секунд>] [--json <файл>] [--html <файл>] [--static-only]
 
               --timeout <секунд>  сколько ждать завершения запущенного jar (по умолчанию 20)
               --json <файл>       дополнительно сохранить отчёт в JSON
+              --html <файл>       дополнительно сохранить самодостаточный HTML-отчёт
               --static-only       не запускать jar, только статический анализ
             """;
 
@@ -41,6 +42,7 @@ public final class Main {
         }
         Path target;
         Path json = null;
+        Path htmlFile = null;
         Duration timeout = DEFAULT_TIMEOUT;
         boolean staticOnly = false;
         try {
@@ -49,6 +51,7 @@ public final class Main {
                 switch (args[i]) {
                     case "--timeout" -> timeout = Duration.ofSeconds(positive(value(args, ++i)));
                     case "--json" -> json = Path.of(value(args, ++i));
+                    case "--html" -> htmlFile = Path.of(value(args, ++i));
                     case "--static-only" -> staticOnly = true;
                     default -> throw new IllegalArgumentException("неизвестный параметр " + args[i]);
                 }
@@ -72,6 +75,10 @@ public final class Main {
             if (json != null) {
                 JsonReport.write(report, json);
                 print(err, "JSON-отчёт: " + json.toAbsolutePath() + System.lineSeparator());
+            }
+            if (htmlFile != null) {
+                HtmlReport.write(report, htmlFile);
+                print(err, "HTML-отчёт: " + htmlFile.toAbsolutePath() + System.lineSeparator());
             }
             return 0;
         } catch (IOException e) {
