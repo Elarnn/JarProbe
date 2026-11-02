@@ -1,5 +1,6 @@
 package io.github.elarnn.jarprobe.cli;
 
+import io.github.elarnn.jarprobe.cli.loader.ModLoaderDetector;
 import io.github.elarnn.jarprobe.core.Finding;
 import io.github.elarnn.jarprobe.staticanalysis.JarScanner;
 
@@ -69,7 +70,16 @@ public final class Scan {
 
         progress.accept(Phase.REPORT);
         ScanReport.Target info = new ScanReport.Target(target.toAbsolutePath().toString(), Files.size(target), sha256(target));
-        return ReportBuilder.build(info, staticFindings, result.run(), result.findings());
+        return ReportBuilder.build(info, staticFindings, result.run(), result.findings(),
+                unverifiedMod(target, options));
+    }
+
+    /** A mod without Main-Class: java -jar did not execute its code, so nothing can be called "clean" based on such a run. */
+    private static ScanReport.UnverifiedMod unverifiedMod(Path target, Options options) throws IOException {
+        if (options.staticOnly() || DynamicRunner.hasMainClass(target)) {
+            return null;
+        }
+        return ModLoaderDetector.describe(target).map(ScanReport.UnverifiedMod::of).orElse(null);
     }
 
     private static String sha256(Path file) throws IOException {

@@ -99,6 +99,10 @@ final class DynamicRunner {
         process.waitFor(KILL_WAIT_SECONDS, TimeUnit.SECONDS);
     }
 
+    static boolean hasMainClass(Path target) throws IOException {
+        return mainClass(target) != null;
+    }
+
     private static String mainClass(Path target) throws IOException {
         try (JarFile jar = new JarFile(target.toFile())) {
             Manifest manifest = jar.getManifest();

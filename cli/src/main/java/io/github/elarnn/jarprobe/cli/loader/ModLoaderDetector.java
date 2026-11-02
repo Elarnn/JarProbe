@@ -30,4 +30,22 @@ public final class ModLoaderDetector {
             return Optional.empty();
         }
     }
+
+    /**
+     * Name of the mod kind for the report: a loader (Fabric, Forge, NeoForge) or a server plugin by plugin.yml.
+     * Empty if the jar has no mod or plugin metadata.
+     */
+    public static Optional<String> describe(Path jar) throws IOException {
+        Optional<LoaderType> loader = detect(jar);
+        if (loader.isPresent()) {
+            return Optional.of(switch (loader.get()) {
+                case FABRIC -> "Fabric";
+                case FORGE -> "Forge";
+                case NEOFORGE -> "NeoForge";
+            });
+        }
+        try (ZipFile zip = new ZipFile(jar.toFile())) {
+            return zip.getEntry("plugin.yml") != null ? Optional.of("плагин (plugin.yml)") : Optional.empty();
+        }
+    }
 }

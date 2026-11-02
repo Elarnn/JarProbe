@@ -25,6 +25,7 @@ import java.util.jar.Manifest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -172,6 +173,54 @@ class ScanTest {
         assertTrue(report.run().skippedReason().contains("Main-Class"), report.run().skippedReason());
     }
 
+    @Test
+    void modWithoutMainClassIsNeverClean() throws Exception {
+        Path mod = modJar("fabric-mod.jar", "fabric.mod.json", "{\"schemaVersion\":1,\"id\":\"quiet\",\"version\":\"1\"}");
+
+        ScanReport report = Scan.run(mod, new Scan.Options(Duration.ofSeconds(30), false, workRoot));
+
+        assertFalse(report.run().executed());
+        assertNotNull(report.unverified());
+        assertEquals("Fabric", report.unverified().modKind());
+        assertEquals(Verdict.REVIEW, report.verdict());
+        assertTrue(report.reasons().get(0).contains(ScanReport.UnverifiedMod.TITLE), report.reasons().toString());
+    }
+
+    @Test
+    void pluginWithoutMainClassIsMarkedUnverified() throws Exception {
+        Path plugin = modJar("plugin.jar", "plugin.yml", "name: Quiet\nmain: a.Quiet\n");
+
+        ScanReport report = Scan.run(plugin, new Scan.Options(Duration.ofSeconds(30), false, workRoot));
+
+        assertNotNull(report.unverified());
+        assertTrue(report.unverified().modKind().contains("plugin.yml"), report.unverified().modKind());
+    }
+
+    @Test
+    void ordinaryProgramsAndStaticOnlyRunsAreNotMarkedUnverified() throws Exception {
+        Path library = jar("library.jar", null);
+        Path mod = modJar("fabric-mod.jar", "fabric.mod.json", "{\"schemaVersion\":1,\"id\":\"quiet\",\"version\":\"1\"}");
+
+        // An ordinary library without mod metadata is not a mod, no mark.
+        assertNull(Scan.run(library, new Scan.Options(Duration.ofSeconds(30), false, workRoot)).unverified());
+        // The run was disabled by the user - this is not the case where the run "verified nothing".
+        assertNull(Scan.run(mod, new Scan.Options(Duration.ofSeconds(30), true, workRoot)).unverified());
+        // An application with Main-Class is run as usual.
+        assertNull(scan("loader-sample").unverified());
+    }
+
+    @Test
+    void jsonReportCarriesUnverifiedBlock() throws Exception {
+        Path mod = modJar("fabric-mod.jar", "fabric.mod.json", "{\"schemaVersion\":1,\"id\":\"quiet\",\"version\":\"1\"}");
+
+        Path file = workRoot.resolve("report.json");
+        JsonReport.write(Scan.run(mod, new Scan.Options(Duration.ofSeconds(30), false, workRoot)), file);
+        String json = Files.readString(file);
+
+        assertTrue(json.contains("\"unverified\""), json);
+        assertTrue(json.contains("\"modKind\" : \"Fabric\""), json);
+    }
+
     private ScanReport scan(String sample) throws IOException, InterruptedException {
         return Scan.run(sample(sample), new Scan.Options(Duration.ofSeconds(60), false, workRoot));
     }
@@ -190,6 +239,20 @@ class ScanTest {
                 .filter(c -> c.className().equals(SAMPLES + sampleClass) && c.methodName().equals(method))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("нет связки для " + sampleClass + "." + method + ": " + report.confirmed()));
+    }
+
+    /** A jar without Main-Class with a single mod or plugin metadata file. */
+    private Path modJar(String fileName, String entryName, String content) throws IOException {
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        Path jar = workRoot.resolve(fileName);
+        try (OutputStream file = Files.newOutputStream(jar);
+             JarOutputStream out = new JarOutputStream(file, manifest)) {
+            out.putNextEntry(new JarEntry(entryName));
+            out.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+        return jar;
     }
 
     /** A jar with the Sleeper class; mainClass == null - no Main-Class in the manifest. */

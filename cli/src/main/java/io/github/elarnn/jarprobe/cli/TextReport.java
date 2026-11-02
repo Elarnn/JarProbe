@@ -33,6 +33,12 @@ final class TextReport {
             line(out, "  - " + reason);
         }
         line(out, "");
+        if (report.unverified() != null) {
+            line(out, "ВНИМАНИЕ: " + ScanReport.UnverifiedMod.TITLE);
+            line(out, "  " + report.unverified().reason());
+            line(out, "  " + report.unverified().advice());
+            line(out, "");
+        }
         run(out, report.run());
 
         if (!report.metadata().isEmpty()) {

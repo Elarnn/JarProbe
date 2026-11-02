@@ -14,6 +14,7 @@ import java.util.Map;
  * @param dynamicOnly behavior during the run that is not linked to any static finding
  * @param metadata    mod information (fabric.mod.json, mods.toml)
  * @param totals      number of all findings by original risk level
+ * @param unverified  non-null if the jar is a mod or plugin without Main-Class: running it via java -jar did not execute its code
  */
 public record ScanReport(
         Target target,
@@ -24,9 +25,30 @@ public record ScanReport(
         List<Finding> staticOnly,
         List<Finding> dynamicOnly,
         List<Finding> metadata,
-        Map<RiskLevel, Long> totals) {
+        Map<RiskLevel, Long> totals,
+        UnverifiedMod unverified) {
 
     public record Target(String path, long sizeBytes, String sha256) {
+    }
+
+    /**
+     * The run verified nothing: the mod has no java -jar entry point, only the loader calls its code.
+     *
+     * @param modKind what kind of mod: «Fabric», «Forge», «NeoForge» or «плагин (plugin.yml)»
+     * @param reason  why the run did not work
+     * @param advice  how to check the mod
+     */
+    public record UnverifiedMod(String modKind, String reason, String advice) {
+
+        public static final String TITLE = "Запуск ничего не проверил: это мод, а не приложение";
+
+        public static UnverifiedMod of(String modKind) {
+            return new UnverifiedMod(modKind,
+                    "Мод (" + modKind + ") не имеет Main-Class: команда java -jar его не запускает, "
+                            + "код мода вызывает только его загрузчик, поэтому при запуске ничего не выполнилось.",
+                    "Результат опирается только на статический анализ. Чтобы увидеть поведение мода, запустите его "
+                            + "внутри загрузчика на тестовом сервере в виртуальной машине.");
+        }
     }
 
     /**

@@ -89,6 +89,29 @@ class ReportBuilderTest {
     }
 
     @Test
+    void unverifiedModCannotBeClean() {
+        ScanReport.UnverifiedMod unverified = ScanReport.UnverifiedMod.of("Fabric");
+        List<Finding> findings = List.of(finding(Source.STATIC, Category.REFLECTION, RiskLevel.LOW, "a.Mod", "x"));
+
+        ScanReport report = ReportBuilder.build(TARGET, findings, RUN, List.of(), unverified);
+
+        assertEquals(Verdict.REVIEW, report.verdict());
+        assertTrue(report.reasons().get(0).startsWith(ScanReport.UnverifiedMod.TITLE), report.reasons().toString());
+        assertEquals(unverified, report.unverified());
+        // Without the mark the same set of findings stays "clean".
+        assertEquals(Verdict.CLEAN, build(findings, List.of()).verdict());
+    }
+
+    @Test
+    void unverifiedModKeepsStricterVerdict() {
+        ScanReport report = ReportBuilder.build(TARGET,
+                List.of(finding(Source.STATIC, Category.NETWORK, RiskLevel.HIGH, "a.Mod", "send")), RUN, List.of(),
+                ScanReport.UnverifiedMod.of("Forge"));
+
+        assertEquals(Verdict.SUSPICIOUS, report.verdict());
+    }
+
+    @Test
     void consoleTextReplacesCharactersMissingFromConsoleEncoding() {
         String text = "Вызов Runtime.exec() — запуск процесса…";
 

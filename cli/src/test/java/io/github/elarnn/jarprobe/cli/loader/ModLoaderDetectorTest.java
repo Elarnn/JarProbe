@@ -47,6 +47,22 @@ class ModLoaderDetectorTest {
         assertTrue(ModLoaderDetector.detect(SAMPLES_DIR.resolve("net-sample.jar")).isEmpty());
     }
 
+    @Test
+    void describeNamesLoaderOrPlugin() throws IOException {
+        assertEquals(Optional.of("Fabric"), ModLoaderDetector.describe(SAMPLES_DIR.resolve("fabric-mod-sample.jar")));
+        assertEquals(Optional.of("Forge"), ModLoaderDetector.describe(SAMPLES_DIR.resolve("forge-mod-sample.jar")));
+
+        Path neoForge = tempDir.resolve("neoforge-sample.jar");
+        writeJarWithEntry(neoForge, "META-INF/neoforge.mods.toml", "modLoader=\"javafml\"");
+        assertEquals(Optional.of("NeoForge"), ModLoaderDetector.describe(neoForge));
+
+        Path plugin = tempDir.resolve("plugin.jar");
+        writeJarWithEntry(plugin, "plugin.yml", "name: Quiet");
+        assertEquals(Optional.of("плагин (plugin.yml)"), ModLoaderDetector.describe(plugin));
+
+        assertTrue(ModLoaderDetector.describe(SAMPLES_DIR.resolve("net-sample.jar")).isEmpty());
+    }
+
     private static void writeJarWithEntry(Path jar, String entryName, String content) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(bytes)) {

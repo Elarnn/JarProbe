@@ -22,7 +22,8 @@ import java.util.stream.Stream;
  * the dangerous capability in the code is not just present but actually fires.
  *
  * Verdict: CRITICAL or "sensitive data + exfiltration channel" - dangerous, HIGH - suspicious,
- * MEDIUM - there is something to check, otherwise no threats found.
+ * MEDIUM - something to check, otherwise no threats found. For a mod that java -jar did not run,
+ * "no threats found" is replaced by "something to check": an empty run proves nothing.
  */
 final class ReportBuilder {
 
@@ -40,6 +41,12 @@ final class ReportBuilder {
 
     static ScanReport build(ScanReport.Target target, List<Finding> staticFindings, ScanReport.Run run,
                             List<Finding> dynamicFindings) {
+        return build(target, staticFindings, run, dynamicFindings, null);
+    }
+
+    /** @param unverified non-null for a mod that java -jar did not run: the verdict then cannot be "clean" */
+    static ScanReport build(ScanReport.Target target, List<Finding> staticFindings, ScanReport.Run run,
+                            List<Finding> dynamicFindings, ScanReport.UnverifiedMod unverified) {
         List<Finding> metadata = new ArrayList<>();
         List<Finding> staticOnly = new ArrayList<>();
         Map<MethodKey, List<Finding>> staticByMethod = new LinkedHashMap<>();
@@ -82,8 +89,11 @@ final class ReportBuilder {
         List<Finding> all = Stream.concat(staticFindings.stream(), dynamicFindings.stream()).toList();
         boolean stealer = looksLikeStealer(all);
         Verdict verdict = verdict(confirmed, staticOnly, dynamicOnly, stealer);
-        return new ScanReport(target, verdict, reasons(confirmed, staticOnly, dynamicOnly, stealer), run,
-                confirmed, staticOnly, dynamicOnly, metadata, totals(all));
+        if (unverified != null && verdict == Verdict.CLEAN) {
+            verdict = Verdict.REVIEW;
+        }
+        return new ScanReport(target, verdict, reasons(confirmed, staticOnly, dynamicOnly, stealer, unverified), run,
+                confirmed, staticOnly, dynamicOnly, metadata, totals(all), unverified);
     }
 
     private static RiskLevel correlatedRisk(List<Finding> statics, List<Finding> dynamics) {
@@ -140,7 +150,8 @@ final class ReportBuilder {
     }
 
     private static List<String> reasons(List<MethodCorrelation> confirmed, List<Finding> staticOnly,
-                                        List<Finding> dynamicOnly, boolean stealer) {
+                                        List<Finding> dynamicOnly, boolean stealer,
+                                        ScanReport.UnverifiedMod unverified) {
         List<Reason> reasons = new ArrayList<>();
         for (MethodCorrelation correlation : confirmed) {
             Finding strongest = correlation.dynamicFindings().stream()
@@ -156,6 +167,9 @@ final class ReportBuilder {
         }
 
         List<String> result = new ArrayList<>();
+        if (unverified != null) {
+            result.add(ScanReport.UnverifiedMod.TITLE + " — вердикт опирается только на статический анализ");
+        }
         if (stealer) {
             result.add("Обращение к чувствительным данным и канал отправки в одном jar — типичная схема стилера");
         }

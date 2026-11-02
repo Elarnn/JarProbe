@@ -48,7 +48,11 @@ final class ReportView extends ScrollPane {
 
         page.getStyleClass().add("page");
         page.setMaxWidth(PAGE_WIDTH);
-        page.getChildren().addAll(hero(report), stats(report, timeline.size(), statics.size()), runCard(report.run()));
+        page.getChildren().add(hero(report));
+        if (report.unverified() != null) {
+            page.getChildren().add(unverifiedNotice(report.unverified()));
+        }
+        page.getChildren().addAll(stats(report, timeline.size(), statics.size()), runCard(report.run()));
         if (!report.confirmed().isEmpty()) {
             page.getChildren().add(correlations(report.confirmed()));
         }
@@ -94,6 +98,19 @@ final class ReportView extends ScrollPane {
         HBox hero = new HBox(24, Ui.iconTile(Format.verdictIcon(report.verdict()), 80, 40, "hero-icon"), text);
         hero.getStyleClass().addAll("hero", Format.verdictClass(report.verdict()));
         return hero;
+    }
+
+    /** Warning under the verdict: running the mod via java -jar verified nothing. */
+    private static Node unverifiedNotice(ScanReport.UnverifiedMod unverified) {
+        VBox text = new VBox(6,
+                Ui.wrapped(ScanReport.UnverifiedMod.TITLE, "option-title"),
+                Ui.wrapped(unverified.reason(), "note-text"),
+                Ui.wrapped(unverified.advice(), "note-text"));
+        text.setMinWidth(0);
+        HBox.setHgrow(text, Priority.ALWAYS);
+        HBox note = new HBox(12, Icon.ALERT.node(20), text);
+        note.getStyleClass().add("note-warning");
+        return note;
     }
 
     private static Node stats(ScanReport report, int dynamicCount, int staticCount) {

@@ -47,6 +47,26 @@ class HtmlReportTest {
     }
 
     @Test
+    void unverifiedBlockAppearsOnlyForUnverifiedMods() {
+        assertFalse(HtmlReport.render(sampleReport()).contains(ScanReport.UnverifiedMod.TITLE));
+
+        ScanReport report = ReportBuilder.build(TARGET, List.of(), RUN, List.of(), ScanReport.UnverifiedMod.of("Fabric"));
+        String html = HtmlReport.render(report);
+
+        assertTrue(html.contains("class=\"notice\""), "нет блока предупреждения");
+        assertTrue(html.contains(ScanReport.UnverifiedMod.TITLE));
+        assertTrue(html.contains("Fabric"));
+    }
+
+    @Test
+    void textReportShowsUnverifiedBlock() {
+        ScanReport report = ReportBuilder.build(TARGET, List.of(), RUN, List.of(), ScanReport.UnverifiedMod.of("Forge"));
+
+        assertTrue(TextReport.render(report).contains("ВНИМАНИЕ: " + ScanReport.UnverifiedMod.TITLE));
+        assertFalse(TextReport.render(sampleReport()).contains("ВНИМАНИЕ"));
+    }
+
+    @Test
     void isSelfContainedWithoutExternalResources() {
         String html = HtmlReport.render(sampleReport());
 

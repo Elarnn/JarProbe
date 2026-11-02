@@ -1,6 +1,7 @@
 package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.Scan;
+import io.github.elarnn.jarprobe.cli.ScanReport;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -27,6 +29,9 @@ import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -147,6 +152,47 @@ class WindowFlowTest {
         assertEquals(ProgressView.StepState.DONE, fx(() -> view.state(Scan.Phase.STATIC_ANALYSIS)));
         assertEquals(ProgressView.StepState.SKIPPED, fx(() -> view.state(Scan.Phase.DYNAMIC_RUN)));
         assertEquals(ProgressView.StepState.SKIPPED, fx(() -> view.state(Scan.Phase.DUMPS_ANALYSIS)));
+    }
+
+    @Test
+    void reportOfUnrunnableModShowsNoticeUnderVerdict() throws Exception {
+        Path dir = Files.createTempDirectory("jarprobe-gui-mod");
+        Path mod = dir.resolve("quiet-fabric-mod.jar");
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(mod), new Manifest())) {
+            out.putNextEntry(new JarEntry("fabric.mod.json"));
+            out.write("{\"schemaVersion\":1,\"id\":\"quiet\",\"version\":\"1\"}".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+        fx(() -> {
+            app.startScan(mod);
+            return null;
+        });
+        await(() -> lookup(".report").isPresent(), 60);
+        pause(500);
+
+        assertTrue(texts(".option-title").contains(ScanReport.UnverifiedMod.TITLE), texts(".option-title").toString());
+        assertEquals(1, fx(() -> stage.getScene().getRoot().lookupAll(".note-warning").size()));
+        ReportView view = (ReportView) find(".report").orElseThrow();
+        // The block sits right under the verdict.
+        assertTrue(fx(() -> view.page().getChildren().get(1).getStyleClass().contains("note-warning")));
+        shot("5-report-unverified-mod", scene());
+
+        fx(() -> {
+            button("Новая проверка").fire();
+            return null;
+        });
+        pause(300);
+        // The ordinary report has no such block - checked on the first test thread: a sample with Main-Class.
+        fx(() -> {
+            app.startScan(SAMPLES_DIR.resolve("loader-sample.jar"));
+            return null;
+        });
+        await(() -> lookup(".report").isPresent(), 120);
+        assertEquals(0, fx(() -> stage.getScene().getRoot().lookupAll(".note-warning").size()));
+        fx(() -> {
+            button("Новая проверка").fire();
+            return null;
+        });
     }
 
     // ---------- helpers ----------

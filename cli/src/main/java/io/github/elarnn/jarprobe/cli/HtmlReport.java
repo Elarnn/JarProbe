@@ -38,6 +38,7 @@ public final class HtmlReport {
                 .append("<style>\n").append(CSS).append("</style>\n</head>\n<body>\n");
 
         verdict(html, report, fileName);
+        unverified(html, report.unverified());
         runInfo(html, report.run());
         correlations(html, report.confirmed());
         timeline(html, ReportSections.timeline(report));
@@ -64,6 +65,15 @@ public final class HtmlReport {
             html.append("</ul>\n");
         }
         html.append("</header>\n");
+    }
+
+    private static void unverified(StringBuilder html, ScanReport.UnverifiedMod unverified) {
+        if (unverified == null) {
+            return;
+        }
+        html.append("<section><div class=\"notice\"><strong>").append(escape(ScanReport.UnverifiedMod.TITLE))
+                .append("</strong><p>").append(escape(unverified.reason()))
+                .append("</p><p>").append(escape(unverified.advice())).append("</p></div></section>\n");
     }
 
     private static void runInfo(StringBuilder html, ScanReport.Run run) {
@@ -275,6 +285,9 @@ public final class HtmlReport {
             header.verdict.suspicious{background:#b45309;}
             header.verdict.review{background:#8a6d00;}
             header.verdict.clean{background:#1f7a3d;}
+            .notice{background:#fff7d6;border:1px solid #e6c84f;border-left:4px solid #b45309;border-radius:6px;
+              padding:10px 14px;}
+            .notice p{margin:.4em 0 0;}
             .badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:.75rem;font-weight:600;
               white-space:nowrap;vertical-align:middle;}
             .badge.cat{background:#e5e7eb;color:#374151;}
