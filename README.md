@@ -36,6 +36,20 @@
 java -jar cli/build/libs/scanner.jar scan <файл.jar> [--timeout <секунд>] [--json <файл>] [--html <файл>] [--static-only] [--hide-vm]
 ```
 
+### Команда `jarprobe`
+
+`./gradlew build` кладёт в `build/jarprobe/` готовый набор: `scanner.jar` и два лаунчера, `jarprobe.cmd`
+(Windows) и `jarprobe` (Linux, macOS, Git Bash). Добавьте эту папку в `PATH`, и вместо
+`java -jar cli/build/libs/scanner.jar scan мод.jar` можно писать:
+
+```
+jarprobe scan мод.jar --html report.html
+```
+
+Какая Java запускает сканер: переменная `JARPROBE_JAVA` (путь к `java`), иначе `JAVA_HOME`, иначе
+`java` из `PATH`. Нужна Java 21. Лаунчеры только передают аргументы, их можно копировать вместе с
+`scanner.jar` в любое место.
+
 `scanner.jar` самодостаточный: статический анализ и агент встроены. Сканер разбирает байткод,
 запускает jar в отдельной JVM под агентом (с таймаутом), связывает находки статики и динамики
 по классу и методу и печатает отчёт с вердиктом; `--json` дополнительно сохраняет отчёт в JSON,

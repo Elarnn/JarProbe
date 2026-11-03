@@ -51,3 +51,43 @@ tasks.test {
         systemProperty("jarprobe.agentJar", agentJarFiles.get().singleFile.absolutePath)
     }
 }
+
+// "jarprobe scan ..." instead of "java -jar scanner.jar scan ...": the jar and two thin launchers in
+// build/jarprobe. Put that folder on PATH. The launchers are generated here so that the line endings
+// stay right whatever git does to the checkout (CRLF for .cmd, LF for the shell script).
+val launcher = tasks.register("launcher") {
+    val jarTask = tasks.named<Jar>("jar")
+    val target = rootProject.layout.buildDirectory.dir("jarprobe")
+    dependsOn(jarTask)
+    inputs.file(jarTask.flatMap { it.archiveFile })
+    outputs.dir(target)
+    doLast {
+        val dir = target.get().asFile
+        dir.mkdirs()
+        jarTask.get().archiveFile.get().asFile.copyTo(dir.resolve("scanner.jar"), overwrite = true)
+        val cmd = listOf(
+            "@echo off",
+            "if defined JARPROBE_JAVA goto run",
+            "if defined JAVA_HOME (set \"JARPROBE_JAVA=%JAVA_HOME%\\bin\\java.exe\") else (set \"JARPROBE_JAVA=java\")",
+            ":run",
+            "\"%JARPROBE_JAVA%\" -jar \"%~dp0scanner.jar\" %*",
+            "exit /b %ERRORLEVEL%"
+        ).joinToString("\r\n", postfix = "\r\n")
+        dir.resolve("jarprobe.cmd").writeText(cmd)
+        val sh = listOf(
+            "#!/bin/sh",
+            "here=\$(cd \"\$(dirname \"\$0\")\" && pwd)",
+            "if [ -n \"\$JARPROBE_JAVA\" ]; then java=\"\$JARPROBE_JAVA\"",
+            "elif [ -n \"\$JAVA_HOME\" ]; then java=\"\$JAVA_HOME/bin/java\"; else java=java; fi",
+            "exec \"\$java\" -jar \"\$here/scanner.jar\" \"\$@\""
+        ).joinToString("\n", postfix = "\n")
+        dir.resolve("jarprobe").apply {
+            writeText(sh)
+            setExecutable(true)
+        }
+    }
+}
+
+tasks.named("assemble") {
+    dependsOn(launcher)
+}
