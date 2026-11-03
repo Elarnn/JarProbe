@@ -74,6 +74,24 @@ class RuleFixturesTest {
     }
 
     @Test
+    void obfuscatedNamesRuleAcceptsKotlinInlineClassMangling() {
+        ClassNode kotlin = new ClassNode();
+        kotlin.name = "fixture/Module";
+        kotlin.visibleAnnotations = new java.util.ArrayList<>();
+        kotlin.visibleAnnotations.add(new org.objectweb.asm.tree.AnnotationNode("Lkotlin/Metadata;"));
+        kotlin.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "setColor-3pm2K6s", "()V", null, null));
+        kotlin.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "getSize-impl", "()V", null, null));
+
+        assertTrue(new ObfuscatedNamesRule().checkClass(new ClassEntry("fixture!/Module.class", kotlin)).isEmpty());
+
+        // The same names in a class that is not Kotlin are still names javac cannot produce.
+        ClassNode plain = new ClassNode();
+        plain.name = "fixture/Module";
+        plain.methods.addAll(kotlin.methods);
+        assertEquals(1, new ObfuscatedNamesRule().checkClass(new ClassEntry("fixture!/Module.class", plain)).size());
+    }
+
+    @Test
     void dangerousApiRuleSeesMethodReferences() {
         List<Finding> findings = new DangerousApiCallRule().checkClass(Fixtures.entry(MethodReferences.class));
 

@@ -99,11 +99,26 @@ public record ScanReport(
      * The jar is mostly foreign library code. Not an accusation by itself: a Kotlin mod carries the standard
      * library. But a share like this means that "how many classes look suspicious" proves nothing here.
      */
-    public record Bloat(int libraryClasses, int totalClasses, List<String> libraries) {
+    public record Bloat(int libraryClasses, int totalClasses, List<String> libraries, String self) {
 
         public static final String TITLE = "В jar необычно много библиотечных классов";
 
+        public Bloat(int libraryClasses, int totalClasses, List<String> libraries) {
+            this(libraryClasses, totalClasses, libraries, null);
+        }
+
+        /** The title of the note; when the jar is the library itself it is not about padding at all. */
+        public String heading() {
+            return self == null ? TITLE : "Jar целиком состоит из пакета «" + self + "»";
+        }
+
         public String text() {
+            if (self != null) {
+                return "Все " + totalClasses + " классов (" + libraryClasses + " из них по имени пакета) относятся к «"
+                        + self + "». Это сам «" + self + "», а не чужая библиотека внутри мода, поэтому его находки "
+                        + "показаны как есть: ни скидки на риск, ни сворачивания. Имя пакета можно подделать, "
+                        + "сверяйте мод с сайтом автора.";
+            }
             return "Из " + totalClasses + " классов " + libraryClasses + " принадлежат известным библиотекам ("
                     + String.join(", ", libraries) + "). Так прячут несколько своих классов среди чужих: "
                     + "доля подозрительного кода в таком архиве ничего не значит, смотрите на находки, "

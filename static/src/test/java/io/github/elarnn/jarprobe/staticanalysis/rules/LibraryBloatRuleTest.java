@@ -41,13 +41,31 @@ class LibraryBloatRuleTest {
     @Test
     void aSmallJarAndAJarWithItsOwnCodeAreNotANote() {
         LibraryBloatRule small = new LibraryBloatRule(FAKE);
-        feed(small, "fake.lib.Class", LibraryBloatRule.MIN_CLASSES - 1);
+        feed(small, "fake.lib.Class", LibraryBloatRule.MIN_CLASSES - 50);
+        feed(small, "a.mod.Class", 40);
         assertTrue(small.finish().isEmpty());
 
         LibraryBloatRule own = new LibraryBloatRule(FAKE);
         feed(own, "fake.lib.Class", 500);
         feed(own, "a.mod.Class", 500);
         assertTrue(own.finish().isEmpty());
+    }
+
+    @Test
+    void anArchiveThatIsEntirelyOneLibraryIsTheLibraryItself() {
+        LibraryBloatRule rule = new LibraryBloatRule(FAKE);
+        feed(rule, "fake.lib.Class", 465);
+
+        List<Finding> findings = rule.finish();
+
+        assertEquals(1, findings.size(), findings.toString());
+        assertEquals("Фейковая библиотека", evidence(findings.get(0), "self="));
+        assertEquals("465", evidence(findings.get(0), "totalClasses="));
+
+        // A handful of classes is not enough to say what the archive is.
+        LibraryBloatRule tiny = new LibraryBloatRule(FAKE);
+        feed(tiny, "fake.lib.Class", LibraryBloatRule.MIN_SELF_CLASSES - 1);
+        assertTrue(tiny.finish().isEmpty());
     }
 
     private static void feed(LibraryBloatRule rule, String prefix, int count) {

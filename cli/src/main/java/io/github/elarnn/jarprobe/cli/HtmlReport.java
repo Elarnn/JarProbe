@@ -83,7 +83,7 @@ public final class HtmlReport {
         if (bloat == null) {
             return;
         }
-        html.append("<section><div class=\"notice\"><strong>").append(escape(ScanReport.Bloat.TITLE))
+        html.append("<section><div class=\"notice\"><strong>").append(escape(bloat.heading()))
                 .append("</strong><p>").append(escape(bloat.text())).append("</p></div></section>\n");
     }
 

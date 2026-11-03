@@ -86,6 +86,11 @@ final class ReportBuilder {
                 staticInput.add(finding);
             }
         }
+        if (bloat != null && bloat.self() != null) {
+            // The jar is that library itself: what is not foreign gets no discount and no collapsing.
+            String self = bloat.self();
+            libraries = libraries.stream().filter(library -> !library.name().equals(self)).toList();
+        }
         List<Finding> tunedStatic = RiskTuning.tune(staticInput, libraries);
         List<Finding> tunedDynamic = RiskTuning.tune(dynamicFindings, libraries);
 
@@ -172,7 +177,8 @@ final class ReportBuilder {
                 libraries.add(evidence.substring("library=".length()));
             }
         }
-        return new ScanReport.Bloat(number(finding, "libraryClasses="), number(finding, "totalClasses="), libraries);
+        return new ScanReport.Bloat(number(finding, "libraryClasses="), number(finding, "totalClasses="), libraries,
+                ReportSections.evidence(finding, "self="));
     }
 
     private static int number(Finding finding, String prefix) {

@@ -51,6 +51,25 @@ class ReportNoiseTest {
     }
 
     @Test
+    void aJarThatIsTheLibraryItselfIsNotCollapsedAndGetsNoDiscount() {
+        Finding bloat = new Finding(Source.STATIC, Category.OBFUSCATION, RiskLevel.INFO, null, null,
+                "Jar целиком состоит из пакета", List.of("bloat=библиотечные классы", "libraryClasses=465",
+                "totalClasses=465", "library=Фейковая библиотека: 465", "self=Фейковая библиотека"));
+        Finding quiet = api(RiskLevel.LOW, Category.FILE, "fake.lib.Loader", "read",
+                "Вызов Files.readAllBytes() — чтение файла", "java.nio.file.Files.readAllBytes");
+        Finding exec = api(RiskLevel.HIGH, Category.PROCESS, "fake.lib.Updater", "update",
+                "Вызов Runtime.exec() — запуск процесса", "java.lang.Runtime.exec");
+
+        ScanReport report = build(List.of(bloat, quiet, exec), List.of());
+
+        assertTrue(report.libraries().isEmpty(), report.libraries().toString());
+        assertEquals(2, report.staticOnly().size(), report.staticOnly().toString());
+        assertTrue(report.staticOnly().stream().anyMatch(f -> f.risk() == RiskLevel.HIGH));
+        assertEquals("Фейковая библиотека", report.bloat().self());
+        assertTrue(report.bloat().heading().contains("Фейковая библиотека"));
+    }
+
+    @Test
     void aLoudFindingInALibraryPackageStaysVisibleAndTheVerdictDoesNotChange() {
         Finding hidden = new Finding(Source.STATIC, Category.OBFUSCATION, RiskLevel.HIGH,
                 "fake.lib.Payload", "init", "Класс спрятан в библиотечном пакете", List.of());

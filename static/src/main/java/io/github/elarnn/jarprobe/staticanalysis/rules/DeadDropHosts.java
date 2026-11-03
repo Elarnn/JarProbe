@@ -13,19 +13,38 @@ import java.util.regex.Pattern;
  */
 public final class DeadDropHosts {
 
-    /** A pattern searched anywhere in the host name, the risk of such an address and what it is. */
-    public record HostPattern(Pattern pattern, RiskLevel risk, String description) {
+    /**
+     * A pattern searched anywhere in the host name, the risk of such an address and what it is.
+     * {@code executableRisk} is the risk when the path of a URL points at something executable;
+     * it is null for hosts where the path changes nothing.
+     */
+    public record HostPattern(Pattern pattern, RiskLevel risk, RiskLevel executableRisk, String description) {
 
         public static HostPattern of(String regex, RiskLevel risk, String description) {
-            return new HostPattern(Pattern.compile(regex, Pattern.CASE_INSENSITIVE), risk, description);
+            return new HostPattern(Pattern.compile(regex, Pattern.CASE_INSENSITIVE), risk, null, description);
+        }
+
+        /** A host that serves any file: a data file is a note, an executable one is the next stage. */
+        public static HostPattern ofFiles(String regex, RiskLevel risk, RiskLevel executableRisk, String description) {
+            return new HostPattern(Pattern.compile(regex, Pattern.CASE_INSENSITIVE), risk, executableRisk, description);
+        }
+
+        /** The risk of this address: for a host that serves files the extension of the path decides. */
+        public RiskLevel riskOf(String url) {
+            return executableRisk != null && EXECUTABLE_PATH.matcher(url == null ? "" : url).find()
+                    ? executableRisk : risk;
         }
     }
+
+    // A json, a png or a text file from raw.githubusercontent.com is data; these are code or a payload.
+    private static final Pattern EXECUTABLE_PATH = Pattern.compile(
+            "(?i)\\.(jar|class|dll|exe|bin|so|dylib|msi|bat|cmd|ps1|vbs|sh|py|js|lua|dat|tmp|zip)(?:[?#]|$)");
 
     public static final List<HostPattern> DEFAULT = List.of(
             // Not a list of names: dpaste, pastebin, paste.ee and pastes.io are all the same thing.
             HostPattern.of("(^|\\.)d?paste", RiskLevel.HIGH, "паста-сервис"),
             HostPattern.of("(^|\\.)(hastebin|ghostbin|privatebin|rentry|justpaste)", RiskLevel.HIGH, "паста-сервис"),
-            HostPattern.of("^(raw|gist)\\.githubusercontent\\.com$", RiskLevel.HIGH,
+            HostPattern.ofFiles("^(raw|gist)\\.githubusercontent\\.com$", RiskLevel.MEDIUM, RiskLevel.HIGH,
                     "раздача файлов с GitHub в обход страницы репозитория"),
             HostPattern.of("(^|\\.)(transfer\\.sh|anonfiles\\.com|file\\.io|tmpfiles\\.org|bashupload\\.com)$",
                     RiskLevel.HIGH, "анонимная файлопомойка"),

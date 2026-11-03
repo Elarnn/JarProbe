@@ -30,6 +30,15 @@ public final class LibraryBloatRule implements StaticRule {
     /** The share of foreign classes at which the jar is library code with additions rather than a mod. */
     static final double MIN_SHARE = 0.7;
 
+    /**
+     * If one library is practically the whole archive, the archive is that library (or a mod that goes by
+     * its package name, like Xaero's minimap), not a mod with a library added. Nothing is hidden for it.
+     */
+    static final double MIN_SELF_SHARE = 0.95;
+
+    /** Fewer classes than this say nothing about what the archive is. */
+    static final int MIN_SELF_CLASSES = 20;
+
     private static final int MAX_LISTED = 5;
 
     private final List<Library> libraries;
@@ -66,7 +75,9 @@ public final class LibraryBloatRule implements StaticRule {
         byLibrary.clear();
         total = 0;
 
-        if (counted < MIN_CLASSES || libraryClasses < counted * MIN_SHARE) {
+        String self = counted >= MIN_SELF_CLASSES && !top.isEmpty() && top.get(0).getValue() >= counted * MIN_SELF_SHARE
+                ? top.get(0).getKey() : null;
+        if (self == null && (counted < MIN_CLASSES || libraryClasses < counted * MIN_SHARE)) {
             return List.of();
         }
         List<String> evidence = new ArrayList<>();
@@ -74,6 +85,12 @@ public final class LibraryBloatRule implements StaticRule {
         evidence.add("libraryClasses=" + libraryClasses);
         evidence.add("totalClasses=" + counted);
         top.forEach(entry -> evidence.add("library=" + entry.getKey() + ": " + entry.getValue()));
+        if (self != null) {
+            evidence.add("self=" + self);
+            return List.of(new Finding(Source.STATIC, Category.OBFUSCATION, RiskLevel.INFO, null, null,
+                    "Jar целиком состоит из пакета «" + self + "» (" + counted + " классов): это сам «" + self
+                            + "», а не чужая библиотека внутри мода — его находки не сворачиваются", evidence));
+        }
         return List.of(new Finding(Source.STATIC, Category.OBFUSCATION, RiskLevel.INFO, null, null,
                 "Из " + counted + " классов jar " + libraryClasses + " принадлежат известным библиотекам — "
                         + "своего кода в архиве мало, и среди чужих классов легко потерять несколько своих",

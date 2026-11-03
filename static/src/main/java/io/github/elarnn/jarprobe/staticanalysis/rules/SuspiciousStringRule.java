@@ -85,7 +85,7 @@ public final class SuspiciousStringRule implements StaticRule {
         // Only a whole URL: a bare host is indistinguishable from a package name in a string.
         HostPattern deadDrop = DeadDropHosts.inUrl(address, deadDropHosts);
         if (deadDrop != null) {
-            return new Hit(deadDrop.risk(), "Адрес, откуда обычно берут следующую стадию (" + deadDrop.description()
+            return new Hit(deadDrop.riskOf(address), "Адрес, откуда обычно берут следующую стадию (" + deadDrop.description()
                     + "): " + address);
         }
         return new Hit(RiskLevel.LOW, "URL в коде: " + address);

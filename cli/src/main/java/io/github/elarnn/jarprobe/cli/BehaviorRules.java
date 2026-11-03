@@ -10,6 +10,7 @@ import io.github.elarnn.jarprobe.staticanalysis.rules.DeadDropHosts.HostPattern;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -21,6 +22,13 @@ final class BehaviorRules {
     /** Resolvers to which programs knock just to find out whether there is internet at all. */
     private static final Set<String> PUBLIC_DNS = Set.of("1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4",
             "9.9.9.9", "149.112.112.112", "208.67.222.222", "208.67.220.220", "94.140.14.14");
+
+    /** Places a program has no business running from if a mod put it there: the profile, temp and downloads. */
+    private static final List<String> USER_PLACES = List.of("/appdata/", "/temp/", "/tmp/", "/programdata/",
+            "/downloads/", "/.cache/", "/.local/", "/.config/");
+
+    /** Java itself is what a launcher starts; anything else from a user place is somebody else's program. */
+    private static final Set<String> JAVA_NAMES = Set.of("java", "java.exe", "javaw", "javaw.exe");
 
     private BehaviorRules() {
     }
@@ -34,6 +42,7 @@ final class BehaviorRules {
         List<Finding> derived = new ArrayList<>();
         Set<String> seenHosts = new LinkedHashSet<>();
         Set<String> probedResolvers = new LinkedHashSet<>();
+        Set<String> foreignLaunches = new LinkedHashSet<>();
         Finding relaunch = null;
 
         for (Finding finding : dynamicFindings) {
@@ -52,6 +61,16 @@ final class BehaviorRules {
                                     "derived=DEAD_DROP_CONNECT")));
                 }
             }
+            String command = "PROCESS_START".equals(ReportSections.evidence(finding, "event="))
+                    ? ReportSections.evidence(finding, "command=") : null;
+            String program = foreignProgram(command);
+            if (program != null && foreignLaunches.add(program)) {
+                derived.add(new Finding(Source.DYNAMIC, Category.PROCESS, RiskLevel.CRITICAL,
+                        finding.className(), finding.methodName(),
+                        "Запуск постороннего интерпретатора или программы из каталога пользователя: " + program
+                                + " — так запускают принесённый с собой код вне JVM",
+                        List.of("program=" + program, "command=" + command, "derived=FOREIGN_PROGRAM_FROM_USER_PLACE")));
+            }
             if ("SELF_RELAUNCH".equals(ReportSections.evidence(finding, "event="))) {
                 relaunch = finding;
             }
@@ -69,5 +88,25 @@ final class BehaviorRules {
                             + ") и самоперезапуск в новой JVM — так готовят запуск следующей стадии", evidence));
         }
         return derived;
+    }
+
+    /** The program of a command if it is not Java and lies in a user place, otherwise null. */
+    static String foreignProgram(String command) {
+        if (command == null) {
+            return null;
+        }
+        String line = command.trim();
+        if (line.startsWith("[")) {
+            line = line.substring(1);
+        }
+        int end = line.indexOf(", ");
+        String program = (end < 0 ? line.replaceAll("\\]$", "") : line.substring(0, end)).trim();
+        String path = program.replace('\\', '/').toLowerCase(Locale.ROOT);
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        if (name.isEmpty() || JAVA_NAMES.contains(name)) {
+            return null;
+        }
+        // A bare name is looked up on PATH and is not in a user place; a slash is the only evidence of a location.
+        return USER_PLACES.stream().anyMatch(place -> path.contains(place)) ? program : null;
     }
 }

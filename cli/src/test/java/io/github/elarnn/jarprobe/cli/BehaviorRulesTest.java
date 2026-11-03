@@ -18,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class BehaviorRulesTest {
 
+    private static final String B = String.valueOf((char) 92);
+
     private static final List<HostPattern> FAKE_DROPS = List.of(
             HostPattern.of("^jarprobe-fake-paste\\.invalid$", RiskLevel.HIGH, "фейковый паста-сервис"));
 
@@ -58,6 +60,30 @@ class BehaviorRulesTest {
         assertTrue(BehaviorRules.derive(List.of(relaunch()), FAKE_DROPS).isEmpty());
         // The restart argument by itself says nothing: an honest launcher restarts a JVM too.
         assertTrue(BehaviorRules.derive(List.of(connect("maven.fabricmc.org"), relaunch()), FAKE_DROPS).isEmpty());
+    }
+
+    @Test
+    void aForeignProgramFromAUserPlaceIsCritical() {
+        String foreign = "[C:" + B + "Users" + B + "x" + B + "AppData" + B + "Roaming" + B + "NtProfileIndex" + B + "python.exe, -c, 1]";
+        List<Finding> derived = BehaviorRules.derive(List.of(start(foreign), start(foreign)), FAKE_DROPS);
+
+        assertEquals(1, derived.size(), derived.toString());
+        assertEquals(RiskLevel.CRITICAL, derived.get(0).risk());
+        assertEquals("FOREIGN_PROGRAM_FROM_USER_PLACE", ReportSections.evidence(derived.get(0), "derived="));
+    }
+
+    @Test
+    void javaAndBareProgramNamesAreNotForeignPrograms() {
+        assertTrue(BehaviorRules.derive(List.of(
+                start("[C:" + B + "Users" + B + "x" + B + "AppData" + B + "Roaming" + B + ".minecraft" + B + "runtime" + B + "bin" + B + "javaw.exe, -version]"),
+                start("[java, -version]"),
+                start("[python, -c, 1]"),
+                start("[C:" + B + "Windows" + B + "System32" + B + "tasklist.exe]")), FAKE_DROPS).isEmpty());
+    }
+
+    private static Finding start(String command) {
+        return new Finding(Source.DYNAMIC, Category.PROCESS, RiskLevel.HIGH, "a.Mod", "start",
+                "Запуск процесса", List.of("event=PROCESS_START", "command=" + command));
     }
 
     private static Finding connect(String host) {

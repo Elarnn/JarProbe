@@ -45,6 +45,18 @@ class DeadDropRulesTest {
     }
 
     @Test
+    void rawGithubIsADataFileUntilItsPathLooksExecutable() {
+        String json = "https://raw.githubusercontent.com/user/repo/master/capes.json";
+        String jar = "https://raw.githubusercontent.com/user/repo/main/stage.jar?token=1";
+
+        assertEquals(RiskLevel.MEDIUM, DeadDropHosts.inUrl(json).riskOf(json));
+        assertEquals(RiskLevel.HIGH, DeadDropHosts.inUrl(jar).riskOf(jar));
+        // A paste service does not depend on the path.
+        String paste = "https://dpaste.org/raw/0000";
+        assertEquals(RiskLevel.HIGH, DeadDropHosts.inUrl(paste).riskOf(paste));
+    }
+
+    @Test
     void defaultPatternsKnowPasteServicesIncludingDpaste() {
         assertNotNull(DeadDropHosts.inUrl("https://dpaste.org/raw/0000"));
         assertNotNull(DeadDropHosts.inUrl("https://paste.ee/r/0000"));

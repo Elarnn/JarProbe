@@ -40,7 +40,7 @@ final class TextReport {
             line(out, "");
         }
         if (report.bloat() != null) {
-            line(out, "ВНИМАНИЕ: " + ScanReport.Bloat.TITLE);
+            line(out, "ВНИМАНИЕ: " + report.bloat().heading());
             line(out, "  " + report.bloat().text());
             line(out, "");
         }

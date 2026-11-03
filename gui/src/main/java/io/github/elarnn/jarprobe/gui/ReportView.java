@@ -52,7 +52,7 @@ final class ReportView extends ScrollPane {
             page.getChildren().add(unverifiedNotice(report.unverified()));
         }
         if (report.bloat() != null) {
-            page.getChildren().add(notice(ScanReport.Bloat.TITLE, report.bloat().text()));
+            page.getChildren().add(notice(report.bloat().heading(), report.bloat().text()));
         }
         page.getChildren().addAll(stats(report, timeline.size(), statics.size()), runCard(report.run()));
         if (!report.confirmed().isEmpty()) {

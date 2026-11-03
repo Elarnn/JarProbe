@@ -43,7 +43,8 @@ public final class ObfuscatedNamesRule implements StaticRule {
             return List.of();
         }
         List<String> names = declaredNames(classNode);
-        List<String> impossible = names.stream().filter(ObfuscatedNamesRule::isImpossibleInJava).toList();
+        boolean kotlin = isKotlin(classNode);
+        List<String> impossible = names.stream().filter(name -> isImpossibleInJava(name, kotlin)).toList();
         List<String> shortNames = names.stream().filter(ObfuscatedNamesRule::isShortMeaningless).toList();
 
         if (!impossible.isEmpty()) {
@@ -80,7 +81,25 @@ public final class ObfuscatedNamesRule implements StaticRule {
         return names;
     }
 
-    private static boolean isImpossibleInJava(String name) {
+    private static boolean isKotlin(ClassNode classNode) {
+        return classNode.visibleAnnotations != null
+                && classNode.visibleAnnotations.stream().anyMatch(annotation -> "Lkotlin/Metadata;".equals(annotation.desc));
+    }
+
+    /**
+     * Kotlin puts a hyphen and a hash into the names of what takes an inline class (foo-3pm2K6s, getX-impl).
+     * The JVM accepts it and javac cannot produce it, but it is the Kotlin compiler's own mangling.
+     */
+    private static boolean isKotlinMangled(String name) {
+        int hyphen = name.indexOf('-');
+        return hyphen > 0 && name.substring(0, hyphen).codePoints().allMatch(Character::isJavaIdentifierPart)
+                && name.substring(hyphen + 1).chars().allMatch(c -> Character.isLetterOrDigit(c) || c == '_' || c == '-');
+    }
+
+    private static boolean isImpossibleInJava(String name, boolean kotlin) {
+        if (kotlin && isKotlinMangled(name)) {
+            return false;
+        }
         if (name.isEmpty() || JAVA_KEYWORDS.contains(name) || !Character.isJavaIdentifierStart(name.codePointAt(0))) {
             return true;
         }
