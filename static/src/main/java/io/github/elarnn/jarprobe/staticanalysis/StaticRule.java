@@ -26,4 +26,12 @@ public interface StaticRule {
     default List<Finding> checkBrokenClass(BrokenClassEntry entry) {
         return List.of();
     }
+
+    /**
+     * The end of one scan: a rule that counts something over the whole jar (and not inside a single class)
+     * reports it here and forgets what it has collected, so the same scanner can be used for the next jar.
+     */
+    default List<Finding> finish() {
+        return List.of();
+    }
 }

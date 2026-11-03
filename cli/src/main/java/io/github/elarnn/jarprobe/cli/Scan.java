@@ -78,8 +78,12 @@ public final class Scan {
         }
 
         progress.accept(Phase.REPORT);
+        // What is visible only in the run as a whole: where the code went and what it started right after.
+        List<Finding> dynamicFindings = new ArrayList<>(result.findings());
+        dynamicFindings.addAll(BehaviorRules.derive(result.findings()));
+
         ScanReport.Target info = new ScanReport.Target(target.toAbsolutePath().toString(), Files.size(target), sha256(target));
-        return ReportBuilder.build(info, staticFindings, result.run(), result.findings(),
+        return ReportBuilder.build(info, staticFindings, result.run(), dynamicFindings,
                 unverifiedMod(target, options));
     }
 

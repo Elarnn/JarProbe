@@ -60,7 +60,7 @@ public final class JarScanner {
                 }
             }
         }
-        return findings;
+        return finished(findings);
     }
 
     /**
@@ -82,6 +82,14 @@ public final class JarScanner {
             if (seen.add(ByteBuffer.wrap(content))) {
                 scanClass(directory.getFileName() + "/" + file.getFileName(), content, findings);
             }
+        }
+        return finished(findings);
+    }
+
+    /** Findings of the rules that count over the whole scan rather than inside one class. */
+    private List<Finding> finished(List<Finding> findings) {
+        for (StaticRule rule : rules) {
+            findings.addAll(rule.finish());
         }
         return findings;
     }

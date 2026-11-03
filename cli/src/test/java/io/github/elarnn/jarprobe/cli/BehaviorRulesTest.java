@@ -1,0 +1,74 @@
+package io.github.elarnn.jarprobe.cli;
+
+import io.github.elarnn.jarprobe.core.Category;
+import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.RiskLevel;
+import io.github.elarnn.jarprobe.core.Source;
+import io.github.elarnn.jarprobe.staticanalysis.rules.DeadDropHosts.HostPattern;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Rules over the sequence of recorded events. The addresses here are fake and come from the configuration;
+ * nothing is launched and no connection is opened.
+ */
+class BehaviorRulesTest {
+
+    private static final List<HostPattern> FAKE_DROPS = List.of(
+            HostPattern.of("^jarprobe-fake-paste\\.invalid$", RiskLevel.HIGH, "фейковый паста-сервис"));
+
+    @Test
+    void connectionToADropHostBecomesAFinding() {
+        List<Finding> derived = BehaviorRules.derive(List.of(
+                connect("jarprobe-fake-paste.invalid"),
+                connect("jarprobe-fake-paste.invalid"),
+                connect("maven.fabricmc.org")), FAKE_DROPS);
+
+        assertEquals(1, derived.size(), derived.toString());
+        Finding drop = derived.get(0);
+        assertEquals(RiskLevel.HIGH, drop.risk());
+        assertEquals(Category.NETWORK, drop.category());
+        assertEquals("a.Mod", drop.className());
+        assertTrue(drop.description().contains("фейковый паста-сервис"), drop.description());
+        assertEquals("DEAD_DROP_CONNECT", ReportSections.evidence(drop, "derived="));
+    }
+
+    @Test
+    void connectivityCheckRightBeforeARelaunchIsAFinding() {
+        List<Finding> derived = BehaviorRules.derive(List.of(
+                connect("1.1.1.1"),
+                connect("8.8.8.8"),
+                relaunch()), FAKE_DROPS);
+
+        assertEquals(1, derived.size(), derived.toString());
+        Finding check = derived.get(0);
+        assertEquals(RiskLevel.HIGH, check.risk());
+        assertEquals(Category.PROCESS, check.category());
+        assertEquals("CONNECTIVITY_CHECK_BEFORE_RELAUNCH", ReportSections.evidence(check, "derived="));
+        assertEquals("java -jar mod.jar -restarted", ReportSections.evidence(check, "relaunch="));
+    }
+
+    @Test
+    void aResolverWithoutARelaunchAndARelaunchWithoutAResolverAreNotFindings() {
+        assertTrue(BehaviorRules.derive(List.of(connect("1.1.1.1")), FAKE_DROPS).isEmpty());
+        assertTrue(BehaviorRules.derive(List.of(relaunch()), FAKE_DROPS).isEmpty());
+        // The restart argument by itself says nothing: an honest launcher restarts a JVM too.
+        assertTrue(BehaviorRules.derive(List.of(connect("maven.fabricmc.org"), relaunch()), FAKE_DROPS).isEmpty());
+    }
+
+    private static Finding connect(String host) {
+        return new Finding(Source.DYNAMIC, Category.NETWORK, RiskLevel.MEDIUM, "a.Mod", "send",
+                "соединение с " + host,
+                List.of("event=NETWORK_CONNECT", "host=" + host, "port=443"));
+    }
+
+    private static Finding relaunch() {
+        return new Finding(Source.DYNAMIC, Category.PROCESS, RiskLevel.HIGH, "a.Mod", "start",
+                "перезапуск в новой JVM",
+                List.of("event=SELF_RELAUNCH", "command=java -jar mod.jar -restarted"));
+    }
+}

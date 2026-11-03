@@ -9,13 +9,17 @@ import io.github.elarnn.jarprobe.staticanalysis.ClassStrings;
 import io.github.elarnn.jarprobe.staticanalysis.ClassStrings.StringConstant;
 import io.github.elarnn.jarprobe.staticanalysis.Findings;
 import io.github.elarnn.jarprobe.staticanalysis.StaticRule;
+import io.github.elarnn.jarprobe.staticanalysis.rules.DeadDropHosts.HostPattern;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** URLs in string constants; Discord webhooks - separately and with high risk. */
+/**
+ * URLs in string constants. A Discord webhook and an address from which the next stage is usually
+ * taken (DeadDropHosts) are told apart from an ordinary link and get a high risk.
+ */
 public final class SuspiciousStringRule implements StaticRule {
 
     // A prefix is enough: the id and token are often substituted by concatenation.
@@ -25,6 +29,17 @@ public final class SuspiciousStringRule implements StaticRule {
 
     /** What a string turned out to be; the same verdict for an intact class and for a broken one. */
     private record Hit(RiskLevel risk, String description) {
+    }
+
+    private final List<HostPattern> deadDropHosts;
+
+    public SuspiciousStringRule() {
+        this(DeadDropHosts.DEFAULT);
+    }
+
+    /** @param deadDropHosts addresses of the next stage; the tests pass fake ones here */
+    public SuspiciousStringRule(List<HostPattern> deadDropHosts) {
+        this.deadDropHosts = List.copyOf(deadDropHosts);
     }
 
     @Override
@@ -58,11 +73,21 @@ public final class SuspiciousStringRule implements StaticRule {
         return findings;
     }
 
-    private static Hit hit(String value) {
+    private Hit hit(String value) {
         if (DISCORD_WEBHOOK.matcher(value).find()) {
             return new Hit(RiskLevel.HIGH, "Discord webhook в коде — частый канал отправки украденных данных");
         }
         Matcher url = URL.matcher(value);
-        return url.find() ? new Hit(RiskLevel.LOW, "URL в коде: " + url.group()) : null;
+        if (!url.find()) {
+            return null;
+        }
+        String address = url.group();
+        // Only a whole URL: a bare host is indistinguishable from a package name in a string.
+        HostPattern deadDrop = DeadDropHosts.inUrl(address, deadDropHosts);
+        if (deadDrop != null) {
+            return new Hit(deadDrop.risk(), "Адрес, откуда обычно берут следующую стадию (" + deadDrop.description()
+                    + "): " + address);
+        }
+        return new Hit(RiskLevel.LOW, "URL в коде: " + address);
     }
 }
