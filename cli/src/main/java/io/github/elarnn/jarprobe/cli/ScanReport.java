@@ -55,9 +55,20 @@ public record ScanReport(
      * @param executed whether the jar was run; if not, the reason is in skippedReason
      * @param exitCode exit code; null if there was no run or it was interrupted by the timeout
      * @param workDir  run folder: agent events, program output, class dumps
+     * @param vmHidden the run was made with the option "hide the virtual machine": the program got substituted
+     *                 os.name, java.vm.name and java.vm.vendor, so the environment it observed was changed
      */
     public record Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
-                      long durationMillis, String workDir) {
+                      long durationMillis, String workDir, boolean vmHidden) {
+
+        public static final String VM_HIDDEN_TITLE = "Скрытие виртуальной машины: ВКЛЮЧЕНО";
+        public static final String VM_HIDDEN_NOTE = "Агент подменял os.name, java.vm.name и java.vm.vendor для проверяемой "
+                + "программы: наблюдаемое окружение изменено, программа могла повести себя не так, как на обычной машине.";
+
+        public Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
+                   long durationMillis, String workDir) {
+            this(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, false);
+        }
     }
 
     /** Static and dynamic findings in one method; risk takes confirmation by the run into account. */

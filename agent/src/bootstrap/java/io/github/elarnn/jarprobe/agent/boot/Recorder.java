@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -43,6 +44,8 @@ public final class Recorder {
     private static final int RANDOM_ACCESS_READ_WRITE = 2;
     private static final char[] HEX = "0123456789abcdef".toCharArray();
     private static final AtomicLong DUMP_COUNTER = new AtomicLong();
+    // "property|class.method": a property read in a loop is reported once per call site.
+    private static final Set<String> REPORTED_PROPERTY_READS = ConcurrentHashMap.newKeySet();
     private static final Set<String> FILE_ENTRY_POINTS = Set.of(
             "java.io.FileInputStream.open",
             "java.io.FileOutputStream.open",
@@ -58,6 +61,7 @@ public final class Recorder {
     private static final String PROCESS = "PROCESS";
     private static final String CLASS_LOADING = "CLASS_LOADING";
     private static final String REFLECTION = "REFLECTION";
+    private static final String ANALYSIS_EVASION = "ANALYSIS_EVASION";
     private static final String LOW = "LOW";
     private static final String MEDIUM = "MEDIUM";
     private static final String HIGH = "HIGH";
@@ -210,6 +214,11 @@ public final class Recorder {
                 report(stack, "PROCESS_START", PROCESS, HIGH,
                         "Запуск процесса: " + String.join(" ", command), List.of("command=" + command));
             }
+            if (isProcessListing(command)) {
+                report(stack, "PROCESS_LIST", ANALYSIS_EVASION, HIGH,
+                        "Получение списка процессов (tasklist) — так ищут запущенные инструменты анализа",
+                        List.of("command=" + command));
+            }
             // The event is recorded with the command exactly as the code under inspection wrote it; the agent is added afterwards.
             if (!calledFromAgent(stack)) {
                 injectAgent(builder, command);
@@ -219,6 +228,59 @@ public final class Recorder {
         } finally {
             exit();
         }
+    }
+
+    /**
+     * A read of os.name, java.vm.name or java.vm.vendor by the code under inspection (see EnvironmentProbe).
+     *
+     * @param returnedValue what the code got: differs from realValue if "hide the virtual machine" is enabled
+     */
+    public static void onEnvironmentProperty(String key, String realValue, String returnedValue) {
+        if (!enter()) {
+            return;
+        }
+        try {
+            StackTraceElement[] stack = Thread.currentThread().getStackTrace();
+            if (calledFromAgent(stack)) {
+                return;
+            }
+            List<StackTraceElement> frames = applicationFrames(stack);
+            if (frames.isEmpty()) {
+                return;
+            }
+            StackTraceElement origin = frames.get(0);
+            if (!REPORTED_PROPERTY_READS.add(key + "|" + origin.getClassName() + "." + origin.getMethodName())) {
+                return;
+            }
+            boolean hidden = EnvironmentProbe.isHideVm();
+            boolean substituted = !String.valueOf(realValue).equals(String.valueOf(returnedValue));
+            List<String> details = new ArrayList<>();
+            details.add("property=" + key);
+            details.add("value=" + realValue);
+            if (hidden) {
+                details.add("returned=" + returnedValue);
+            }
+            emit("ENV_PROPERTY_READ", ANALYSIS_EVASION, LOW, "Проверка окружения: чтение " + key + " = " + realValue
+                    + (substituted ? " (код получил подменённое значение " + returnedValue + ")" : ""), details, frames);
+        } catch (RuntimeException e) {
+            warn(e);
+        } finally {
+            exit();
+        }
+    }
+
+    /** tasklist anywhere in the command, including cmd /c "tasklist /fo csv" and a full path to tasklist.exe. */
+    static boolean isProcessListing(List<String> command) {
+        for (String argument : command) {
+            for (String word : argument.split("[\\s\"']+")) {
+                int slash = Math.max(word.lastIndexOf('/'), word.lastIndexOf('\\'));
+                String name = word.substring(slash + 1).toLowerCase(java.util.Locale.ROOT);
+                if (name.equals("tasklist") || name.equals("tasklist.exe")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** java/javaw with -jar pointing at this same jar (or with this same main class): the program launches itself. */

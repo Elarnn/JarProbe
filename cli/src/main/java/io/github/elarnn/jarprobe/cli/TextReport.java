@@ -87,6 +87,9 @@ final class TextReport {
                 ? "Запуск: прерван по таймауту через " + seconds
                 : "Запуск: завершился с кодом " + run.exitCode() + " за " + seconds);
         line(out, "Папка запуска: " + run.workDir());
+        if (run.vmHidden()) {
+            line(out, ScanReport.Run.VM_HIDDEN_TITLE + " — " + ScanReport.Run.VM_HIDDEN_NOTE);
+        }
         line(out, "  вывод программы — output.log, находки агента — events.jsonl, дампы классов — cwd/jarprobe-dumps");
     }
 

@@ -1,5 +1,6 @@
 package io.github.elarnn.jarprobe.staticanalysis;
 
+import io.github.elarnn.jarprobe.staticanalysis.rules.AnalysisEvasionRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.Base64BlobRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.DangerousApiCallRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.FabricModRule;
@@ -27,6 +28,7 @@ public final class DefaultRules {
                 new Base64BlobRule(),
                 new ObfuscatedNamesRule(),
                 new RuntimeStringRule(),
+                new AnalysisEvasionRule(),
                 new FabricModRule(),
                 new ForgeModRule(),
                 new ForgeEntryPointRule(),

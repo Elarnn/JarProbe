@@ -1,5 +1,6 @@
 package io.github.elarnn.jarprobe.agent;
 
+import io.github.elarnn.jarprobe.agent.boot.EnvironmentProbe;
 import io.github.elarnn.jarprobe.agent.boot.Recorder;
 import io.github.elarnn.jarprobe.agent.boot.TimeProvider;
 
@@ -72,12 +73,18 @@ public final class JarProbeAgent {
             System.err.println("[jarprobe] output=" + options.output.toAbsolutePath());
         }
 
+        // "Hide the virtual machine" (stage 13) is set before PropertyTransformer is installed, like the time shift.
+        EnvironmentProbe.setHideVm(options.hideVm);
+        if (options.hideVm) {
+            System.err.println("[jarprobe] hideVm=1");
+        }
         List<ClassFileTransformer> transformers = new ArrayList<>(List.of(
                 new NetworkTransformer(),
                 new FileTransformer(),
                 new ProcessTransformer(),
                 new ClassLoadingTransformer(),
-                new ReflectionTransformer()
+                new ReflectionTransformer(),
+                new PropertyTransformer()
         ));
         if (options.timeShiftMillis != 0) {
             // The shift is enabled before the transformer is installed so redirected calls see the offset right away.
@@ -97,7 +104,7 @@ public final class JarProbeAgent {
     }
 
     /** Parsed agent arguments; child means a child JVM launched by the code under inspection. */
-    record Options(Path output, long timeShiftMillis, String trigger, boolean child) {
+    record Options(Path output, long timeShiftMillis, String trigger, boolean child, boolean hideVm) {
     }
 
     /** Path to the agent.jar the agent was started from; null if it could not be determined. */
@@ -126,12 +133,12 @@ public final class JarProbeAgent {
 
     /**
      * Agent arguments: key=value pairs separated by commas, for example
-     * output=&lt;path to the findings file&gt;,timeShift=&lt;time shift in ms&gt;,trigger=&lt;label&gt;,child=1.
+     * output=&lt;path to the findings file&gt;,timeShift=&lt;time shift in ms&gt;,trigger=&lt;label&gt;,hideVm=1,child=1.
      * The agent adds child=1 to child JVMs itself. Paths containing commas are not supported (they do not occur in practice).
      */
     static Options parseOptions(String agentArgs) {
         if (agentArgs == null || agentArgs.isBlank()) {
-            return new Options(null, 0, null, false);
+            return new Options(null, 0, null, false, false);
         }
         Map<String, String> values = new LinkedHashMap<>();
         for (String token : agentArgs.split(",")) {
@@ -141,7 +148,7 @@ public final class JarProbeAgent {
             int eq = token.indexOf('=');
             if (eq <= 0 || eq == token.length() - 1) {
                 throw new IllegalArgumentException("Неверный аргумент агента: \"" + token
-                        + "\". Ожидается key=value (output=..., timeShift=..., trigger=...)");
+                        + "\". Ожидается key=value (output=..., timeShift=..., trigger=..., hideVm=1)");
             }
             values.put(token.substring(0, eq).trim(), token.substring(eq + 1).trim());
         }
@@ -149,16 +156,22 @@ public final class JarProbeAgent {
         long timeShiftMillis = 0;
         String trigger = null;
         boolean child = false;
+        boolean hideVm = false;
         for (Map.Entry<String, String> entry : values.entrySet()) {
             switch (entry.getKey()) {
                 case "output" -> output = Path.of(entry.getValue());
                 case "timeShift" -> timeShiftMillis = parseMillis(entry.getValue());
                 case "trigger" -> trigger = entry.getValue();
-                case "child" -> child = entry.getValue().equals("1") || entry.getValue().equals("true");
+                case "child" -> child = isEnabled(entry.getValue());
+                case "hideVm" -> hideVm = isEnabled(entry.getValue());
                 default -> throw new IllegalArgumentException("Неизвестный аргумент агента: " + entry.getKey());
             }
         }
-        return new Options(output, timeShiftMillis, trigger, child);
+        return new Options(output, timeShiftMillis, trigger, child, hideVm);
+    }
+
+    private static boolean isEnabled(String value) {
+        return value.equals("1") || value.equals("true");
     }
 
     private static long parseMillis(String value) {

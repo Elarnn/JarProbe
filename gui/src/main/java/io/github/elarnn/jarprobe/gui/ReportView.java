@@ -184,6 +184,13 @@ final class ReportView extends ScrollPane {
         VBox text = new VBox(6, Ui.label("Запуск", "card-title"), Ui.wrapped(Format.runSummary(run), "run-summary"));
         text.setMinWidth(0);
         HBox.setHgrow(text, Priority.ALWAYS);
+        if (run.vmHidden()) {
+            // Enabling the option is always visible in the report: the program observed a changed environment.
+            Label hidden = Ui.wrapped(ScanReport.Run.VM_HIDDEN_TITLE + " — " + ScanReport.Run.VM_HIDDEN_NOTE,
+                    "option-warning");
+            hidden.setGraphic(Icon.ALERT.node(16));
+            text.getChildren().add(hidden);
+        }
         if (run.workDir() != null) {
             // A read-only field - the run folder path can be selected and copied.
             TextField path = new TextField(run.workDir());

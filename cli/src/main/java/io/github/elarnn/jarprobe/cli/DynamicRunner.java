@@ -48,6 +48,12 @@ final class DynamicRunner {
      *                        0 - an ordinary run. With a shift the findings are marked as forced execution.
      */
     Result run(Path target, Duration timeout, long timeShiftMillis) throws IOException, InterruptedException {
+        return run(target, timeout, timeShiftMillis, false);
+    }
+
+    /** @param hideVm stage 13: the agent substitutes neutral os.name, java.vm.name and java.vm.vendor for the program */
+    Result run(Path target, Duration timeout, long timeShiftMillis, boolean hideVm)
+            throws IOException, InterruptedException {
         if (mainClass(target) == null) {
             return Result.skipped("в манифесте нет Main-Class — jar не запускается командой java -jar "
                     + "(моды Fabric/Forge запускаются только внутри своего загрузчика)");
@@ -63,6 +69,9 @@ final class DynamicRunner {
         String agentArgs = "output=" + events.toAbsolutePath();
         if (timeShiftMillis != 0) {
             agentArgs += ",timeShift=" + timeShiftMillis;
+        }
+        if (hideVm) {
+            agentArgs += ",hideVm=1";
         }
         long start = System.nanoTime();
         // The agent is attached via JAVA_TOOL_OPTIONS: both the program itself and every JVM
@@ -90,7 +99,7 @@ final class DynamicRunner {
         long durationMillis = Duration.ofNanos(System.nanoTime() - start).toMillis();
 
         ScanReport.Run run = new ScanReport.Run(true, null, exitCode, timedOut,
-                durationMillis, workDir.toAbsolutePath().toString());
+                durationMillis, workDir.toAbsolutePath().toString(), hideVm);
         return new Result(run, AgentEvents.read(events), programDir.resolve(DUMPS_DIR));
     }
 

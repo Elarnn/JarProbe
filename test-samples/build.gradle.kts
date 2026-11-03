@@ -108,6 +108,12 @@ registerSampleJar(
     packagePath = "io/github/elarnn/jarprobe/samples/eventmod",
 )
 
+registerSampleJar(
+    sampleName = "vm-check-sample",
+    mainClass = "io.github.elarnn.jarprobe.samples.vmcheck.VmCheckSample",
+    packagePath = "io/github/elarnn/jarprobe/samples/vmcheck",
+)
+
 tasks.register("samplesJars") {
     group = "samples"
     description = "Собирает все тестовые образцы в отдельные jar-файлы"

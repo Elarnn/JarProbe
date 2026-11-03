@@ -72,6 +72,7 @@ final class Format {
             case CLASS_LOADING -> "Загрузка классов";
             case REFLECTION -> "Рефлексия";
             case OBFUSCATION -> "Обфускация";
+            case ANALYSIS_EVASION -> "Уклонение от анализа";
             case METADATA -> "Метаданные";
         };
     }
@@ -84,6 +85,7 @@ final class Format {
             case CLASS_LOADING -> Icon.LAYERS;
             case REFLECTION -> Icon.CODE;
             case OBFUSCATION -> Icon.HASH;
+            case ANALYSIS_EVASION -> Icon.EYE_OFF;
             case METADATA -> Icon.TAG;
         };
     }

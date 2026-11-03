@@ -24,8 +24,17 @@ public final class Scan {
 
     public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(20);
 
-    /** @param workRoot where to create the run folder; null - the system temp folder */
-    public record Options(Duration timeout, boolean staticOnly, Path workRoot) {
+    /**
+     * @param workRoot where to create the run folder; null - the system temp folder
+     * @param hideVm   stage 13: the agent gives the program neutral os.name, java.vm.name and java.vm.vendor, so a virtual
+     *                 machine check does not stop it. Off by default: the option changes the environment the program observes
+     */
+    public record Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm) {
+
+        /** Without hiding the virtual machine: the default. */
+        public Options(Duration timeout, boolean staticOnly, Path workRoot) {
+            this(timeout, staticOnly, workRoot, false);
+        }
     }
 
     /** Scan steps in order - for progress indication. */
@@ -60,7 +69,7 @@ public final class Scan {
             result = DynamicRunner.Result.skipped("запуск отключён флагом --static-only");
         } else {
             progress.accept(Phase.DYNAMIC_RUN);
-            result = new DynamicRunner(options.workRoot()).run(target, options.timeout());
+            result = new DynamicRunner(options.workRoot()).run(target, options.timeout(), 0, options.hideVm());
         }
         // Classes defined at runtime are not in the jar itself - they are visible only in the agent's dumps.
         if (result.dumpsDir() != null) {

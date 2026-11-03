@@ -85,6 +85,10 @@ public final class HtmlReport {
             html.append(run.timedOut()
                     ? "Прерван по таймауту через " + seconds
                     : "Завершился с кодом " + run.exitCode() + " за " + seconds);
+            if (run.vmHidden()) {
+                html.append("<br><strong class=\"vm-hidden\">").append(escape(ScanReport.Run.VM_HIDDEN_TITLE))
+                        .append("</strong> &mdash; ").append(escape(ScanReport.Run.VM_HIDDEN_NOTE));
+            }
             if (run.workDir() != null) {
                 html.append("<br><span class=\"path\">Папка запуска: ").append(escape(run.workDir())).append("</span>");
             }
@@ -287,6 +291,7 @@ public final class HtmlReport {
             .hint{color:var(--muted);margin:.2em 0 1em;}
             .muted{color:var(--muted);}
             .path{color:var(--muted);font-size:.85rem;word-break:break-all;margin:.2em 0;}
+            .vm-hidden{color:#b45309;}
             header.verdict{color:#fff;padding:28px 20px;}
             header.verdict .vlabel{font-weight:700;letter-spacing:.08em;font-size:.95rem;opacity:.95;}
             header.verdict .meta{opacity:.9;font-size:.85rem;word-break:break-all;}

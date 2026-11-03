@@ -53,6 +53,18 @@ class JarProbeAgentTest {
     }
 
     @Test
+    void hideVmIsOffByDefaultAndReachesChildJvms() {
+        assertFalse(JarProbeAgent.parseOptions("output=e.jsonl").hideVm());
+        assertTrue(JarProbeAgent.parseOptions("output=e.jsonl,hideVm=1").hideVm());
+        assertTrue(JarProbeAgent.parseOptions("hideVm=true").hideVm());
+
+        Path jar = Path.of("C:\\tools\\agent.jar");
+        String args = "output=e.jsonl,hideVm=1";
+        assertEquals("-javaagent:" + jar + "=" + args + ",child=1",
+                JarProbeAgent.childAgentSpec(jar, args, JarProbeAgent.parseOptions(args)));
+    }
+
+    @Test
     void unknownOrMalformedArgumentIsRejected() {
         assertThrows(IllegalArgumentException.class, () -> JarProbeAgent.parseOptions("ouput=events.jsonl"));
         assertThrows(IllegalArgumentException.class, () -> JarProbeAgent.parseOptions("output="));

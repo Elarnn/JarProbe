@@ -10,7 +10,9 @@ import io.github.elarnn.jarprobe.staticanalysis.fixtures.ForgeEventBusSubscriber
 import io.github.elarnn.jarprobe.staticanalysis.fixtures.ForgeMod;
 import io.github.elarnn.jarprobe.staticanalysis.fixtures.MethodReferences;
 import io.github.elarnn.jarprobe.staticanalysis.fixtures.ReflectionNames;
+import io.github.elarnn.jarprobe.staticanalysis.fixtures.PlainEnvironment;
 import io.github.elarnn.jarprobe.staticanalysis.fixtures.Vector3;
+import io.github.elarnn.jarprobe.staticanalysis.fixtures.VmChecks;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
@@ -106,6 +108,39 @@ class RuleFixturesTest {
     @Test
     void forgeEntryPointRuleIgnoresPlainClasses() {
         assertTrue(new ForgeEntryPointRule().checkClass(Fixtures.entry(Vector3.class)).isEmpty());
+    }
+
+    @Test
+    void analysisEvasionRuleFindsMarkersNextToPropertyReadsAndProcessCalls() {
+        List<Finding> findings = new AnalysisEvasionRule().checkClass(Fixtures.entry(VmChecks.class));
+
+        Map<String, Finding> byMethod = findings.stream().collect(Collectors.toMap(Finding::methodName, f -> f));
+        assertEquals(java.util.Set.of("osLooksLikeVm", "vendorInBlacklist", "analyzerRunning", "javaVersion"),
+                byMethod.keySet(), findings.toString());
+        byMethod.values().forEach(f -> {
+            assertEquals(Category.ANALYSIS_EVASION, f.category());
+            assertEquals(RiskLevel.MEDIUM, f.risk());
+        });
+
+        Finding os = byMethod.get("osLooksLikeVm");
+        assertEquals("virtualbox, xen", evidence(os, "markers="));
+        assertEquals("System.getProperty()", evidence(os, "near="));
+        assertEquals("method", evidence(os, "scope="));
+
+        Finding vendor = byMethod.get("vendorInBlacklist");
+        assertEquals("class", evidence(vendor, "scope="));
+        assertTrue(evidence(vendor, "markers=").contains("vmware"), vendor.toString());
+
+        Finding process = byMethod.get("analyzerRunning");
+        assertEquals("wireshark", evidence(process, "markers="));
+        assertEquals("tasklist", evidence(process, "near="));
+        assertEquals("method", evidence(process, "scope="));
+    }
+
+    @Test
+    void analysisEvasionRuleIgnoresOrdinaryPropertyReads() {
+        assertTrue(new AnalysisEvasionRule().checkClass(Fixtures.entry(PlainEnvironment.class)).isEmpty());
+        assertTrue(new AnalysisEvasionRule().checkClass(Fixtures.entry(Vector3.class)).isEmpty());
     }
 
     private static String evidence(Finding finding, String prefix) {

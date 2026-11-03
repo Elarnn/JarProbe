@@ -146,6 +146,8 @@
 .options { -fx-padding: 21 25 21 25; }
 .option-title { -fx-font-size: 13.5px; -fx-font-weight: bold; -fx-cursor: hand; }
 .option-hint { -fx-font-size: 13.5px; -fx-text-fill: -mc-text-muted; }
+.option-warning { -fx-font-size: 13px; -fx-text-fill: #a06a0c; }
+.option-warning .icon-path { -fx-stroke: #a06a0c; }
 
 /* lever: dark track and a square thumb */
 .toggle-switch {

@@ -276,6 +276,50 @@ class ScanTest {
         assertTrue(json.contains("\"modKind\" : \"Fabric\""), json);
     }
 
+    @Test
+    void vmCheckSampleIsFlaggedByStaticRuleAndConfirmedByTheRun() throws Exception {
+        ScanReport report = scan("vm-check-sample");
+
+        assertFalse(report.run().vmHidden(), "опция по умолчанию выключена");
+        MethodCorrelation main = correlation(report, "vmcheck.VmCheckSample", "main");
+        assertTrue(main.staticFindings().stream().anyMatch(f -> f.category() == Category.ANALYSIS_EVASION),
+                main.staticFindings().toString());
+        assertTrue(main.dynamicFindings().stream().anyMatch(f -> f.category() == Category.ANALYSIS_EVASION),
+                main.dynamicFindings().toString());
+        assertTrue(main.risk().compareTo(RiskLevel.HIGH) >= 0, main.risk().toString());
+        assertFalse(TextReport.render(report).contains(ScanReport.Run.VM_HIDDEN_TITLE));
+    }
+
+    @Test
+    void hideVmOptionIsPassedToTheAgentAndMarkedInEveryReport() throws Exception {
+        ScanReport report = Scan.run(sample("vm-check-sample"),
+                new Scan.Options(Duration.ofSeconds(60), false, workRoot, true));
+
+        assertTrue(report.run().vmHidden());
+        List<Finding> reads = report.confirmed().stream()
+                .flatMap(c -> c.dynamicFindings().stream())
+                .filter(f -> f.category() == Category.ANALYSIS_EVASION)
+                .toList();
+        assertFalse(reads.isEmpty(), report.toString());
+        assertTrue(reads.stream().anyMatch(f -> f.evidence().stream().anyMatch(e -> e.startsWith("returned="))),
+                "агент должен был подменить значения: " + reads);
+
+        assertTrue(TextReport.render(report).contains(ScanReport.Run.VM_HIDDEN_TITLE));
+        assertTrue(HtmlReport.render(report).contains("vm-hidden"));
+        Path file = workRoot.resolve("hidden.json");
+        JsonReport.write(report, file);
+        assertTrue(Files.readString(file).contains("\"vmHidden\" : true"));
+    }
+
+    @Test
+    void hideVmDoesNothingWithoutARun() throws Exception {
+        ScanReport report = Scan.run(sample("vm-check-sample"),
+                new Scan.Options(Duration.ofSeconds(60), true, workRoot, true));
+
+        assertFalse(report.run().executed());
+        assertFalse(report.run().vmHidden());
+    }
+
     private ScanReport scan(String sample) throws IOException, InterruptedException {
         return Scan.run(sample(sample), new Scan.Options(Duration.ofSeconds(60), false, workRoot));
     }

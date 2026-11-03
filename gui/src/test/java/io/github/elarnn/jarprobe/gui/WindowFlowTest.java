@@ -113,6 +113,33 @@ class WindowFlowTest {
     }
 
     @Test
+    void hideVmToggleIsOffByDefaultWarnsAndGoesIntoScanOptions() throws Exception {
+        HomeView home = fx(() -> new HomeView(path -> { }));
+        List<ToggleSwitch> toggles = fx(() -> home.lookupAll(".toggle-switch").stream()
+                .map(node -> (ToggleSwitch) node).toList());
+        assertEquals(2, toggles.size());
+        ToggleSwitch staticOnly = toggles.get(0);
+        ToggleSwitch hideVm = toggles.get(1);
+
+        assertFalse(fx(() -> home.options().hideVm()), "по умолчанию опция выключена");
+        assertTrue(fx(() -> home.lookupAll(".option-warning").stream().anyMatch(node -> node.isVisible())),
+                "рядом с переключателем нет предупреждения");
+
+        fx(() -> {
+            hideVm.toggle();
+            return null;
+        });
+        assertTrue(fx(() -> home.options().hideVm()));
+
+        // Without a run there is nothing to hide the machine from.
+        fx(() -> {
+            staticOnly.toggle();
+            return null;
+        });
+        assertFalse(fx(() -> home.options().hideVm()));
+    }
+
+    @Test
     void staticOnlyProgressSkipsRun() throws Exception {
         Scan.Options options = new Scan.Options(Duration.ofSeconds(20), true, null);
         ProgressView view = fx(() -> new ProgressView(SAMPLES_DIR.resolve("loader-sample.jar"), options, () -> { }));

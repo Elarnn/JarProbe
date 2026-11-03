@@ -22,6 +22,7 @@ final class HomeView extends StackPane {
     private static final int[] TIMEOUTS = {10, 20, 60, 120};
 
     private final ToggleSwitch staticOnly = new ToggleSwitch();
+    private final ToggleSwitch hideVm = new ToggleSwitch();
     private final ToggleGroup timeouts = new ToggleGroup();
 
     HomeView(Consumer<Path> onJar) {
@@ -35,17 +36,18 @@ final class HomeView extends StackPane {
         VBox hero = new VBox(8, title, subtitle);
         hero.setAlignment(Pos.CENTER);
 
-        VBox column = new VBox(20, hero, new DropZone(onJar), optionsCard(), warning());
+        VBox column = new VBox(20, hero, new DropZone(onJar), optionsCard(), hideVmCard(), warning());
         column.setAlignment(Pos.TOP_CENTER);
         column.setMaxWidth(760);
         column.setMaxHeight(USE_PREF_SIZE);
         getChildren().add(column);
     }
 
-    /** Parameters for Scan - the same as the CLI flags --static-only and --timeout. */
+    /** Parameters for Scan - the same as the CLI flags --static-only, --timeout and --hide-vm. */
     Scan.Options options() {
         int seconds = (int) timeouts.getSelectedToggle().getUserData();
-        return new Scan.Options(Duration.ofSeconds(seconds), staticOnly.isSelected(), null);
+        return new Scan.Options(Duration.ofSeconds(seconds), staticOnly.isSelected(), null,
+                hideVm.isSelected() && !staticOnly.isSelected());
     }
 
     private HBox optionsCard() {
@@ -85,6 +87,25 @@ final class HomeView extends StackPane {
         HBox card = new HBox(24, staticRow, timeoutBox);
         card.getStyleClass().addAll("card", "options");
         card.setAlignment(Pos.CENTER_LEFT);
+        return card;
+    }
+
+    private HBox hideVmCard() {
+        Label title = Ui.label("Скрыть виртуальную машину", "option-title");
+        Label hint = Ui.wrapped("Агент подставит нейтральные os.name, java.vm.name и java.vm.vendor, чтобы проверка "
+                + "виртуалки не остановила программу. По умолчанию выключено.", "option-hint");
+        Label caution = Ui.wrapped("Опция меняет наблюдаемое окружение: программа может вести себя не так, как на обычной "
+                + "машине. Включение будет отмечено в отчёте.", "option-warning");
+        caution.setGraphic(Icon.ALERT.node(16));
+        VBox text = new VBox(4, title, hint, caution);
+        text.setOnMouseClicked(e -> hideVm.toggle());
+        HBox.setHgrow(text, Priority.ALWAYS);
+
+        HBox card = new HBox(14, hideVm, text);
+        card.getStyleClass().addAll("card", "options");
+        card.setAlignment(Pos.CENTER_LEFT);
+        // Without a run there is nothing to hide the machine from.
+        card.disableProperty().bind(staticOnly.selectedProperty());
         return card;
     }
 

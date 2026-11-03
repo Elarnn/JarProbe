@@ -8,6 +8,8 @@ public enum Category {
     CLASS_LOADING,
     REFLECTION,
     OBFUSCATION,
+    /** Analysis evasion: checks for a virtual machine or analysis tools before doing the real work. */
+    ANALYSIS_EVASION,
     /** Information about the jar itself: Fabric/Forge mod metadata, entry points. */
     METADATA
 }

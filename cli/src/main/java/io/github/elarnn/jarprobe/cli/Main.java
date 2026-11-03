@@ -11,12 +11,14 @@ public final class Main {
 
     private static final String USAGE = """
             Использование:
-              java -jar scanner.jar scan <файл.jar> [--timeout <секунд>] [--json <файл>] [--html <файл>] [--static-only]
+              java -jar scanner.jar scan <файл.jar> [--timeout <секунд>] [--json <файл>] [--html <файл>] [--static-only] [--hide-vm]
 
               --timeout <секунд>  сколько ждать завершения запущенного jar (по умолчанию 20)
               --json <файл>       дополнительно сохранить отчёт в JSON
               --html <файл>       дополнительно сохранить самодостаточный HTML-отчёт
               --static-only       не запускать jar, только статический анализ
+              --hide-vm           агент подставит нейтральные os.name, java.vm.name, java.vm.vendor, чтобы проверка
+                                  виртуальной машины не остановила программу (меняет наблюдаемое окружение)
             """;
 
     private static final String RUN_WARNING = """
@@ -43,6 +45,7 @@ public final class Main {
         Path htmlFile = null;
         Duration timeout = Scan.DEFAULT_TIMEOUT;
         boolean staticOnly = false;
+        boolean hideVm = false;
         try {
             target = Path.of(args[1]);
             for (int i = 2; i < args.length; i++) {
@@ -51,6 +54,7 @@ public final class Main {
                     case "--json" -> json = Path.of(value(args, ++i));
                     case "--html" -> htmlFile = Path.of(value(args, ++i));
                     case "--static-only" -> staticOnly = true;
+                    case "--hide-vm" -> hideVm = true;
                     default -> throw new IllegalArgumentException("неизвестный параметр " + args[i]);
                 }
             }
@@ -68,7 +72,7 @@ public final class Main {
         }
 
         try {
-            ScanReport report = Scan.run(target, new Scan.Options(timeout, staticOnly, null));
+            ScanReport report = Scan.run(target, new Scan.Options(timeout, staticOnly, null, hideVm));
             print(out, TextReport.render(report));
             if (json != null) {
                 JsonReport.write(report, json);

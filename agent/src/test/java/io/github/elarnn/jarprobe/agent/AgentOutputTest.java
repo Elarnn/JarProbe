@@ -11,6 +11,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -125,13 +126,52 @@ class AgentOutputTest {
         assertTrue(childFindings.stream().anyMatch(f -> f.category() == Category.NETWORK), childFindings.toString());
     }
 
+    @Test
+    void vmCheckSampleExitsOnABlacklistedEnvironmentAndIsReported() throws Exception {
+        // The virtual machine is simulated through configuration: os.name is set to a value with a blacklist word.
+        List<Finding> findings = runSample("vm-check-sample", "", "-Dos.name=Linux QEMU");
+
+        assertTrue(ofCategory(findings, Category.FILE).stream().noneMatch(f -> f.description().contains("jarprobe-vmcheck-")),
+                "образец должен был завершиться до записи файла: " + findings);
+        List<Finding> reads = ofCategory(findings, Category.ANALYSIS_EVASION);
+        assertEquals(3, reads.size(), reads.toString());
+        for (Finding read : reads) {
+            assertEquals(RiskLevel.LOW, read.risk());
+            assertEquals("ENV_PROPERTY_READ", evidenceValue(read, "event="));
+            assertOrigin(read, "vmcheck.VmCheckSample", "main");
+            assertTrue(read.evidence().stream().noneMatch(e -> e.startsWith("returned=")), read.evidence().toString());
+        }
+        assertEquals(Set.of("property=os.name", "property=java.vm.name", "property=java.vm.vendor"),
+                evidenceWithPrefix(reads, "property="));
+        assertTrue(evidenceWithPrefix(reads, "value=").contains("value=Linux QEMU"));
+    }
+
+    @Test
+    void hideVmLetsTheSampleRunToTheHarmlessAction() throws Exception {
+        List<Finding> findings = runSample("vm-check-sample", ",hideVm=1", "-Dos.name=Linux QEMU");
+
+        assertTrue(ofCategory(findings, Category.FILE).stream().anyMatch(f -> f.description().contains("jarprobe-vmcheck-")),
+                "с включённой опцией образец должен записать фейковый файл: " + findings);
+        List<Finding> reads = ofCategory(findings, Category.ANALYSIS_EVASION);
+        assertEquals(3, reads.size(), reads.toString());
+        assertTrue(evidenceWithPrefix(reads, "returned=").contains("returned=Linux"), reads.toString());
+        assertTrue(evidenceWithPrefix(reads, "returned=").contains("returned=Oracle Corporation"), reads.toString());
+        assertTrue(reads.stream().anyMatch(f -> f.description().contains("подменённое значение")), reads.toString());
+    }
+
     private List<Finding> runSample(String sample) throws IOException, InterruptedException {
+        return runSample(sample, "");
+    }
+
+    private List<Finding> runSample(String sample, String extraAgentArgs, String... jvmArgs)
+            throws IOException, InterruptedException {
         Path events = workDir.resolve("events.jsonl");
         Path log = workDir.resolve("output.log");
         String java = ProcessHandle.current().info().command().orElseThrow();
-        Process process = new ProcessBuilder(java,
-                "-javaagent:" + AGENT_JAR + "=output=" + events,
-                "-jar", SAMPLES_DIR.resolve(sample + ".jar").toString())
+        List<String> command = new ArrayList<>(List.of(java, "-javaagent:" + AGENT_JAR + "=output=" + events + extraAgentArgs));
+        command.addAll(List.of(jvmArgs));
+        command.addAll(List.of("-jar", SAMPLES_DIR.resolve(sample + ".jar").toString()));
+        Process process = new ProcessBuilder(command)
                 .directory(workDir.toFile())
                 .redirectErrorStream(true)
                 .redirectOutput(log.toFile())
