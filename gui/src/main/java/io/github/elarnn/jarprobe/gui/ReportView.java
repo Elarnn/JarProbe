@@ -235,9 +235,7 @@ final class ReportView extends ScrollPane {
         Label title = Ui.label(caption, "corr-caption", style);
         title.setGraphic(icon.node(14));
         VBox column = new VBox(8, title);
-        for (Finding finding : findings) {
-            column.getChildren().add(FindingCard.create(finding, dynamic));
-        }
+        Paged.fill(column, findings.size(), i -> FindingCard.create(findings.get(i), dynamic));
         return column;
     }
 
@@ -257,9 +255,7 @@ final class ReportView extends ScrollPane {
             }
             VBox items = new VBox();
             List<Finding> findings = group.events();
-            for (int i = 0; i < findings.size(); i++) {
-                items.getChildren().add(timelineItem(findings.get(i), zone, i == findings.size() - 1));
-            }
+            Paged.fill(items, findings.size(), i -> timelineItem(findings.get(i), zone, i == findings.size() - 1));
             section.getChildren().add(items);
         }
         return section;
@@ -298,9 +294,8 @@ final class ReportView extends ScrollPane {
             section.getChildren().add(empty("Статических находок нет."));
             return section;
         }
-        findings.stream()
-                .sorted(Comparator.comparing(Finding::risk).reversed())
-                .forEach(f -> section.getChildren().add(FindingCard.create(f, false)));
+        List<Finding> sorted = findings.stream().sorted(Comparator.comparing(Finding::risk).reversed()).toList();
+        Paged.fill(section, sorted.size(), i -> FindingCard.create(sorted.get(i), false));
         return section;
     }
 

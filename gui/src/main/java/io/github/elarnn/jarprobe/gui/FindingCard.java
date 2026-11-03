@@ -84,11 +84,6 @@ final class FindingCard {
     private static VBox stack(List<String> frames) {
         VBox list = new VBox(2);
         list.getStyleClass().add("stack-box");
-        for (String frame : frames) {
-            Label line = Ui.label(frame, "stack-frame", "mono");
-            line.setMinWidth(0);
-            list.getChildren().add(line);
-        }
         list.setVisible(false);
         list.managedProperty().bind(list.visibleProperty());
 
@@ -96,6 +91,14 @@ final class FindingCard {
         toggle.getStyleClass().add("link-button");
         toggle.setOnAction(e -> {
             boolean open = !list.isVisible();
+            if (open && list.getChildren().isEmpty()) {
+                // Frames are labels too; they are created on the first opening, not for every card up front.
+                for (String frame : frames) {
+                    Label line = Ui.label(frame, "stack-frame", "mono");
+                    line.setMinWidth(0);
+                    list.getChildren().add(line);
+                }
+            }
             list.setVisible(open);
             toggle.setGraphic((open ? Icon.CHEVRON_DOWN : Icon.CHEVRON_RIGHT).node(14));
         });

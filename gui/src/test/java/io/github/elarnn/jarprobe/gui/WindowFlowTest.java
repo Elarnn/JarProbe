@@ -2,6 +2,11 @@ package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.Scan;
 import io.github.elarnn.jarprobe.cli.ScanReport;
+import io.github.elarnn.jarprobe.cli.Verdict;
+import io.github.elarnn.jarprobe.core.Category;
+import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.RiskLevel;
+import io.github.elarnn.jarprobe.core.Source;
 import javafx.application.Platform;
 import javafx.geometry.Orientation;
 import javafx.geometry.Rectangle2D;
@@ -33,6 +38,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -143,6 +149,38 @@ class WindowFlowTest {
         });
 
         assertFalse(fx(() -> verticalBarVisible(home)));
+    }
+
+    @Test
+    void longTimelineIsBuiltInPortions() throws Exception {
+        List<Finding> events = new ArrayList<>();
+        for (int i = 0; i < 300; i++) {
+            events.add(new Finding(Source.DYNAMIC, Category.REFLECTION, RiskLevel.MEDIUM, "x.Loader", "run",
+                    "событие " + i, List.of("time=2026-01-01T10:00:00Z", "stack=a.B.c(B.java:1)")));
+        }
+        ScanReport report = new ScanReport(new ScanReport.Target("big.jar", 10, "00"), Verdict.REVIEW,
+                List.of("много событий"), new ScanReport.Run(true, null, 0, false, 1000, "w", false),
+                List.of(), List.of(), events, List.of(), Map.of(), null);
+        ReportView view = fx(() -> {
+            ReportView created = new ReportView(report);
+            inScene(created, 1100, 800);
+            return created;
+        });
+
+        assertEquals(Paged.PAGE, fx(() -> view.page().lookupAll(".finding").size()),
+                "300 событий построены разом: окно зависнет на слабой машине");
+        fx(() -> {
+            for (Node node : view.page().lookupAll(".button")) {
+                if (node instanceof Button b && b.getText().startsWith("Показать ещё")) {
+                    b.fire();
+                    break;
+                }
+            }
+            return null;
+        });
+        assertEquals(2 * Paged.PAGE, fx(() -> view.page().lookupAll(".finding").size()));
+        assertTrue(fx(() -> view.page().lookupAll(".stack-frame").isEmpty()),
+                "кадры стека строятся только при раскрытии");
     }
 
     @Test
