@@ -37,7 +37,8 @@ public final class FakeServer {
         }
         runMod(mods.get(0));
 
-        System.out.println("fake-server: ready");
+        // The same ready line a real Minecraft server prints once the world is loaded, under every loader.
+        System.out.println("[Server thread/INFO]: Done (0.01s)! For help, type \"help\"");
         BufferedReader stdin = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         String line;
         while ((line = stdin.readLine()) != null) {

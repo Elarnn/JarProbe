@@ -19,18 +19,23 @@ abstract class AbstractServerEnvironment implements LoaderEnvironment {
     private static final Duration FORCE_KILL_TIMEOUT = Duration.ofSeconds(5);
 
     private final Path serverTemplate;
+    private final Path copyRoot;
     Path workDir;
     Path eventsFile;
     String agentArg;
     Process process;
 
-    AbstractServerEnvironment(Path serverTemplate) {
+    /** @param copyRoot where to create the working copy; null - the system temp folder */
+    AbstractServerEnvironment(Path serverTemplate, Path copyRoot) {
         this.serverTemplate = serverTemplate;
+        this.copyRoot = copyRoot;
     }
 
     @Override
     public void prepareServerCopy() throws IOException {
-        workDir = Files.createTempDirectory("jarprobe-server-");
+        workDir = copyRoot == null
+                ? Files.createTempDirectory("jarprobe-server-")
+                : Files.createTempDirectory(copyRoot, "jarprobe-server-");
         copyDirectory(serverTemplate, workDir);
         checkTemplate();
     }
@@ -45,9 +50,10 @@ abstract class AbstractServerEnvironment implements LoaderEnvironment {
     }
 
     @Override
-    public void configureAgent(Path agentJar, Path eventsFile) throws IOException {
+    public void configureAgent(Path agentJar, Path eventsFile, String extraArgs) throws IOException {
         this.eventsFile = eventsFile;
-        this.agentArg = "-javaagent:" + agentJar.toAbsolutePath() + "=output=" + eventsFile.toAbsolutePath();
+        this.agentArg = "-javaagent:" + agentJar.toAbsolutePath() + "=output=" + eventsFile.toAbsolutePath()
+                + (extraArgs == null || extraArgs.isEmpty() ? "" : "," + extraArgs);
     }
 
     @Override
@@ -79,6 +85,8 @@ abstract class AbstractServerEnvironment implements LoaderEnvironment {
         if (process == null || !process.isAlive()) {
             return;
         }
+        // Remembered before the stop: once the root has exited, the OS no longer shows its children.
+        List<ProcessHandle> descendants = process.descendants().toList();
         try {
             // A Minecraft server (both Fabric and Forge/NeoForge) reads console commands from stdin.
             process.getOutputStream().write("stop\n".getBytes(StandardCharsets.UTF_8));
@@ -91,6 +99,8 @@ abstract class AbstractServerEnvironment implements LoaderEnvironment {
             process.destroyForcibly();
             process.waitFor(FORCE_KILL_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
         }
+        // A run script (cmd.exe /c run.bat) can exit while the java it started keeps living.
+        descendants.stream().filter(ProcessHandle::isAlive).forEach(ProcessHandle::destroyForcibly);
     }
 
     @Override

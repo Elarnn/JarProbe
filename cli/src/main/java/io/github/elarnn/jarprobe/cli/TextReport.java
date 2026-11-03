@@ -34,7 +34,7 @@ final class TextReport {
         }
         line(out, "");
         if (report.unverified() != null) {
-            line(out, "ВНИМАНИЕ: " + ScanReport.UnverifiedMod.TITLE);
+            line(out, "ВНИМАНИЕ: " + report.unverified().title());
             line(out, "  " + report.unverified().reason());
             line(out, "  " + report.unverified().advice());
             line(out, "");
@@ -83,19 +83,33 @@ final class TextReport {
     }
 
     private static void run(StringBuilder out, ScanReport.Run run) {
+        if (run.server() != null) {
+            line(out, run.server().heading() + " — " + run.server().text());
+        }
         if (!run.executed()) {
             line(out, "Запуск: не выполнялся — " + run.skippedReason());
             return;
         }
         String seconds = String.format(Locale.ROOT, "%.1f с", run.durationMillis() / 1000.0);
-        line(out, run.timedOut()
-                ? "Запуск: прерван по таймауту через " + seconds
-                : "Запуск: завершился с кодом " + run.exitCode() + " за " + seconds);
+        line(out, "Запуск: " + outcome(run, seconds));
         line(out, "Папка запуска: " + run.workDir());
         if (run.vmHidden()) {
             line(out, ScanReport.Run.VM_HIDDEN_TITLE + " — " + ScanReport.Run.VM_HIDDEN_NOTE);
         }
-        line(out, "  вывод программы — output.log, находки агента — events.jsonl, дампы классов — cwd/jarprobe-dumps");
+        line(out, "  вывод программы — output.log, находки агента — events.jsonl, дампы классов — "
+                + (run.ranOnServer() ? "jarprobe-dumps" : "cwd/jarprobe-dumps"));
+    }
+
+    /** How the run ended, in lower case: "прерван по таймауту через 20.0 с". */
+    static String outcome(ScanReport.Run run, String time) {
+        if (run.timedOut()) {
+            return "прерван по таймауту через " + time;
+        }
+        if (run.exitCode() == null) {
+            // Only the server run ends this way: JarProbe itself stopped the server once it was ready.
+            return "сервер остановлен после готовности через " + time;
+        }
+        return "завершился с кодом " + run.exitCode() + " за " + time;
     }
 
     private static void standalone(StringBuilder out, String title, List<Finding> findings,

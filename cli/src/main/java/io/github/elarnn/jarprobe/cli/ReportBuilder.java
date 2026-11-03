@@ -141,7 +141,7 @@ final class ReportBuilder {
             verdict = Verdict.REVIEW;
         }
         List<LibraryGroup> groups = collapseLibraryNoise(staticOnly, libraries);
-        return new ScanReport(target, verdict, reasons(confirmed, staticOnly, dynamicOnly, stealer, unverified), run,
+        return new ScanReport(target, verdict, reasons(confirmed, staticOnly, dynamicOnly, stealer, unverified, run), run,
                 confirmed, staticOnly, dynamicOnly, metadata, totals(all), unverified, groups, bloat);
     }
 
@@ -250,7 +250,7 @@ final class ReportBuilder {
 
     private static List<String> reasons(List<MethodCorrelation> confirmed, List<Finding> staticOnly,
                                         List<Finding> dynamicOnly, boolean stealer,
-                                        ScanReport.UnverifiedMod unverified) {
+                                        ScanReport.UnverifiedMod unverified, ScanReport.Run run) {
         List<Reason> reasons = new ArrayList<>();
         for (MethodCorrelation correlation : confirmed) {
             Finding strongest = correlation.dynamicFindings().stream()
@@ -266,8 +266,11 @@ final class ReportBuilder {
         }
 
         List<String> result = new ArrayList<>();
+        if (run != null && run.server() != null && run.server().fellBack()) {
+            result.add(ScanReport.ServerMode.FALLBACK_TITLE + ": " + run.server().fallbackReason());
+        }
         if (unverified != null) {
-            result.add(ScanReport.UnverifiedMod.TITLE + " — вердикт опирается только на статический анализ");
+            result.add(unverified.title() + " — вердикт опирается только на статический анализ");
         }
         if (stealer) {
             result.add("Обращение к чувствительным данным и канал отправки в одном jar — типичная схема стилера");

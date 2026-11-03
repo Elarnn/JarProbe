@@ -73,7 +73,7 @@ public final class HtmlReport {
         if (unverified == null) {
             return;
         }
-        html.append("<section><div class=\"notice\"><strong>").append(escape(ScanReport.UnverifiedMod.TITLE))
+        html.append("<section><div class=\"notice\"><strong>").append(escape(unverified.title()))
                 .append("</strong><p>").append(escape(unverified.reason()))
                 .append("</p><p>").append(escape(unverified.advice())).append("</p></div></section>\n");
     }
@@ -111,13 +111,16 @@ public final class HtmlReport {
 
     private static void runInfo(StringBuilder html, ScanReport.Run run) {
         html.append("<section class=\"run\"><h2>Запуск</h2>\n<p>");
+        if (run.server() != null) {
+            html.append("<strong class=\"vm-hidden\">").append(escape(run.server().heading()))
+                    .append("</strong> &mdash; ").append(escape(run.server().text())).append("<br>");
+        }
         if (!run.executed()) {
             html.append("Не выполнялся — ").append(escape(run.skippedReason()));
         } else {
             String seconds = String.format(Locale.ROOT, "%.1f с", run.durationMillis() / 1000.0);
-            html.append(run.timedOut()
-                    ? "Прерван по таймауту через " + seconds
-                    : "Завершился с кодом " + run.exitCode() + " за " + seconds);
+            String outcome = TextReport.outcome(run, seconds);
+            html.append(Character.toUpperCase(outcome.charAt(0))).append(outcome.substring(1));
             if (run.vmHidden()) {
                 html.append("<br><strong class=\"vm-hidden\">").append(escape(ScanReport.Run.VM_HIDDEN_TITLE))
                         .append("</strong> &mdash; ").append(escape(ScanReport.Run.VM_HIDDEN_NOTE));

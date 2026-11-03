@@ -21,7 +21,12 @@ public final class ForgeEnvironment extends AbstractServerEnvironment {
     private static final String MARKER = "# jarprobe-agent";
 
     public ForgeEnvironment(Path serverTemplate) {
-        super(serverTemplate);
+        this(serverTemplate, null);
+    }
+
+    /** @param copyRoot where to create the working copy of the template; null - the system temp folder */
+    public ForgeEnvironment(Path serverTemplate, Path copyRoot) {
+        super(serverTemplate, copyRoot);
     }
 
     @Override
@@ -38,8 +43,8 @@ public final class ForgeEnvironment extends AbstractServerEnvironment {
     }
 
     @Override
-    public void configureAgent(Path agentJar, Path eventsFile) throws IOException {
-        super.configureAgent(agentJar, eventsFile);
+    public void configureAgent(Path agentJar, Path eventsFile, String extraArgs) throws IOException {
+        super.configureAgent(agentJar, eventsFile, extraArgs);
         Path userJvmArgs = workDir.resolve(USER_JVM_ARGS);
         String existing = Files.readString(userJvmArgs, StandardCharsets.UTF_8);
         if (!existing.contains(MARKER)) {
@@ -50,7 +55,7 @@ public final class ForgeEnvironment extends AbstractServerEnvironment {
             String argForFile = agentArg.replace('\\', '/');
             String addition = System.lineSeparator() + MARKER + System.lineSeparator()
                     + "'" + argForFile + "'" + System.lineSeparator();
-            Files.writeString(userJvmArgs, existing + addition, StandardCharsets.UTF_8, StandardOpenOption.APPEND);
+            Files.writeString(userJvmArgs, addition, StandardCharsets.UTF_8, StandardOpenOption.APPEND);
         }
     }
 

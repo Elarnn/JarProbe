@@ -18,6 +18,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.Labeled;
 import javafx.scene.control.ScrollBar;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.Region;
@@ -50,6 +51,7 @@ import java.util.jar.Manifest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -289,6 +291,47 @@ class WindowFlowTest {
             return null;
         });
         assertFalse(fx(() -> home.options().hideVm()));
+    }
+
+    @Test
+    void serverModeIsOffByDefaultAndBringsTheTemplateFolderAndTheLongTimeout() throws Exception {
+        HomeView home = fx(() -> {
+            HomeView view = new HomeView(path -> { });
+            inScene(view, 1000, 1100);
+            return view;
+        });
+        ToggleButton serverMode = fx(() -> home.lookupAll(".toggle-button").stream()
+                .map(node -> (ToggleButton) node)
+                .filter(button -> button.getText().equals("Через сервер загрузчика"))
+                .findFirst().orElseThrow());
+        assertFalse(fx(() -> home.options().viaServer()), "по умолчанию — старый режим");
+        assertFalse(fx(() -> buttonIn(home, "Выбрать папку").getParent().getParent().isVisible()),
+                "выбор шаблона виден без режима сервера");
+
+        fx(() -> {
+            serverMode.fire();
+            return null;
+        });
+        Scan.Options options = fx(home::options);
+        assertTrue(options.viaServer());
+        assertNull(options.serverTemplate(), "папка ещё не выбрана — Scan откатится с предупреждением");
+        assertEquals(Scan.DEFAULT_SERVER_TIMEOUT, options.timeout());
+        assertTrue(fx(() -> buttonIn(home, "Выбрать папку").getParent().getParent().isVisible()));
+        write("1c-home-server-mode", fx(() -> home.getScene().snapshot(null)));
+
+        // Without a run there is no mode: static-only switches it off for Scan.
+        fx(() -> {
+            ((ToggleSwitch) home.lookup(".toggle-switch")).toggle();
+            return null;
+        });
+        assertFalse(fx(() -> home.options().viaServer()));
+    }
+
+    private static Button buttonIn(Node root, String text) {
+        return root.lookupAll(".button").stream()
+                .map(node -> (Button) node)
+                .filter(button -> button.getText().equals(text))
+                .findFirst().orElseThrow();
     }
 
     @Test

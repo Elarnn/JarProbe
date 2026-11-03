@@ -138,8 +138,13 @@ final class Format {
             return "Не запускался — " + run.skippedReason();
         }
         String time = duration(run.durationMillis());
-        return run.timedOut()
-                ? "Прерван по таймауту через " + time
-                : "Завершился с кодом " + run.exitCode() + " за " + time;
+        if (run.timedOut()) {
+            return "Прерван по таймауту через " + time;
+        }
+        if (run.exitCode() == null) {
+            // Only the server run ends this way: JarProbe itself stopped the server once it was ready.
+            return "Сервер остановлен после готовности через " + time;
+        }
+        return "Завершился с кодом " + run.exitCode() + " за " + time;
     }
 }

@@ -27,7 +27,12 @@ public interface LoaderEnvironment {
     void installMod(Path modJar) throws IOException;
 
     /** Adds the agent to the JVM arguments of the launch. eventsFile is where the agent writes findings (JSON Lines). */
-    void configureAgent(Path agentJar, Path eventsFile) throws IOException;
+    default void configureAgent(Path agentJar, Path eventsFile) throws IOException {
+        configureAgent(agentJar, eventsFile, null);
+    }
+
+    /** @param extraArgs more agent options after output=, comma-separated (for example hideVm=1); null - none */
+    void configureAgent(Path agentJar, Path eventsFile, String extraArgs) throws IOException;
 
     /** Starts the server in the working copy. */
     void start() throws IOException;

@@ -24,16 +24,27 @@ public final class Scan {
 
     public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(20);
 
+    /** A real server takes from half a minute to a few minutes to start; the run ends earlier once it is ready. */
+    public static final Duration DEFAULT_SERVER_TIMEOUT = Duration.ofMinutes(5);
+
     /**
      * @param workRoot where to create the run folder; null - the system temp folder
      * @param hideVm   stage 13: the agent gives the program neutral os.name, java.vm.name and java.vm.vendor, so a virtual
      *                 machine check does not stop it. Off by default: the option changes the environment the program observes
+     * @param viaServer      stage 17: run the mod inside a copy of a loader server instead of java -jar
+     * @param serverTemplate the prepared server folder for viaServer; null - not chosen, the scan falls back
      */
-    public record Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm) {
+    public record Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
+                          boolean viaServer, Path serverTemplate) {
 
         /** Without hiding the virtual machine: the default. */
         public Options(Duration timeout, boolean staticOnly, Path workRoot) {
             this(timeout, staticOnly, workRoot, false);
+        }
+
+        /** The ordinary run with java -jar: the default mode. */
+        public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm) {
+            this(timeout, staticOnly, workRoot, hideVm, false, null);
         }
     }
 
@@ -64,12 +75,27 @@ public final class Scan {
         JarScanner scanner = JarScanner.withDefaultRules();
         List<Finding> staticFindings = new ArrayList<>(scanner.scan(target));
 
-        DynamicRunner.Result result;
+        DynamicRunner.Result result = null;
+        ScanReport.ServerMode server = null;
         if (options.staticOnly()) {
             result = DynamicRunner.Result.skipped("запуск отключён флагом --static-only");
         } else {
             progress.accept(Phase.DYNAMIC_RUN);
-            result = new DynamicRunner(options.workRoot()).run(target, options.timeout(), 0, options.hideVm());
+            if (options.viaServer()) {
+                try {
+                    ServerRunner.Outcome outcome = new ServerRunner(options.workRoot())
+                            .run(target, options.serverTemplate(), options.timeout(), options.hideVm());
+                    result = outcome.result();
+                    server = outcome.mode();
+                } catch (ServerRunner.Unavailable e) {
+                    // Any failure falls back to the ordinary run, and the report says so: a mod that never ran is not clean.
+                    server = ScanReport.ServerMode.fallback(
+                            options.serverTemplate() == null ? null : options.serverTemplate().toString(), e.getMessage());
+                }
+            }
+            if (result == null) {
+                result = new DynamicRunner(options.workRoot()).run(target, options.timeout(), 0, options.hideVm());
+            }
         }
         // Classes defined at runtime are not in the jar itself - they are visible only in the agent's dumps.
         if (result.dumpsDir() != null) {
@@ -83,13 +109,22 @@ public final class Scan {
         dynamicFindings.addAll(BehaviorRules.derive(result.findings()));
 
         ScanReport.Target info = new ScanReport.Target(target.toAbsolutePath().toString(), Files.size(target), sha256(target));
-        return ReportBuilder.build(info, staticFindings, result.run(), dynamicFindings,
-                unverifiedMod(target, options));
+        ScanReport.Run run = server == null ? result.run() : result.run().withServer(server);
+        return ReportBuilder.build(info, staticFindings, run, dynamicFindings,
+                unverifiedMod(target, options, server));
     }
 
     /** A mod without Main-Class: java -jar did not execute its code, so nothing can be called "clean" based on such a run. */
-    private static ScanReport.UnverifiedMod unverifiedMod(Path target, Options options) throws IOException {
-        if (options.staticOnly() || DynamicRunner.hasMainClass(target)) {
+    private static ScanReport.UnverifiedMod unverifiedMod(Path target, Options options, ScanReport.ServerMode server)
+            throws IOException {
+        if (options.staticOnly()) {
+            return null;
+        }
+        if (server != null && !server.fellBack()) {
+            // The mod ran in its own loader: only a server that never got ready leaves it unverified.
+            return server.ready() ? null : ScanReport.UnverifiedMod.serverNotReady(server.loader());
+        }
+        if (DynamicRunner.hasMainClass(target)) {
             return null;
         }
         return ModLoaderDetector.describe(target).map(ScanReport.UnverifiedMod::of).orElse(null);

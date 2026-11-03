@@ -49,10 +49,26 @@ public record ScanReport(
      * @param modKind what kind of mod: «Fabric», «Forge», «NeoForge» or «плагин (plugin.yml)»
      * @param reason  why the run did not work
      * @param advice  how to check the mod
+     * @param title   the heading of the notice
      */
-    public record UnverifiedMod(String modKind, String reason, String advice) {
+    public record UnverifiedMod(String modKind, String reason, String advice, String title) {
 
         public static final String TITLE = "Запуск ничего не проверил: это мод, а не приложение";
+        public static final String SERVER_TITLE = "Запуск ничего не проверил: сервер не дошёл до готовности";
+
+        public UnverifiedMod(String modKind, String reason, String advice) {
+            this(modKind, reason, advice, TITLE);
+        }
+
+        /** The mod was put into its loader's server, but the server never got ready, so the mod may not have loaded. */
+        public static UnverifiedMod serverNotReady(String loader) {
+            return new UnverifiedMod(loader,
+                    "Сервер " + loader + " не дошёл до готовности за отведённое время или упал при запуске: мод мог так "
+                            + "и не загрузиться, и отсутствие поведения ничего не доказывает.",
+                    "Откройте output.log в папке запуска: там видно, на чём остановился сервер. Если ему не хватило "
+                            + "времени, увеличьте таймаут.",
+                    SERVER_TITLE);
+        }
 
         public static UnverifiedMod of(String modKind) {
             return new UnverifiedMod(modKind,
@@ -69,9 +85,10 @@ public record ScanReport(
      * @param workDir  run folder: agent events, program output, class dumps
      * @param vmHidden the run was made with the option "hide the virtual machine": the program got substituted
      *                 os.name, java.vm.name and java.vm.vendor, so the environment it observed was changed
+     * @param server   non-null if the run through a loader server was requested (stage 17): how it went
      */
     public record Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
-                      long durationMillis, String workDir, boolean vmHidden) {
+                      long durationMillis, String workDir, boolean vmHidden, ServerMode server) {
 
         public static final String VM_HIDDEN_TITLE = "Скрытие виртуальной машины: ВКЛЮЧЕНО";
         public static final String VM_HIDDEN_NOTE = "Агент подменял os.name, java.vm.name и java.vm.vendor для проверяемой "
@@ -80,6 +97,61 @@ public record ScanReport(
         public Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
                    long durationMillis, String workDir) {
             this(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, false);
+        }
+
+        public Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
+                   long durationMillis, String workDir, boolean vmHidden) {
+            this(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, null);
+        }
+
+        /** The mod really ran inside its loader's server (and not java -jar after a fallback). */
+        public boolean ranOnServer() {
+            return executed && server != null && !server.fellBack();
+        }
+
+        Run withServer(ServerMode server) {
+            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server);
+        }
+    }
+
+    /**
+     * The run through the server of the mod's loader (stage 17). Either it happened - then the mod's code really
+     * ran on this machine - or it did not, and the scan fell back to an ordinary run with the reason here.
+     *
+     * @param loader         loader of the server template: «Fabric», «Forge», «NeoForge»; null if it never got that far
+     * @param template       the template folder; the template itself is never run, a copy of it is
+     * @param ready          the server reached its "Done (...)" line, so the mods were loaded
+     * @param fallbackReason non-null if there was no server run and the scan fell back to java -jar
+     */
+    public record ServerMode(String loader, String template, boolean ready, String fallbackReason) {
+
+        public static final String TITLE = "Запуск через сервер загрузчика";
+        public static final String FALLBACK_TITLE = "Запуск через сервер не состоялся";
+        public static final String VM_REMINDER = "Код мода реально выполнялся на этой машине с правами пользователя: "
+                + "такие проверки делайте в виртуальной машине.";
+
+        static ServerMode fallback(String template, String reason) {
+            return new ServerMode(null, template, false, reason);
+        }
+
+        public boolean fellBack() {
+            return fallbackReason != null;
+        }
+
+        public String heading() {
+            return fellBack() ? FALLBACK_TITLE : TITLE;
+        }
+
+        public String text() {
+            if (fellBack()) {
+                // A mod without Main-Class did not run at all then: the "verified nothing" notice says so separately.
+                return fallbackReason + ". Вместо этого jar запускался как обычно (java -jar), "
+                        + "загрузчик мода его код не вызывал.";
+            }
+            return "Сервер " + loader + " запускался из копии шаблона " + template + (ready
+                    ? ": сервер дошёл до готовности, моды загружены. "
+                    : ": сервер НЕ дошёл до готовности, мод мог так и не загрузиться (смотрите output.log). ")
+                    + VM_REMINDER;
         }
     }
 

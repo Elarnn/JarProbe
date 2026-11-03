@@ -108,7 +108,7 @@ final class ReportView extends ScrollPane {
 
     /** Warning under the verdict: running the mod via java -jar verified nothing. */
     private static Node unverifiedNotice(ScanReport.UnverifiedMod unverified) {
-        return notice(ScanReport.UnverifiedMod.TITLE, unverified.reason(), unverified.advice());
+        return notice(unverified.title(), unverified.reason(), unverified.advice());
     }
 
     private static Node notice(String title, String... paragraphs) {
@@ -193,6 +193,12 @@ final class ReportView extends ScrollPane {
         VBox text = new VBox(6, Ui.label("Запуск", "card-title"), Ui.wrapped(Format.runSummary(run), "run-summary"));
         text.setMinWidth(0);
         HBox.setHgrow(text, Priority.ALWAYS);
+        if (run.server() != null) {
+            // The server run is always visible: either the mod's code really ran here, or it did not run at all.
+            Label server = Ui.wrapped(run.server().heading() + " — " + run.server().text(), "option-warning");
+            server.setGraphic(Icon.ALERT.node(16));
+            text.getChildren().add(server);
+        }
         if (run.vmHidden()) {
             // Enabling the option is always visible in the report: the program observed a changed environment.
             Label hidden = Ui.wrapped(ScanReport.Run.VM_HIDDEN_TITLE + " — " + ScanReport.Run.VM_HIDDEN_NOTE,

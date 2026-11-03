@@ -2,8 +2,10 @@ package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.Scan;
 import javafx.geometry.Pos;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.HBox;
@@ -12,7 +14,9 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.TextAlignment;
+import javafx.stage.DirectoryChooser;
 
+import java.io.File;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.function.Consumer;
@@ -23,11 +27,15 @@ import java.util.function.Consumer;
  */
 final class HomeView extends ScrollPane {
 
-    private static final int[] TIMEOUTS = {10, 20, 60, 120};
+    private static final int[] TIMEOUTS = {10, 20, 60, 120, 300};
 
     private final ToggleSwitch staticOnly = new ToggleSwitch();
     private final ToggleSwitch hideVm = new ToggleSwitch();
     private final ToggleGroup timeouts = new ToggleGroup();
+    private final ToggleGroup modes = new ToggleGroup();
+    private final ToggleButton ordinaryMode = new ToggleButton("Статика + динамика");
+    private final ToggleButton serverMode = new ToggleButton("Через сервер загрузчика");
+    private final TextField template = new TextField();
 
     HomeView(Consumer<Path> onJar) {
         getStyleClass().add("home");
@@ -40,7 +48,8 @@ final class HomeView extends ScrollPane {
         VBox hero = new VBox(8, title, subtitle);
         hero.setAlignment(Pos.CENTER);
 
-        VBox column = new VBox(20, hero, new DropZone(onJar), optionsCard(), hideVmCard(), warning());
+        VBox column = new VBox(20, hero, new DropZone(onJar), optionsCard(), modeCard(), hideVmCard(),
+                warning());
         column.setAlignment(Pos.TOP_CENTER);
         column.setMaxWidth(760);
         // Wrapped labels show "..." when the column is squeezed below its preferred height; scroll instead.
@@ -55,11 +64,81 @@ final class HomeView extends ScrollPane {
         setHbarPolicy(ScrollBarPolicy.NEVER);
     }
 
-    /** Parameters for Scan - the same as the CLI flags --static-only, --timeout and --hide-vm. */
+    /** Parameters for Scan - the same as the CLI flags --static-only, --timeout, --hide-vm and --server-template. */
     Scan.Options options() {
         int seconds = (int) timeouts.getSelectedToggle().getUserData();
+        boolean run = !staticOnly.isSelected();
+        String folder = template.getText().strip();
         return new Scan.Options(Duration.ofSeconds(seconds), staticOnly.isSelected(), null,
-                hideVm.isSelected() && !staticOnly.isSelected());
+                hideVm.isSelected() && run, serverMode.isSelected() && run,
+                folder.isEmpty() ? null : Path.of(folder));
+    }
+
+    /** Stage 17: the mod runs inside a copy of the user's loader server instead of java -jar. */
+    private VBox modeCard() {
+        HBox segmented = new HBox(2, ordinaryMode, serverMode);
+        segmented.getStyleClass().add("segmented");
+        segmented.setMinWidth(Region.USE_PREF_SIZE);
+        ordinaryMode.setToggleGroup(modes);
+        serverMode.setToggleGroup(modes);
+        ordinaryMode.setSelected(true);
+        modes.selectedToggleProperty().addListener((obs, old, now) -> {
+            if (now == null) {
+                old.setSelected(true);
+                return;
+            }
+            // A real server starts for a minute or more: the long timeout comes with the mode, the short one returns.
+            int seconds = now == serverMode
+                    ? (int) Scan.DEFAULT_SERVER_TIMEOUT.toSeconds() : (int) Scan.DEFAULT_TIMEOUT.toSeconds();
+            timeouts.getToggles().stream()
+                    .filter(toggle -> (int) toggle.getUserData() == seconds)
+                    .findFirst()
+                    .ifPresent(toggle -> toggle.setSelected(true));
+        });
+        Label title = Ui.label("Режим запуска", "option-title");
+        Region spacer = Ui.hSpacer();
+        HBox head = new HBox(14, title, spacer, segmented);
+        head.setAlignment(Pos.CENTER_LEFT);
+
+        template.setEditable(false);
+        template.setFocusTraversable(false);
+        template.setPromptText("Папка подготовленного сервера Fabric, Forge или NeoForge");
+        template.getStyleClass().add("path-field");
+        HBox.setHgrow(template, Priority.ALWAYS);
+        Button choose = Ui.button("Выбрать папку", Icon.FOLDER, false);
+        choose.setMinWidth(Region.USE_PREF_SIZE);
+        choose.setOnAction(e -> chooseTemplate());
+        HBox folderRow = new HBox(10, template, choose);
+        folderRow.setAlignment(Pos.CENTER_LEFT);
+
+        Label hint = Ui.wrapped("JarProbe ничего не скачивает: сервер готовят официальным установщиком и принимают "
+                + "в нём EULA (eula=true). Шаблон не меняется и не запускается — мод запускается в его копии, "
+                + "копия удаляется после прогона. Загрузчик мода должен совпадать с загрузчиком шаблона.", "option-hint");
+        Label caution = Ui.wrapped("Код мода реально выполнится на этой машине с правами пользователя: "
+                + "делайте такие проверки в виртуальной машине.", "option-warning");
+        caution.setGraphic(Icon.ALERT.node(16));
+        VBox server = new VBox(8, folderRow, hint, caution);
+        server.visibleProperty().bind(serverMode.selectedProperty());
+        server.managedProperty().bind(server.visibleProperty());
+
+        VBox card = new VBox(12, head, server);
+        card.getStyleClass().addAll("card", "options");
+        // Without a run there is no mode to choose.
+        card.disableProperty().bind(staticOnly.selectedProperty());
+        return card;
+    }
+
+    private void chooseTemplate() {
+        DirectoryChooser chooser = new DirectoryChooser();
+        chooser.setTitle("Папка подготовленного сервера");
+        String current = template.getText().strip();
+        if (!current.isEmpty() && new File(current).isDirectory()) {
+            chooser.setInitialDirectory(new File(current));
+        }
+        File folder = chooser.showDialog(getScene().getWindow());
+        if (folder != null) {
+            template.setText(folder.getAbsolutePath());
+        }
     }
 
     private HBox optionsCard() {

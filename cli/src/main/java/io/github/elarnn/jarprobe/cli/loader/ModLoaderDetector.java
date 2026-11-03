@@ -38,11 +38,7 @@ public final class ModLoaderDetector {
     public static Optional<String> describe(Path jar) throws IOException {
         Optional<LoaderType> loader = detect(jar);
         if (loader.isPresent()) {
-            return Optional.of(switch (loader.get()) {
-                case FABRIC -> "Fabric";
-                case FORGE -> "Forge";
-                case NEOFORGE -> "NeoForge";
-            });
+            return Optional.of(loader.get().title());
         }
         try (ZipFile zip = new ZipFile(jar.toFile())) {
             return zip.getEntry("plugin.yml") != null ? Optional.of("плагин (plugin.yml)") : Optional.empty();
