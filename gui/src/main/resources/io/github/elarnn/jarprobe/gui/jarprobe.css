@@ -120,7 +120,9 @@
 }
 
 /* ---------- start screen ---------- */
-.home { -fx-padding: 22 32 22 32; }
+.home, .home > .viewport, .home .home-content { -fx-background-color: transparent; }
+.home { -fx-background-insets: 0; -fx-padding: 0; -fx-border-width: 0; }
+.home-content { -fx-padding: 22 32 22 32; }
 
 .drop-zone {
     -fx-background-color: rgba(26, 16, 9, 0.55);

@@ -8,6 +8,7 @@ import javafx.animation.PauseTransition;
 import javafx.animation.SequentialTransition;
 import javafx.application.Application;
 import javafx.geometry.Insets;
+import javafx.geometry.Rectangle2D;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -19,6 +20,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 
@@ -34,6 +36,13 @@ import java.util.Objects;
 public final class JarProbeApp extends Application {
 
     private static final String STYLESHEET = "/io/github/elarnn/jarprobe/gui/jarprobe.css";
+
+    private static final double PREFERRED_WIDTH = 1120;
+    private static final double PREFERRED_HEIGHT = 840;
+    private static final double MIN_WIDTH = 860;
+    private static final double MIN_HEIGHT = 560;
+    /** Room for the title bar and window borders, which are not part of the scene size. */
+    private static final double SCREEN_MARGIN = 80;
 
     private final StackPane content = new StackPane();
     private final StackPane toastLayer = new StackPane();
@@ -69,16 +78,31 @@ public final class JarProbeApp extends Application {
         toastLayer.setPickOnBounds(false);
         toastLayer.setMouseTransparent(true);
 
-        Scene scene = new Scene(root, 1120, 840);
+        Rectangle2D screen = Screen.getPrimary().getVisualBounds();
+        Scene scene = new Scene(root, Math.min(PREFERRED_WIDTH, screen.getWidth() - SCREEN_MARGIN),
+                Math.min(PREFERRED_HEIGHT, screen.getHeight() - SCREEN_MARGIN));
         scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource(STYLESHEET),
                 "нет таблицы стилей " + STYLESHEET).toExternalForm());
         stage.setTitle("JarProbe");
         stage.getIcons().addAll(Logo.image(32), Logo.image(64), Logo.image(256));
-        stage.setMinWidth(860);
-        stage.setMinHeight(700);
+        stage.setMinWidth(Math.min(MIN_WIDTH, screen.getWidth()));
+        stage.setMinHeight(Math.min(MIN_HEIGHT, screen.getHeight()));
         stage.setScene(scene);
         showHome();
         stage.show();
+        fitToScreen(stage, screen);
+    }
+
+    /** The window with its title bar must lie within the visible area of the screen, not stick out below it. */
+    static void fitToScreen(Stage window, Rectangle2D screen) {
+        if (window.getHeight() > screen.getHeight()) {
+            window.setHeight(screen.getHeight());
+        }
+        if (window.getWidth() > screen.getWidth()) {
+            window.setWidth(screen.getWidth());
+        }
+        window.setX(screen.getMinX() + (screen.getWidth() - window.getWidth()) / 2);
+        window.setY(screen.getMinY() + (screen.getHeight() - window.getHeight()) / 2);
     }
 
     /** Closing the window during a scan: we stop the launched jar rather than leaving it alive. */

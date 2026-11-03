@@ -3,6 +3,7 @@ package io.github.elarnn.jarprobe.gui;
 import io.github.elarnn.jarprobe.cli.Scan;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.HBox;
@@ -16,8 +17,11 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.function.Consumer;
 
-/** Start screen: the area for the jar and the scan parameters. */
-final class HomeView extends StackPane {
+/**
+ * Start screen: the area for the jar and the scan parameters. A scroll pane, because on a low screen
+ * the column does not fit and must scroll instead of being clipped.
+ */
+final class HomeView extends ScrollPane {
 
     private static final int[] TIMEOUTS = {10, 20, 60, 120};
 
@@ -39,8 +43,16 @@ final class HomeView extends StackPane {
         VBox column = new VBox(20, hero, new DropZone(onJar), optionsCard(), hideVmCard(), warning());
         column.setAlignment(Pos.TOP_CENTER);
         column.setMaxWidth(760);
-        column.setMaxHeight(USE_PREF_SIZE);
-        getChildren().add(column);
+        // Wrapped labels show "..." when the column is squeezed below its preferred height; scroll instead.
+        column.setMinHeight(Region.USE_PREF_SIZE);
+        column.setMaxHeight(Region.USE_PREF_SIZE);
+
+        StackPane content = new StackPane(column);
+        content.getStyleClass().add("home-content");
+        setContent(content);
+        setFitToWidth(true);
+        setFitToHeight(true);
+        setHbarPolicy(ScrollBarPolicy.NEVER);
     }
 
     /** Parameters for Scan - the same as the CLI flags --static-only, --timeout and --hide-vm. */

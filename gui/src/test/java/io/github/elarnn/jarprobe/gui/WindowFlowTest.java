@@ -3,14 +3,22 @@ package io.github.elarnn.jarprobe.gui;
 import io.github.elarnn.jarprobe.cli.Scan;
 import io.github.elarnn.jarprobe.cli.ScanReport;
 import javafx.application.Platform;
+import javafx.geometry.Orientation;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.control.Labeled;
+import javafx.scene.control.ScrollBar;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -73,6 +81,71 @@ class WindowFlowTest {
     }
 
     @Test
+    void windowFitsTheScreen() throws Exception {
+        Rectangle2D screen = Screen.getPrimary().getVisualBounds();
+        assertTrue(fx(() -> stage.getHeight()) <= screen.getHeight(),
+                "окно выше экрана: " + fx(() -> stage.getHeight()) + " > " + screen.getHeight());
+        assertTrue(fx(() -> stage.getWidth()) <= screen.getWidth());
+        assertTrue(fx(() -> stage.getY()) >= screen.getMinY(), "верх окна за пределами экрана");
+        assertTrue(fx(() -> stage.getY() + stage.getHeight()) <= screen.getMaxY() + 1, "низ окна за пределами экрана");
+    }
+
+    @Test
+    void fitToScreenShrinksAWindowTallerThanTheScreen() throws Exception {
+        Rectangle2D small = new Rectangle2D(0, 0, 1000, 600);
+        fx(() -> {
+            Stage tall = new Stage();
+            tall.setScene(new Scene(new StackPane(), 1400, 900));
+            tall.show();
+            JarProbeApp.fitToScreen(tall, small);
+            assertTrue(tall.getHeight() <= 600 && tall.getWidth() <= 1000, tall.getWidth() + "x" + tall.getHeight());
+            assertTrue(tall.getY() >= 0 && tall.getY() + tall.getHeight() <= 600);
+            tall.close();
+            return null;
+        });
+    }
+
+    @Test
+    void homeScrollsInsteadOfClippingOnALowWindow() throws Exception {
+        HomeView home = fx(() -> {
+            HomeView view = new HomeView(path -> { });
+            inScene(view, 900, 420);
+            return view;
+        });
+
+        assertTrue(fx(() -> home.getContent().getBoundsInLocal().getHeight() > home.getViewportBounds().getHeight()),
+                "содержимое влезло в низкое окно — проверка прокрутки ничего не доказывает");
+        assertTrue(fx(() -> verticalBarVisible(home)), "на низком окне нет полосы прокрутки");
+        // Squeezed labels turn into "...": every wrapped text must get the height it asks for.
+        assertEquals(List.of(), fx(() -> {
+            List<String> squeezed = new ArrayList<>();
+            for (Node node : home.lookupAll(".label")) {
+                if (node instanceof Label label && label.isWrapText() && label.getHeight() + 1 < label.prefHeight(label.getWidth())) {
+                    squeezed.add(label.getText());
+                }
+            }
+            return squeezed;
+        }));
+
+        fx(() -> {
+            home.setVvalue(1);
+            return null;
+        });
+        write("1b-home-low-scrolled", fx(() -> home.getScene().snapshot(null)));
+    }
+
+    @Test
+    void homeHasNoScrollBarOnATallWindow() throws Exception {
+        HomeView home = fx(() -> {
+            HomeView view = new HomeView(path -> { });
+            inScene(view, 1000, 1000);
+            return view;
+        });
+
+        assertFalse(fx(() -> verticalBarVisible(home)));
+    }
+
+    @Test
     void homeThenScanThenReportThenBackHome() throws Exception {
         pause(600);
         shot("1-home", scene());
@@ -116,7 +189,11 @@ class WindowFlowTest {
 
     @Test
     void hideVmToggleIsOffByDefaultWarnsAndGoesIntoScanOptions() throws Exception {
-        HomeView home = fx(() -> new HomeView(path -> { }));
+        HomeView home = fx(() -> {
+            HomeView view = new HomeView(path -> { });
+            inScene(view, 1000, 900);
+            return view;
+        });
         List<ToggleSwitch> toggles = fx(() -> home.lookupAll(".toggle-switch").stream()
                 .map(node -> (ToggleSwitch) node).toList());
         assertEquals(2, toggles.size());
@@ -225,6 +302,24 @@ class WindowFlowTest {
     }
 
     // ---------- helpers ----------
+
+    /** A scene for a view built outside the window: styles applied and layout done, so that sizes are real. */
+    private static void inScene(Region view, double width, double height) {
+        Scene scene = new Scene(view, width, height);
+        scene.getStylesheets().add(WindowFlowTest.class.getResource("/io/github/elarnn/jarprobe/gui/jarprobe.css")
+                .toExternalForm());
+        view.applyCss();
+        view.layout();
+    }
+
+    private static boolean verticalBarVisible(ScrollPane pane) {
+        for (Node node : pane.lookupAll(".scroll-bar")) {
+            if (node instanceof ScrollBar bar && bar.getOrientation() == Orientation.VERTICAL && bar.isVisible()) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     private static <T> T fx(Callable<T> action) throws Exception {
         CompletableFuture<T> result = new CompletableFuture<>();
