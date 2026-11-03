@@ -8,6 +8,7 @@ import io.github.elarnn.jarprobe.staticanalysis.rules.FabricModRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.ForgeEntryPointRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.ForgeModRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.InvokeDynamicDensityRule;
+import io.github.elarnn.jarprobe.staticanalysis.rules.LibraryBloatRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.LocalServerSocketRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.MixinConfigRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.ObfuscatedNamesRule;
@@ -40,7 +41,8 @@ public final class DefaultRules {
                 new FabricModRule(),
                 new ForgeModRule(),
                 new ForgeEntryPointRule(),
-                new MixinConfigRule()
+                new MixinConfigRule(),
+                new LibraryBloatRule()
         );
     }
 }

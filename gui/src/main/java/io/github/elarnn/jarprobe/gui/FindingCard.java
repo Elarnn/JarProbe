@@ -24,6 +24,11 @@ final class FindingCard {
 
     /** @param dynamic show the run label (ordinary or forced) */
     static HBox create(Finding finding, boolean dynamic) {
+        return create(finding, dynamic, 1);
+    }
+
+    /** @param count how many identical events were collapsed into this card; 1 - nothing was collapsed */
+    static HBox create(Finding finding, boolean dynamic, int count) {
         String risk = Format.riskClass(finding.risk());
 
         // FlowPane: in a narrow column the run label wraps to a new line instead of squeezing the risk badge.
@@ -33,6 +38,9 @@ final class FindingCard {
         badges.setRowValignment(VPos.CENTER);
         if (dynamic) {
             badges.getChildren().add(triggerBadge(finding));
+        }
+        if (count > 1) {
+            badges.getChildren().add(Ui.label("× " + count, "badge", "badge-repeat"));
         }
 
         VBox body = new VBox(6, badges, Ui.wrapped(finding.description(), "finding-desc"));

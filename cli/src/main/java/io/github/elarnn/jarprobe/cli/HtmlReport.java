@@ -39,10 +39,12 @@ public final class HtmlReport {
 
         verdict(html, report, fileName);
         unverified(html, report.unverified());
+        bloat(html, report.bloat());
         runInfo(html, report.run());
         correlations(html, report.confirmed());
         timeline(html, ReportSections.timelineByProcess(report));
         staticFindings(html, ReportSections.staticFindings(report));
+        libraries(html, report.libraries());
         metadata(html, report.metadata());
         totals(html, report);
 
@@ -74,6 +76,37 @@ public final class HtmlReport {
         html.append("<section><div class=\"notice\"><strong>").append(escape(ScanReport.UnverifiedMod.TITLE))
                 .append("</strong><p>").append(escape(unverified.reason()))
                 .append("</p><p>").append(escape(unverified.advice())).append("</p></div></section>\n");
+    }
+
+    /** The jar consists mostly of foreign library classes: a note next to the verdict. */
+    private static void bloat(StringBuilder html, ScanReport.Bloat bloat) {
+        if (bloat == null) {
+            return;
+        }
+        html.append("<section><div class=\"notice\"><strong>").append(escape(ScanReport.Bloat.TITLE))
+                .append("</strong><p>").append(escape(bloat.text())).append("</p></div></section>\n");
+    }
+
+    /** Collapsed noise: one line per library with a counter instead of hundreds of quiet findings. */
+    private static void libraries(StringBuilder html, List<ScanReport.LibraryGroup> groups) {
+        if (groups.isEmpty()) {
+            return;
+        }
+        html.append("<section><h2>Свёрнуто: находки в библиотечных пакетах</h2>\n")
+                .append("<p class=\"hint\">Это код чужих библиотек внутри jar. Находки риска MEDIUM и ниже ")
+                .append("собраны в группы, чтобы не прятать за ними код самого мода; на вердикт они влияют ")
+                .append("так же, как раньше.</p>\n");
+        for (ScanReport.LibraryGroup group : groups) {
+            html.append("<div class=\"card lib\">\n<div class=\"card-head\">").append(riskBadge(group.maxRisk()))
+                    .append(" <strong>").append(escape(group.library())).append("</strong> ")
+                    .append("<span class=\"count\">").append(group.count()).append("</span></div>\n");
+            html.append("<ul class=\"evidence\">\n");
+            for (String example : group.examples()) {
+                html.append("<li>").append(escape(example)).append("</li>\n");
+            }
+            html.append("</ul>\n</div>\n");
+        }
+        html.append("</section>\n");
     }
 
     private static void runInfo(StringBuilder html, ScanReport.Run run) {
@@ -132,15 +165,15 @@ public final class HtmlReport {
                 html.append("<h3 class=\"proc\">").append(escape(group.label())).append("</h3>\n");
             }
             html.append("<ol class=\"timeline\">\n");
-            for (Finding f : group.events()) {
-                timelineItem(html, f);
+            for (ReportSections.Repeated repeated : ReportSections.collapse(group.events())) {
+                timelineItem(html, repeated.finding(), repeated.count());
             }
             html.append("</ol>\n");
         }
         html.append("</section>\n");
     }
 
-    private static void timelineItem(StringBuilder html, Finding f) {
+    private static void timelineItem(StringBuilder html, Finding f, int count) {
         html.append("<li>\n");
         html.append("<div class=\"tl-head\">");
         String time = evidence(f, "time=");
@@ -148,7 +181,11 @@ public final class HtmlReport {
             html.append("<span class=\"time\">").append(escape(ReportSections.shortTime(time))).append("</span> ");
         }
         html.append(categoryBadge(f)).append(' ').append(triggerBadge(f)).append(' ')
-                .append(riskBadge(f.risk())).append("</div>\n");
+                .append(riskBadge(f.risk()));
+        if (count > 1) {
+            html.append(" <span class=\"count\">&times;").append(count).append("</span>");
+        }
+        html.append("</div>\n");
         html.append("<div class=\"desc\">").append(escape(f.description())).append("</div>\n");
         if (f.className() != null) {
             html.append("<div class=\"where\"><code>").append(escape(f.className()));
@@ -313,6 +350,9 @@ public final class HtmlReport {
             .badge.risk.info{background:#dbeafe;color:#1e40af;}
             .badge.trig.natural{background:#eef0f2;color:#6b7280;}
             .badge.trig.forced{background:#ede9fe;color:#5b21b6;}
+            .count{display:inline-block;padding:1px 8px;border-radius:10px;font-size:.75rem;font-weight:700;
+              background:#1f2937;color:#fff;vertical-align:middle;}
+            .card.lib{border-left-color:#94a3b8;}
             .card{background:var(--card);border:1px solid var(--line);border-left:4px solid #cbd0d6;
               border-radius:6px;padding:10px 12px;margin:8px 0;}
             .card-head{margin-bottom:.3em;}

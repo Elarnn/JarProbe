@@ -27,6 +27,32 @@ public final class ReportSections {
         return dynamic;
     }
 
+    /**
+     * An event and how many times it repeated. An agent records every call, and a loop of a thousand
+     * Class.forName calls is one fact about the program, not a thousand findings: such a timeline is
+     * unreadable, and in the window it is also slow.
+     */
+    public record Repeated(Finding finding, int count) {
+    }
+
+    /**
+     * Identical events into one line with a counter. Identical means the same risk, category, description,
+     * dump and process; the first occurrence is kept, so the order in time does not change.
+     */
+    public static List<Repeated> collapse(List<Finding> findings) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        Map<String, Finding> first = new LinkedHashMap<>();
+        for (Finding finding : findings) {
+            String key = finding.risk() + "|" + finding.category() + "|" + finding.description()
+                    + "|" + evidence(finding, "dump=") + "|" + evidence(finding, "pid=");
+            counts.merge(key, 1, Integer::sum);
+            first.putIfAbsent(key, finding);
+        }
+        List<Repeated> collapsed = new ArrayList<>();
+        first.forEach((key, finding) -> collapsed.add(new Repeated(finding, counts.get(key))));
+        return collapsed;
+    }
+
     /** Events of one process; label null - there was only one process in the run and nothing to label. */
     public record ProcessGroup(String label, List<Finding> events) {
     }

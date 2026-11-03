@@ -15,6 +15,8 @@ import java.util.Map;
  * @param metadata    mod information (fabric.mod.json, mods.toml)
  * @param totals      number of all findings by original risk level
  * @param unverified  non-null if the jar is a mod or plugin without Main-Class: running it via java -jar did not execute its code
+ * @param libraries   quiet findings from library packages, collapsed into groups with a counter
+ * @param bloat       non-null if the jar consists mostly of foreign library classes
  */
 public record ScanReport(
         Target target,
@@ -26,7 +28,17 @@ public record ScanReport(
         List<Finding> dynamicOnly,
         List<Finding> metadata,
         Map<RiskLevel, Long> totals,
-        UnverifiedMod unverified) {
+        UnverifiedMod unverified,
+        List<LibraryGroup> libraries,
+        Bloat bloat) {
+
+    /** The short form: a report without the sections of stage 16 (the tests build it by hand). */
+    public ScanReport(Target target, Verdict verdict, List<String> reasons, Run run,
+                      List<MethodCorrelation> confirmed, List<Finding> staticOnly, List<Finding> dynamicOnly,
+                      List<Finding> metadata, Map<RiskLevel, Long> totals, UnverifiedMod unverified) {
+        this(target, verdict, reasons, run, confirmed, staticOnly, dynamicOnly, metadata, totals, unverified,
+                List.of(), null);
+    }
 
     public record Target(String path, long sizeBytes, String sha256) {
     }
@@ -68,6 +80,34 @@ public record ScanReport(
         public Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
                    long durationMillis, String workDir) {
             this(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, false);
+        }
+    }
+
+    /**
+     * Findings from one library package collapsed into a single line. They are not hidden: the counter and
+     * the highest risk inside the group stay in the report, and the verdict is computed before collapsing.
+     *
+     * @param library  name of the library from Libraries
+     * @param count    how many findings were collapsed
+     * @param maxRisk  the highest risk among them
+     * @param examples a few descriptions so it is clear what exactly was collapsed
+     */
+    public record LibraryGroup(String library, int count, RiskLevel maxRisk, List<String> examples) {
+    }
+
+    /**
+     * The jar is mostly foreign library code. Not an accusation by itself: a Kotlin mod carries the standard
+     * library. But a share like this means that "how many classes look suspicious" proves nothing here.
+     */
+    public record Bloat(int libraryClasses, int totalClasses, List<String> libraries) {
+
+        public static final String TITLE = "В jar необычно много библиотечных классов";
+
+        public String text() {
+            return "Из " + totalClasses + " классов " + libraryClasses + " принадлежат известным библиотекам ("
+                    + String.join(", ", libraries) + "). Так прячут несколько своих классов среди чужих: "
+                    + "доля подозрительного кода в таком архиве ничего не значит, смотрите на находки, "
+                    + "а не на их долю.";
         }
     }
 

@@ -109,6 +109,8 @@
 .title-xl { -fx-font-size: 27px; -fx-font-weight: bold; -fx-text-fill: -mc-cream; -fx-effect: dropshadow(one-pass-box, rgba(0, 0, 0, 0.75), 0, 0, 3, 3); }
 .title-lg { -fx-font-size: 22.5px; -fx-font-weight: bold; -fx-text-fill: -mc-text; }
 .subtitle { -fx-font-size: 13.5px; -fx-text-fill: -mc-cream; -fx-line-spacing: 4; -fx-effect: dropshadow(one-pass-box, rgba(0, 0, 0, 0.7), 0, 0, 2, 2); }
+/* a collapsed group of library findings: the same card, only tighter - it is a line, not a finding */
+.lib-card { -fx-padding: 14 16 14 18; }
 .card-title { -fx-font-size: 13.5px; -fx-font-weight: bold; }
 .caption { -fx-font-size: 13.5px; -fx-font-weight: bold; -fx-text-fill: -mc-text-muted; }
 
@@ -359,6 +361,7 @@
 .badge-natural { -fx-background-color: -mc-ink, -mc-wood; -fx-text-fill: -mc-cream; }
 .badge-forced { -fx-background-color: -mc-ink, -mc-red-dark; -fx-text-fill: -mc-cream; }
 .badge-forced .icon-path { -fx-stroke: -mc-cream; }
+.badge-repeat { -fx-background-color: -mc-ink, -mc-ink; -fx-text-fill: -mc-cream; }
 
 .dot.risk-critical, .tl-dot.risk-critical { -fx-fill: -r-critical; }
 .dot.risk-high, .tl-dot.risk-high { -fx-fill: -r-high; }

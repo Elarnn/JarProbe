@@ -6,7 +6,6 @@ import io.github.elarnn.jarprobe.core.RiskLevel;
 
 import java.nio.file.Path;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -40,6 +39,11 @@ final class TextReport {
             line(out, "  " + report.unverified().advice());
             line(out, "");
         }
+        if (report.bloat() != null) {
+            line(out, "ВНИМАНИЕ: " + ScanReport.Bloat.TITLE);
+            line(out, "  " + report.bloat().text());
+            line(out, "");
+        }
         run(out, report.run());
 
         if (!report.metadata().isEmpty()) {
@@ -66,6 +70,7 @@ final class TextReport {
         }
         standalone(out, "Только статика (при запуске не проявилось)", report.staticOnly(), processes);
         standalone(out, "Только динамика (не связано со статическими находками)", report.dynamicOnly(), processes);
+        libraries(out, report.libraries());
 
         StringJoiner totals = new StringJoiner(", ", "Всего находок по исходному уровню риска: ", "");
         for (int i = RiskLevel.values().length - 1; i >= 0; i--) {
@@ -99,8 +104,9 @@ final class TextReport {
             return;
         }
         section(out, title);
-        for (Finding finding : findings) {
-            finding(out, finding, "", 1, processes);
+        for (ReportSections.Repeated repeated : ReportSections.collapse(findings)) {
+            Finding finding = repeated.finding();
+            finding(out, finding, "", repeated.count(), processes);
             if (finding.methodName() != null) {
                 line(out, "      метод: " + finding.className() + "." + finding.methodName());
             } else if (finding.className() != null) {
@@ -109,19 +115,27 @@ final class TextReport {
         }
     }
 
-    /** Findings of a method by descending risk; identical events (risk, description, dump) go on one line with (xN). */
+    /** Noise from library packages: one line per library, so the own code of the jar is visible. */
+    private static void libraries(StringBuilder out, List<ScanReport.LibraryGroup> groups) {
+        if (groups.isEmpty()) {
+            return;
+        }
+        section(out, "Свёрнуто: находки в библиотечных пакетах");
+        for (ScanReport.LibraryGroup group : groups) {
+            line(out, group.library() + " — находок: " + group.count()
+                    + ", максимальный риск: " + group.maxRisk());
+            for (String example : group.examples()) {
+                line(out, "      " + example);
+            }
+        }
+    }
+
+    /** Findings of a method by descending risk; identical events go on one line with (xN). */
     private static void findings(StringBuilder out, List<Finding> findings, Map<String, String> processes) {
-        Map<String, Integer> repeats = new LinkedHashMap<>();
-        Map<String, Finding> firstByKey = new LinkedHashMap<>();
-        findings.stream()
-                .sorted(Comparator.comparing(Finding::risk).reversed())
-                .forEach(finding -> {
-                    String key = finding.risk() + "|" + finding.description() + "|" + evidence(finding, "dump=")
-                            + "|" + evidence(finding, "pid=");
-                    repeats.merge(key, 1, Integer::sum);
-                    firstByKey.putIfAbsent(key, finding);
-                });
-        firstByKey.forEach((key, finding) -> finding(out, finding, "    ", repeats.get(key), processes));
+        List<Finding> sorted = findings.stream().sorted(Comparator.comparing(Finding::risk).reversed()).toList();
+        for (ReportSections.Repeated repeated : ReportSections.collapse(sorted)) {
+            finding(out, repeated.finding(), "    ", repeated.count(), processes);
+        }
     }
 
     private static void finding(StringBuilder out, Finding finding, String indent, int repeats,

@@ -1,0 +1,82 @@
+package io.github.elarnn.jarprobe.staticanalysis.rules;
+
+import io.github.elarnn.jarprobe.core.Category;
+import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Libraries;
+import io.github.elarnn.jarprobe.core.Libraries.Library;
+import io.github.elarnn.jarprobe.core.RiskLevel;
+import io.github.elarnn.jarprobe.core.Source;
+import io.github.elarnn.jarprobe.staticanalysis.ClassEntry;
+import io.github.elarnn.jarprobe.staticanalysis.Findings;
+import io.github.elarnn.jarprobe.staticanalysis.StaticRule;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * How much of the jar is somebody else's code. Padding an archive with whole libraries is a cheap way to
+ * work against heuristics: a handful of own classes gets lost among thousands of foreign ones, and any
+ * "share of suspicious classes" stops meaning anything. This is not an accusation - a Kotlin mod really
+ * does carry the standard library - so the finding is a note at INFO level with the numbers.
+ */
+public final class LibraryBloatRule implements StaticRule {
+
+    /** On a small jar the share means nothing: ten classes of which eight are a library is normal. */
+    static final int MIN_CLASSES = 200;
+
+    /** The share of foreign classes at which the jar is library code with additions rather than a mod. */
+    static final double MIN_SHARE = 0.7;
+
+    private static final int MAX_LISTED = 5;
+
+    private final List<Library> libraries;
+    private final Map<String, Integer> byLibrary = new LinkedHashMap<>();
+    private int total;
+
+    public LibraryBloatRule() {
+        this(Libraries.DEFAULT);
+    }
+
+    /** @param libraries packages that are not the jar's own; the tests pass their own list */
+    public LibraryBloatRule(List<Library> libraries) {
+        this.libraries = List.copyOf(libraries);
+    }
+
+    @Override
+    public List<Finding> checkClass(ClassEntry entry) {
+        total++;
+        Library library = Libraries.of(Findings.className(entry.classNode()), libraries);
+        if (library != null) {
+            byLibrary.merge(library.name(), 1, Integer::sum);
+        }
+        return List.of();
+    }
+
+    @Override
+    public List<Finding> finish() {
+        int libraryClasses = byLibrary.values().stream().mapToInt(Integer::intValue).sum();
+        int counted = total;
+        List<Map.Entry<String, Integer>> top = byLibrary.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue(Comparator.reverseOrder()))
+                .limit(MAX_LISTED)
+                .toList();
+        byLibrary.clear();
+        total = 0;
+
+        if (counted < MIN_CLASSES || libraryClasses < counted * MIN_SHARE) {
+            return List.of();
+        }
+        List<String> evidence = new ArrayList<>();
+        evidence.add("bloat=библиотечные классы");
+        evidence.add("libraryClasses=" + libraryClasses);
+        evidence.add("totalClasses=" + counted);
+        top.forEach(entry -> evidence.add("library=" + entry.getKey() + ": " + entry.getValue()));
+        return List.of(new Finding(Source.STATIC, Category.OBFUSCATION, RiskLevel.INFO, null, null,
+                "Из " + counted + " классов jar " + libraryClasses + " принадлежат известным библиотекам — "
+                        + "своего кода в архиве мало, и среди чужих классов легко потерять несколько своих",
+                evidence));
+    }
+}

@@ -184,6 +184,41 @@ class WindowFlowTest {
     }
 
     @Test
+    void libraryNoiseAndRepeatedEventsAreCollapsedInTheWindow() throws Exception {
+        List<Finding> events = new ArrayList<>();
+        for (int i = 0; i < 50; i++) {
+            events.add(new Finding(Source.DYNAMIC, Category.REFLECTION, RiskLevel.LOW, "x.Loader", "run",
+                    "Загрузка класса по имени: x.Hidden", List.of("time=2026-01-01T10:00:0" + (i % 10) + "Z")));
+        }
+        ScanReport report = new ScanReport(new ScanReport.Target("noisy.jar", 10, "00"), Verdict.REVIEW,
+                List.of("много шума"), new ScanReport.Run(true, null, 0, false, 1000, "w", false),
+                List.of(), List.of(), events, List.of(), Map.of(), null,
+                List.of(new ScanReport.LibraryGroup("Kotlin", 412, RiskLevel.LOW, List.of("чтение файла"))),
+                new ScanReport.Bloat(900, 1000, List.of("Kotlin: 900")));
+        ReportView view = fx(() -> {
+            ReportView created = new ReportView(report);
+            inScene(created, 1100, 800);
+            return created;
+        });
+
+        List<String> labels = fx(() -> {
+            List<String> out = new ArrayList<>();
+            for (Node node : view.page().lookupAll(".label")) {
+                if (node instanceof Labeled labeled) {
+                    out.add(labeled.getText());
+                }
+            }
+            return out;
+        });
+        assertEquals(1, fx(() -> view.page().lookupAll(".finding").size()),
+                "одинаковые события должны стать одной карточкой");
+        assertTrue(labels.contains("× 50"), labels.toString());
+        assertTrue(labels.contains("Kotlin") && labels.contains("412"), labels.toString());
+        assertTrue(labels.contains(ScanReport.Bloat.TITLE), labels.toString());
+        shotNode("6-noise-collapsed", view);
+    }
+
+    @Test
     void homeThenScanThenReportThenBackHome() throws Exception {
         pause(600);
         shot("1-home", scene());

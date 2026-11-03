@@ -24,7 +24,6 @@ import javafx.scene.shape.Rectangle;
 
 import java.nio.file.Path;
 import java.time.ZoneId;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -52,12 +51,18 @@ final class ReportView extends ScrollPane {
         if (report.unverified() != null) {
             page.getChildren().add(unverifiedNotice(report.unverified()));
         }
+        if (report.bloat() != null) {
+            page.getChildren().add(notice(ScanReport.Bloat.TITLE, report.bloat().text()));
+        }
         page.getChildren().addAll(stats(report, timeline.size(), statics.size()), runCard(report.run()));
         if (!report.confirmed().isEmpty()) {
             page.getChildren().add(correlations(report.confirmed()));
         }
         page.getChildren().addAll(timeline(ReportSections.timelineByProcess(report), timeline.size(), report.run()),
                 statics(statics));
+        if (!report.libraries().isEmpty()) {
+            page.getChildren().add(libraries(report.libraries()));
+        }
         if (!report.metadata().isEmpty()) {
             page.getChildren().add(metadata(report.metadata()));
         }
@@ -103,10 +108,14 @@ final class ReportView extends ScrollPane {
 
     /** Warning under the verdict: running the mod via java -jar verified nothing. */
     private static Node unverifiedNotice(ScanReport.UnverifiedMod unverified) {
-        VBox text = new VBox(6,
-                Ui.wrapped(ScanReport.UnverifiedMod.TITLE, "option-title"),
-                Ui.wrapped(unverified.reason(), "note-text"),
-                Ui.wrapped(unverified.advice(), "note-text"));
+        return notice(ScanReport.UnverifiedMod.TITLE, unverified.reason(), unverified.advice());
+    }
+
+    private static Node notice(String title, String... paragraphs) {
+        VBox text = new VBox(6, Ui.wrapped(title, "option-title"));
+        for (String paragraph : paragraphs) {
+            text.getChildren().add(Ui.wrapped(paragraph, "note-text"));
+        }
         text.setMinWidth(0);
         HBox.setHgrow(text, Priority.ALWAYS);
         HBox note = new HBox(12, Icon.ALERT.node(20), text);
@@ -254,14 +263,16 @@ final class ReportView extends ScrollPane {
                 section.getChildren().add(Ui.label(group.label(), "process-title"));
             }
             VBox items = new VBox();
-            List<Finding> findings = group.events();
-            Paged.fill(items, findings.size(), i -> timelineItem(findings.get(i), zone, i == findings.size() - 1));
+            // Identical events become one card with a counter: a loop of a thousand calls is one fact.
+            List<ReportSections.Repeated> events = ReportSections.collapse(group.events());
+            Paged.fill(items, events.size(), i -> timelineItem(events.get(i), zone, i == events.size() - 1));
             section.getChildren().add(items);
         }
         return section;
     }
 
-    private static Node timelineItem(Finding finding, ZoneId zone, boolean last) {
+    private static Node timelineItem(ReportSections.Repeated repeated, ZoneId zone, boolean last) {
+        Finding finding = repeated.finding();
         String time = ReportSections.evidence(finding, "time=");
         Label when = Ui.label(time == null ? "" : Format.time(time, zone), "tl-time", "mono");
         when.setMinWidth(112);
@@ -280,7 +291,7 @@ final class ReportView extends ScrollPane {
         StackPane.setAlignment(dot, Pos.TOP_CENTER);
         StackPane.setMargin(dot, new Insets(16, 0, 0, 0));
 
-        HBox card = FindingCard.create(finding, true);
+        HBox card = FindingCard.create(finding, true, repeated.count());
         HBox.setHgrow(card, Priority.ALWAYS);
         // Padding on the card, not on the row: the timeline line runs without gaps.
         HBox.setMargin(card, new Insets(0, 0, 10, 0));
@@ -294,8 +305,27 @@ final class ReportView extends ScrollPane {
             section.getChildren().add(empty("Статических находок нет."));
             return section;
         }
-        List<Finding> sorted = findings.stream().sorted(Comparator.comparing(Finding::risk).reversed()).toList();
-        Paged.fill(section, sorted.size(), i -> FindingCard.create(sorted.get(i), false));
+        // The order is the one the report was built with: by risk, and defineClass and exec first.
+        Paged.fill(section, findings.size(), i -> FindingCard.create(findings.get(i), false));
+        return section;
+    }
+
+    /** Collapsed noise from library packages: one card per library with a counter. */
+    private static Node libraries(List<ScanReport.LibraryGroup> groups) {
+        VBox section = section(Icon.PACKAGE, "Свёрнуто: находки в библиотечных пакетах", groups.size(),
+                "Код чужих библиотек внутри jar. Находки риска MEDIUM и ниже собраны в группы, "
+                        + "чтобы не прятать за ними код самого мода; на вердикт это не влияет.");
+        for (ScanReport.LibraryGroup group : groups) {
+            HBox head = new HBox(10, FindingCard.riskBadge(group.maxRisk()),
+                    Ui.label(group.library(), "card-title"), Ui.label(String.valueOf(group.count()), "count-pill"));
+            head.setAlignment(Pos.CENTER_LEFT);
+            VBox card = new VBox(8, head);
+            for (String example : group.examples()) {
+                card.getChildren().add(Ui.wrapped(example, "note-text"));
+            }
+            card.getStyleClass().addAll("card", "lib-card");
+            section.getChildren().add(card);
+        }
         return section;
     }
 
