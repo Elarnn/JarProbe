@@ -3,12 +3,12 @@ package io.github.elarnn.jarprobe.cli.loader;
 import io.github.elarnn.jarprobe.cli.JavaExecutable;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
  * Launch via fabric-server-launch.jar - a file with this name is created by the official
- * fabric-installer.jar when installing in server mode.
+ * fabric-installer.jar when installing in server mode - or via the single-file launcher from fabricmc.net
+ * (fabric-server-mc.&lt;minecraft&gt;-loader.&lt;loader&gt;-launcher.&lt;v&gt;.jar).
  */
 public final class FabricEnvironment extends AbstractServerEnvironment {
 
@@ -20,12 +20,17 @@ public final class FabricEnvironment extends AbstractServerEnvironment {
 
     /** @param copyRoot where to create the working copy of the template; null - the system temp folder */
     public FabricEnvironment(Path serverTemplate, Path copyRoot) {
-        super(serverTemplate, copyRoot);
+        this(serverTemplate, copyRoot, null);
+    }
+
+    /** @param javaHome the Java to run the server on (stage 17b); null - the one JarProbe runs on */
+    public FabricEnvironment(Path serverTemplate, Path copyRoot, Path javaHome) {
+        super(serverTemplate, copyRoot, javaHome);
     }
 
     @Override
     void checkTemplate() throws IOException {
-        if (!Files.isRegularFile(workDir.resolve(LAUNCHER_JAR))) {
+        if (ServerTemplate.fabricLauncher(workDir).isEmpty()) {
             throw new IOException("В шаблоне сервера нет " + LAUNCHER_JAR
                     + " — это не подготовленный Fabric-сервер (нужен java -jar fabric-installer.jar server)");
         }
@@ -33,7 +38,9 @@ public final class FabricEnvironment extends AbstractServerEnvironment {
 
     @Override
     public void start() throws IOException {
-        process = new ProcessBuilder(JavaExecutable.path(), agentArg, "-jar", LAUNCHER_JAR, "nogui")
+        String java = javaHome == null ? JavaExecutable.path() : JavaRuntimes.executable(javaHome).toString();
+        String launcher = ServerTemplate.fabricLauncher(workDir).orElseThrow().getFileName().toString();
+        process = new ProcessBuilder(java, agentArg, "-jar", launcher, "nogui")
                 .directory(workDir.toFile())
                 .redirectErrorStream(true)
                 .redirectOutput(workDir.resolve("output.log").toFile())

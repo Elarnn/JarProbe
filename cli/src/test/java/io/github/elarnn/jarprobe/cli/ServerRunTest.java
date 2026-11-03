@@ -1,5 +1,6 @@
 package io.github.elarnn.jarprobe.cli;
 
+import io.github.elarnn.jarprobe.cli.loader.LoaderType;
 import io.github.elarnn.jarprobe.cli.loader.fixtures.FakeServer;
 import io.github.elarnn.jarprobe.cli.loader.fixtures.TestJars;
 import io.github.elarnn.jarprobe.core.Category;
@@ -8,6 +9,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -15,6 +19,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -23,9 +30,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Stage 17a: Scan runs a mod inside a copy of the loader server. There is no real Minecraft in the project, so the
- * templates here are FakeServer under the names a real installer gives (see FabricEnvironmentTest): it runs the mod
- * from mods/, prints the ready line of a real server and waits for "stop".
+ * Stage 17: Scan runs a mod inside a copy of the loader server, given explicitly (17a) or chosen from the library of
+ * templates by the mod's requirements (17b). There is no real Minecraft in the project, so the templates here are
+ * FakeServer under the names a real installer gives (see FabricEnvironmentTest): it runs the mod from mods/, prints
+ * the ready line of a real server and waits for "stop". The library is always a temp folder of the test, never
+ * ~/.jarprobe/servers.
  */
 class ServerRunTest {
 
@@ -109,15 +118,99 @@ class ServerRunTest {
     }
 
     @Test
-    void withoutATemplateTheScanFallsBack() throws Exception {
+    void withoutALibraryTheScanFallsBackAndPointsToTheOfficialSite() throws Exception {
         ScanReport report = Scan.run(SAMPLES_DIR.resolve("fabric-mod-sample.jar"),
                 serverOptions(Files.createDirectories(tempDir.resolve("runs")), null));
 
-        assertTrue(report.run().server().fellBack());
-        assertTrue(report.run().server().fallbackReason().contains("Не задан шаблон сервера"),
-                report.run().server().fallbackReason());
+        ScanReport.ServerMode server = report.run().server();
+        assertTrue(server.fellBack());
+        assertTrue(server.fallbackReason().startsWith("Нужен Fabric (версия загрузчика >=0.15.0), в библиотеке шаблонов"),
+                server.fallbackReason());
+        assertTrue(server.fallbackReason().contains("папки библиотеки нет"), server.fallbackReason());
+        assertEquals(LoaderType.FABRIC.officialSite(), server.officialSite());
         // The fallback is the ordinary run: the sample has a Main-Class and still ran under java -jar.
         assertTrue(report.run().executed());
+    }
+
+    @Test
+    void theNewestFittingTemplateOfTheLibraryIsRunOnTheJavaItNeeds() throws Exception {
+        Path library = Files.createDirectories(tempDir.resolve("servers"));
+        // Known by its contents, not by its name: the installer's libraries name both versions.
+        Path chosen = libraryTemplate(library, "my-fabric", true);
+        Files.createDirectories(chosen.resolve("libraries/net/fabricmc/intermediary/1.21.1"));
+        Files.createDirectories(chosen.resolve("libraries/net/fabricmc/fabric-loader/0.16.9"));
+        libraryTemplate(library, "fabric-1.21-0.16.0", false);
+        libraryTemplate(library, "fabric-1.21.3-0.16.9", false);
+        libraryTemplate(library, "fabric-1.20.4-0.15.11", false);
+        libraryTemplate(library, "fabric-1.21.1-0.14.21", false);
+        List<String> templateBefore = listing(chosen);
+        Path mod = fabricMod("\">=1.20.6 <1.21.2\"");
+
+        ScanReport report = Scan.run(mod, serverOptions(Files.createDirectories(tempDir.resolve("runs")), null, library));
+
+        ScanReport.ServerMode server = report.run().server();
+        assertFalse(server.fellBack(), server.fallbackReason());
+        assertEquals(chosen.toAbsolutePath().toString(), server.template());
+        assertEquals("1.21.1", server.minecraft());
+        assertEquals("0.16.9", server.loaderVersion());
+        // Minecraft 1.21.1 needs Java 21 or newer; the test JVM itself is one.
+        assertTrue(server.java().matches("Java (2[1-9]|[3-9]\\d) \\(.*"), server.java());
+        assertTrue(server.choice().contains("«my-fabric»"), server.choice());
+        assertTrue(server.choice().contains("подошло 2 из 5 шаблонов Fabric, взят самый новый"), server.choice());
+        assertTrue(server.choice().contains(">=1.20.6 <1.21.2"), server.choice());
+        assertNull(server.officialSite());
+        assertTrue(server.ready(), "сервер не дошёл до строки готовности");
+        assertEquals(1, dynamicFindings(report).stream().filter(f -> f.category() == Category.NETWORK).count());
+        assertEquals(templateBefore, listing(chosen));
+        String text = TextReport.render(report);
+        assertTrue(text.contains("Fabric 0.16.9 для Minecraft 1.21.1"), text);
+    }
+
+    @Test
+    void withoutAFittingTemplateTheReportSaysWhatToDownload() throws Exception {
+        Path library = Files.createDirectories(tempDir.resolve("servers"));
+        libraryTemplate(library, "fabric-1.21.1-0.16.9", true);
+
+        ScanReport report = Scan.run(fabricMod("\"~1.20.1\""),
+                serverOptions(Files.createDirectories(tempDir.resolve("runs")), null, library));
+
+        ScanReport.ServerMode server = report.run().server();
+        assertTrue(server.fellBack());
+        assertTrue(server.fallbackReason().startsWith("Нужен Fabric для Minecraft ~1.20.1"), server.fallbackReason());
+        assertTrue(server.fallbackReason().contains("есть: Fabric 0.16.9 для Minecraft 1.21.1"), server.fallbackReason());
+        assertEquals(LoaderType.FABRIC.officialSite(), server.officialSite());
+        assertTrue(TextReport.render(report).contains("Установщик сервера: " + LoaderType.FABRIC.officialSite()));
+        assertTrue(HtmlReport.render(report).contains("href=\"" + LoaderType.FABRIC.officialSite() + "\""));
+        assertFalse(Files.exists(library.resolve("fabric-1.21.1-0.16.9/mods")), "шаблон изменён");
+    }
+
+    @Test
+    void aServerThatNeedsJavaOlderThanTheAgentIsNotRun() throws Exception {
+        Path library = Files.createDirectories(tempDir.resolve("servers"));
+        libraryTemplate(library, "fabric-1.16.5-0.15.11", true);
+
+        ScanReport report = Scan.run(fabricMod("\"1.16.5\""),
+                serverOptions(Files.createDirectories(tempDir.resolve("runs")), null, library));
+
+        ScanReport.ServerMode server = report.run().server();
+        assertTrue(server.fellBack());
+        assertTrue(server.fallbackReason().contains("Java 8 или 11"), server.fallbackReason());
+        assertTrue(server.fallbackReason().contains("агент JarProbe загружается только в Java 17"),
+                server.fallbackReason());
+    }
+
+    @Test
+    void anExplicitTemplateOfAnotherMinecraftFallsBack() throws Exception {
+        Path template = libraryTemplate(tempDir, "fabric-1.20.4-0.15.11", true);
+
+        ScanReport report = Scan.run(fabricMod("\"~1.21\""),
+                serverOptions(Files.createDirectories(tempDir.resolve("runs")), template));
+
+        ScanReport.ServerMode server = report.run().server();
+        assertTrue(server.fellBack());
+        assertTrue(server.fallbackReason().contains("Fabric 0.15.11 для Minecraft 1.20.4, а нужен Fabric для "
+                + "Minecraft ~1.21"), server.fallbackReason());
+        assertEquals(LoaderType.FABRIC.officialSite(), server.officialSite());
     }
 
     @Test
@@ -147,8 +240,50 @@ class ServerRunTest {
         assertEquals(Verdict.REVIEW, report.verdict());
     }
 
-    private static Scan.Options serverOptions(Path workRoot, Path template) {
-        return new Scan.Options(TIMEOUT, false, workRoot, false, true, template);
+    /** The library is an empty folder of the test: the real ~/.jarprobe/servers is never looked at. */
+    private Scan.Options serverOptions(Path workRoot, Path template) {
+        return serverOptions(workRoot, template, tempDir.resolve("no-library"));
+    }
+
+    private static Scan.Options serverOptions(Path workRoot, Path template, Path library) {
+        return new Scan.Options(TIMEOUT, false, workRoot, false, true, template, library);
+    }
+
+    /** A Fabric server in the library; only the runnable one is FakeServer, the others are never started. */
+    private static Path libraryTemplate(Path library, String name, boolean runnable) throws IOException {
+        Path template = Files.createDirectories(library.resolve(name));
+        if (runnable) {
+            TestJars.writeRunnableJar(template.resolve("fabric-server-launch.jar"), FakeServer.class);
+        } else {
+            Files.writeString(template.resolve("fabric-server-launch.jar"), "not started");
+        }
+        Files.writeString(template.resolve("eula.txt"), "eula=true" + System.lineSeparator());
+        return template;
+    }
+
+    /** fabric-mod-sample.jar with the given depends.minecraft (a JSON value) in its fabric.mod.json. */
+    private Path fabricMod(String minecraft) throws IOException {
+        Path mod = tempDir.resolve("fabric-mod-" + Integer.toHexString(minecraft.hashCode()) + ".jar");
+        String metadata = "{\"schemaVersion\": 1, \"id\": \"jarprobe-fabric-sample\", \"version\": \"1.0.0\", "
+                + "\"entrypoints\": {\"main\": "
+                + "[\"io.github.elarnn.jarprobe.samples.fabricmod.FabricModInit::onInitialize\"]}, "
+                + "\"depends\": {\"fabricloader\": \">=0.15.0\", \"minecraft\": " + minecraft + "}}";
+        try (ZipFile sample = new ZipFile(SAMPLES_DIR.resolve("fabric-mod-sample.jar").toFile());
+             OutputStream file = Files.newOutputStream(mod);
+             ZipOutputStream out = new ZipOutputStream(file)) {
+            for (ZipEntry entry : sample.stream().toList()) {
+                out.putNextEntry(new ZipEntry(entry.getName()));
+                if (entry.getName().equals("fabric.mod.json")) {
+                    out.write(metadata.getBytes(StandardCharsets.UTF_8));
+                } else {
+                    try (InputStream in = sample.getInputStream(entry)) {
+                        in.transferTo(out);
+                    }
+                }
+                out.closeEntry();
+            }
+        }
+        return mod;
     }
 
     /** fabric-server-launch.jar is FakeServer, as fabric-installer.jar names the real launcher. */

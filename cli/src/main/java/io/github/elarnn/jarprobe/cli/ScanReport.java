@@ -122,16 +122,27 @@ public record ScanReport(
      * @param template       the template folder; the template itself is never run, a copy of it is
      * @param ready          the server reached its "Done (...)" line, so the mods were loaded
      * @param fallbackReason non-null if there was no server run and the scan fell back to java -jar
+     * @param minecraft      Minecraft version of the template; null - not determined
+     * @param loaderVersion  loader version of the template; null - not determined
+     * @param java           which Java the server ran on, with its folder
+     * @param choice         why this template was taken: from the library by the mod's requirements or given explicitly
+     * @param officialSite   on a fallback for want of a fitting template: the official site of the loader, where the
+     *                       user downloads the server installer themselves
      */
-    public record ServerMode(String loader, String template, boolean ready, String fallbackReason) {
+    public record ServerMode(String loader, String template, boolean ready, String fallbackReason,
+                             String minecraft, String loaderVersion, String java, String choice, String officialSite) {
 
         public static final String TITLE = "Запуск через сервер загрузчика";
         public static final String FALLBACK_TITLE = "Запуск через сервер не состоялся";
         public static final String VM_REMINDER = "Код мода реально выполнялся на этой машине с правами пользователя: "
                 + "такие проверки делайте в виртуальной машине.";
 
-        static ServerMode fallback(String template, String reason) {
-            return new ServerMode(null, template, false, reason);
+        public ServerMode(String loader, String template, boolean ready, String fallbackReason) {
+            this(loader, template, ready, fallbackReason, null, null, null, null, null);
+        }
+
+        static ServerMode fallback(String template, String reason, String officialSite) {
+            return new ServerMode(null, template, false, reason, null, null, null, null, officialSite);
         }
 
         public boolean fellBack() {
@@ -146,11 +157,17 @@ public record ScanReport(
             if (fellBack()) {
                 // A mod without Main-Class did not run at all then: the "verified nothing" notice says so separately.
                 return fallbackReason + ". Вместо этого jar запускался как обычно (java -jar), "
-                        + "загрузчик мода его код не вызывал.";
+                        + "загрузчик мода его код не вызывал."
+                        + (officialSite == null ? "" : " Установщик сервера: " + officialSite
+                        + " (открывается в браузере, JarProbe сам ничего не скачивает).");
             }
-            return "Сервер " + loader + " запускался из копии шаблона " + template + (ready
+            String server = loader + (loaderVersion == null ? "" : " " + loaderVersion)
+                    + (minecraft == null ? "" : " для Minecraft " + minecraft);
+            return "Сервер " + server + " запускался из копии шаблона " + template
+                    + (java == null ? "" : " на " + java) + (ready
                     ? ": сервер дошёл до готовности, моды загружены. "
                     : ": сервер НЕ дошёл до готовности, мод мог так и не загрузиться (смотрите output.log). ")
+                    + (choice == null ? "" : choice + ". ")
                     + VM_REMINDER;
         }
     }

@@ -12,7 +12,7 @@ public final class Main {
     private static final String USAGE = """
             Использование:
               java -jar scanner.jar scan <файл.jar> [--timeout <секунд>] [--json <файл>] [--html <файл>] [--static-only] [--hide-vm]
-                   [--server-template <папка>]
+                   [--server] [--server-templates <папка>] [--server-template <папка>]
 
               --timeout <секунд>  сколько ждать завершения запущенного jar (по умолчанию 20, с сервером 300)
               --json <файл>       дополнительно сохранить отчёт в JSON
@@ -20,9 +20,14 @@ public final class Main {
               --static-only       не запускать jar, только статический анализ
               --hide-vm           агент подставит нейтральные os.name, java.vm.name, java.vm.vendor, чтобы проверка
                                   виртуальной машины не остановила программу (меняет наблюдаемое окружение)
-              --server-template <папка>
-                                  запустить мод внутри копии подготовленного сервера Fabric/Forge/NeoForge
+              --server            запустить мод внутри копии подготовленного сервера Fabric/Forge/NeoForge из
+                                  библиотеки шаблонов: берётся самый новый, подходящий по требованиям мода
                                   (шаблон не меняется и не запускается; загрузчик мода и шаблона должен совпадать)
+              --server-templates <папка>
+                                  библиотека шаблонов (по умолчанию ~/.jarprobe/servers): подпапки вида
+                                  <загрузчик>-<версия Minecraft>-<версия загрузчика>; включает --server
+              --server-template <папка>
+                                  взять этот шаблон вместо выбора из библиотеки; включает --server
             """;
 
     private static final String RUN_WARNING = """
@@ -54,6 +59,8 @@ public final class Main {
         Path htmlFile = null;
         Duration timeout = null;
         Path serverTemplate = null;
+        Path serverTemplates = null;
+        boolean viaServer = false;
         boolean staticOnly = false;
         boolean hideVm = false;
         try {
@@ -65,6 +72,8 @@ public final class Main {
                     case "--html" -> htmlFile = Path.of(value(args, ++i));
                     case "--static-only" -> staticOnly = true;
                     case "--hide-vm" -> hideVm = true;
+                    case "--server" -> viaServer = true;
+                    case "--server-templates" -> serverTemplates = Path.of(value(args, ++i));
                     case "--server-template" -> serverTemplate = Path.of(value(args, ++i));
                     default -> throw new IllegalArgumentException("неизвестный параметр " + args[i]);
                 }
@@ -78,7 +87,7 @@ public final class Main {
             print(err, "Файл не найден: " + target.toAbsolutePath() + System.lineSeparator());
             return 1;
         }
-        boolean viaServer = serverTemplate != null;
+        viaServer = viaServer || serverTemplate != null || serverTemplates != null;
         if (timeout == null) {
             timeout = viaServer ? Scan.DEFAULT_SERVER_TIMEOUT : Scan.DEFAULT_TIMEOUT;
         }
@@ -88,7 +97,7 @@ public final class Main {
 
         try {
             ScanReport report = Scan.run(target,
-                    new Scan.Options(timeout, staticOnly, null, hideVm, viaServer, serverTemplate));
+                    new Scan.Options(timeout, staticOnly, null, hideVm, viaServer, serverTemplate, serverTemplates));
             print(out, TextReport.render(report));
             if (json != null) {
                 JsonReport.write(report, json);

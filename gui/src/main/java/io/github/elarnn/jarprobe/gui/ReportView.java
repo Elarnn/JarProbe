@@ -8,6 +8,7 @@ import io.github.elarnn.jarprobe.core.RiskLevel;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
@@ -26,6 +27,7 @@ import java.nio.file.Path;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Report inside the window - the same sections as in the HTML report: verdict, links between static and dynamic findings,
@@ -38,6 +40,12 @@ final class ReportView extends ScrollPane {
     private final VBox page = new VBox(26);
 
     ReportView(ScanReport report) {
+        this(report, url -> {
+        });
+    }
+
+    /** @param openLink opens an address in the system browser: the official site of a loader */
+    ReportView(ScanReport report, Consumer<String> openLink) {
         getStyleClass().add("report");
         setFitToWidth(true);
         setHbarPolicy(ScrollBarPolicy.NEVER);
@@ -54,7 +62,7 @@ final class ReportView extends ScrollPane {
         if (report.bloat() != null) {
             page.getChildren().add(notice(report.bloat().heading(), report.bloat().text()));
         }
-        page.getChildren().addAll(stats(report, timeline.size(), statics.size()), runCard(report.run()));
+        page.getChildren().addAll(stats(report, timeline.size(), statics.size()), runCard(report.run(), openLink));
         if (!report.confirmed().isEmpty()) {
             page.getChildren().add(correlations(report.confirmed()));
         }
@@ -188,7 +196,7 @@ final class ReportView extends ScrollPane {
         return tile;
     }
 
-    private static Node runCard(ScanReport.Run run) {
+    private static Node runCard(ScanReport.Run run, Consumer<String> openLink) {
         Icon icon = !run.executed() ? Icon.INFO : run.timedOut() ? Icon.CLOCK : Icon.PLAY;
         VBox text = new VBox(6, Ui.label("Запуск", "card-title"), Ui.wrapped(Format.runSummary(run), "run-summary"));
         text.setMinWidth(0);
@@ -198,6 +206,13 @@ final class ReportView extends ScrollPane {
             Label server = Ui.wrapped(run.server().heading() + " — " + run.server().text(), "option-warning");
             server.setGraphic(Icon.ALERT.node(16));
             text.getChildren().add(server);
+            String site = run.server().officialSite();
+            if (site != null) {
+                // A fixed address of the loader, never one from the jar: JarProbe downloads nothing itself.
+                Button open = Ui.button("Открыть сайт загрузчика", Icon.LINK, false);
+                open.setOnAction(e -> openLink.accept(site));
+                text.getChildren().add(open);
+            }
         }
         if (run.vmHidden()) {
             // Enabling the option is always visible in the report: the program observed a changed environment.

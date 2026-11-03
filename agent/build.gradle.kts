@@ -68,3 +68,11 @@ tasks.test {
     systemProperty("jarprobe.agentJar", agentJar.absolutePath)
     systemProperty("jarprobe.samplesDir", samplesDir.absolutePath)
 }
+
+// Servers of Minecraft 1.18-1.20.4 run on Java 17 (stage 17b): the agent has to load in that JVM too.
+// The tests stay on 21: they use core, which the agent does not need at runtime.
+listOf("compileJava", "compileBootstrapJava").forEach { name ->
+    tasks.named<JavaCompile>(name) {
+        options.release.set(17)
+    }
+}

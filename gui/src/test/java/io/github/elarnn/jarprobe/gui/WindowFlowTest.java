@@ -1,6 +1,7 @@
 package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.Scan;
+import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
 import io.github.elarnn.jarprobe.cli.ScanReport;
 import io.github.elarnn.jarprobe.cli.Verdict;
 import io.github.elarnn.jarprobe.core.Category;
@@ -314,7 +315,8 @@ class WindowFlowTest {
         });
         Scan.Options options = fx(home::options);
         assertTrue(options.viaServer());
-        assertNull(options.serverTemplate(), "папка ещё не выбрана — Scan откатится с предупреждением");
+        assertNull(options.serverTemplate(), "отдельный шаблон не выбран — он берётся из библиотеки");
+        assertEquals(TemplateLibrary.defaultDir(), options.serverTemplates());
         assertEquals(Scan.DEFAULT_SERVER_TIMEOUT, options.timeout());
         assertTrue(fx(() -> buttonIn(home, "Выбрать папку").getParent().getParent().isVisible()));
         write("1c-home-server-mode", fx(() -> home.getScene().snapshot(null)));

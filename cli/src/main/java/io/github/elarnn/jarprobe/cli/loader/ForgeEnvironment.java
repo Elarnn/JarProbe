@@ -1,11 +1,13 @@
 package io.github.elarnn.jarprobe.cli.loader;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Launch via the run script of modern Forge/NeoForge (1.17+): their installer in server mode
@@ -26,7 +28,15 @@ public final class ForgeEnvironment extends AbstractServerEnvironment {
 
     /** @param copyRoot where to create the working copy of the template; null - the system temp folder */
     public ForgeEnvironment(Path serverTemplate, Path copyRoot) {
-        super(serverTemplate, copyRoot);
+        this(serverTemplate, copyRoot, null);
+    }
+
+    /**
+     * @param javaHome the Java to run the server on (stage 17b); null - whatever "java" the run script finds.
+     *                 The script calls plain "java", so this Java goes first on PATH and into JAVA_HOME
+     */
+    public ForgeEnvironment(Path serverTemplate, Path copyRoot, Path javaHome) {
+        super(serverTemplate, copyRoot, javaHome);
     }
 
     @Override
@@ -65,6 +75,15 @@ public final class ForgeEnvironment extends AbstractServerEnvironment {
         ProcessBuilder builder = isWindows()
                 ? new ProcessBuilder("cmd.exe", "/c", script)
                 : new ProcessBuilder("sh", script);
+        if (javaHome != null) {
+            // Windows calls the variable Path: the existing name is kept so there is no second entry.
+            Map<String, String> env = builder.environment();
+            String name = env.keySet().stream().filter(key -> key.equalsIgnoreCase("PATH")).findFirst().orElse("PATH");
+            String path = env.get(name);
+            String bin = javaHome.resolve("bin").toAbsolutePath().toString();
+            env.put(name, path == null || path.isEmpty() ? bin : bin + File.pathSeparator + path);
+            env.put("JAVA_HOME", javaHome.toAbsolutePath().toString());
+        }
         process = builder.directory(workDir.toFile())
                 .redirectErrorStream(true)
                 .redirectOutput(workDir.resolve("output.log").toFile())

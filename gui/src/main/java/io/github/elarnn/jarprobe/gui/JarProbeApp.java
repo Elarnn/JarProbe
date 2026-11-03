@@ -171,7 +171,7 @@ public final class JarProbeApp extends Application {
     private void showReport(ScanReport scanReport, Path jar) {
         report = scanReport;
         reportedJar = jar;
-        show(new ReportView(scanReport), true);
+        show(new ReportView(scanReport, url -> getHostServices().showDocument(url)), true);
     }
 
     private void showError(Path jar, Throwable error) {

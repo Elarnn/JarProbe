@@ -20,15 +20,20 @@ abstract class AbstractServerEnvironment implements LoaderEnvironment {
 
     private final Path serverTemplate;
     private final Path copyRoot;
+    final Path javaHome;
     Path workDir;
     Path eventsFile;
     String agentArg;
     Process process;
 
-    /** @param copyRoot where to create the working copy; null - the system temp folder */
-    AbstractServerEnvironment(Path serverTemplate, Path copyRoot) {
+    /**
+     * @param copyRoot where to create the working copy; null - the system temp folder
+     * @param javaHome the Java to run the server on; null - the one JarProbe runs on
+     */
+    AbstractServerEnvironment(Path serverTemplate, Path copyRoot, Path javaHome) {
         this.serverTemplate = serverTemplate;
         this.copyRoot = copyRoot;
+        this.javaHome = javaHome;
     }
 
     @Override

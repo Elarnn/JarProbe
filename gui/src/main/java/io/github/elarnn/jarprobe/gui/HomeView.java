@@ -1,6 +1,7 @@
 package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.Scan;
+import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -35,6 +36,7 @@ final class HomeView extends ScrollPane {
     private final ToggleGroup modes = new ToggleGroup();
     private final ToggleButton ordinaryMode = new ToggleButton("Статика + динамика");
     private final ToggleButton serverMode = new ToggleButton("Через сервер загрузчика");
+    private final TextField library = new TextField(TemplateLibrary.defaultDir().toString());
     private final TextField template = new TextField();
 
     HomeView(Consumer<Path> onJar) {
@@ -64,14 +66,20 @@ final class HomeView extends ScrollPane {
         setHbarPolicy(ScrollBarPolicy.NEVER);
     }
 
-    /** Parameters for Scan - the same as the CLI flags --static-only, --timeout, --hide-vm and --server-template. */
+    /**
+     * Parameters for Scan - the same as the CLI flags --static-only, --timeout, --hide-vm, --server-templates and
+     * --server-template.
+     */
     Scan.Options options() {
         int seconds = (int) timeouts.getSelectedToggle().getUserData();
         boolean run = !staticOnly.isSelected();
-        String folder = template.getText().strip();
         return new Scan.Options(Duration.ofSeconds(seconds), staticOnly.isSelected(), null,
-                hideVm.isSelected() && run, serverMode.isSelected() && run,
-                folder.isEmpty() ? null : Path.of(folder));
+                hideVm.isSelected() && run, serverMode.isSelected() && run, folder(template), folder(library));
+    }
+
+    private static Path folder(TextField field) {
+        String text = field.getText().strip();
+        return text.isEmpty() ? null : Path.of(text);
     }
 
     /** Stage 17: the mod runs inside a copy of the user's loader server instead of java -jar. */
@@ -100,24 +108,35 @@ final class HomeView extends ScrollPane {
         HBox head = new HBox(14, title, spacer, segmented);
         head.setAlignment(Pos.CENTER_LEFT);
 
-        template.setEditable(false);
-        template.setFocusTraversable(false);
-        template.setPromptText("Папка подготовленного сервера Fabric, Forge или NeoForge");
-        template.getStyleClass().add("path-field");
-        HBox.setHgrow(template, Priority.ALWAYS);
-        Button choose = Ui.button("Выбрать папку", Icon.FOLDER, false);
-        choose.setMinWidth(Region.USE_PREF_SIZE);
-        choose.setOnAction(e -> chooseTemplate());
-        HBox folderRow = new HBox(10, template, choose);
-        folderRow.setAlignment(Pos.CENTER_LEFT);
+        pathField(library, "Папка библиотеки шаблонов");
+        Button chooseLibrary = Ui.button("Выбрать папку", Icon.FOLDER, false);
+        chooseLibrary.setMinWidth(Region.USE_PREF_SIZE);
+        chooseLibrary.setOnAction(e -> chooseFolder(library, "Библиотека шаблонов серверов"));
+        HBox libraryRow = new HBox(10, library, chooseLibrary);
+        libraryRow.setAlignment(Pos.CENTER_LEFT);
 
-        Label hint = Ui.wrapped("JarProbe ничего не скачивает: сервер готовят официальным установщиком и принимают "
-                + "в нём EULA (eula=true). Шаблон не меняется и не запускается — мод запускается в его копии, "
-                + "копия удаляется после прогона. Загрузчик мода должен совпадать с загрузчиком шаблона.", "option-hint");
+        pathField(template, "Не задан — шаблон выбирается из библиотеки");
+        Button chooseTemplate = Ui.button("Выбрать шаблон", Icon.FOLDER, false);
+        chooseTemplate.setMinWidth(Region.USE_PREF_SIZE);
+        chooseTemplate.setOnAction(e -> chooseFolder(template, "Папка подготовленного сервера"));
+        Button reset = Ui.button("Сбросить", Icon.X, false);
+        reset.setMinWidth(Region.USE_PREF_SIZE);
+        reset.setOnAction(e -> template.clear());
+        reset.disableProperty().bind(template.textProperty().isEmpty());
+        HBox templateRow = new HBox(10, template, chooseTemplate, reset);
+        templateRow.setAlignment(Pos.CENTER_LEFT);
+
+        Label hint = Ui.wrapped("Библиотека — папка с подготовленными серверами в подпапках вида "
+                + "<загрузчик>-<версия Minecraft>-<версия загрузчика>, например fabric-1.20.1-0.15.11. Для мода "
+                + "берётся самый новый шаблон, подходящий по его требованиям, и нужная этому Minecraft Java. "
+                + "JarProbe ничего не скачивает: сервер готовят официальным установщиком и принимают в нём EULA "
+                + "(eula=true). Шаблон не меняется и не запускается — мод запускается в его копии, копия удаляется "
+                + "после прогона. Загрузчик мода должен совпадать с загрузчиком шаблона.", "option-hint");
         Label caution = Ui.wrapped("Код мода реально выполнится на этой машине с правами пользователя: "
                 + "делайте такие проверки в виртуальной машине.", "option-warning");
         caution.setGraphic(Icon.ALERT.node(16));
-        VBox server = new VBox(8, folderRow, hint, caution);
+        VBox server = new VBox(8, Ui.label("Библиотека шаблонов", "option-hint"), libraryRow,
+                Ui.label("Отдельный шаблон (необязательно)", "option-hint"), templateRow, hint, caution);
         server.visibleProperty().bind(serverMode.selectedProperty());
         server.managedProperty().bind(server.visibleProperty());
 
@@ -128,16 +147,24 @@ final class HomeView extends ScrollPane {
         return card;
     }
 
-    private void chooseTemplate() {
+    private static void pathField(TextField field, String prompt) {
+        field.setEditable(false);
+        field.setFocusTraversable(false);
+        field.setPromptText(prompt);
+        field.getStyleClass().add("path-field");
+        HBox.setHgrow(field, Priority.ALWAYS);
+    }
+
+    private void chooseFolder(TextField field, String title) {
         DirectoryChooser chooser = new DirectoryChooser();
-        chooser.setTitle("Папка подготовленного сервера");
-        String current = template.getText().strip();
+        chooser.setTitle(title);
+        String current = field.getText().strip();
         if (!current.isEmpty() && new File(current).isDirectory()) {
             chooser.setInitialDirectory(new File(current));
         }
         File folder = chooser.showDialog(getScene().getWindow());
         if (folder != null) {
-            template.setText(folder.getAbsolutePath());
+            field.setText(folder.getAbsolutePath());
         }
     }
 

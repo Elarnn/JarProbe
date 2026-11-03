@@ -32,10 +32,17 @@ public final class Scan {
      * @param hideVm   stage 13: the agent gives the program neutral os.name, java.vm.name and java.vm.vendor, so a virtual
      *                 machine check does not stop it. Off by default: the option changes the environment the program observes
      * @param viaServer      stage 17: run the mod inside a copy of a loader server instead of java -jar
-     * @param serverTemplate the prepared server folder for viaServer; null - not chosen, the scan falls back
+     * @param serverTemplate  the prepared server folder for viaServer; null - take one from the library
+     * @param serverTemplates stage 17b: the library of templates; null - ~/.jarprobe/servers
      */
     public record Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
-                          boolean viaServer, Path serverTemplate) {
+                          boolean viaServer, Path serverTemplate, Path serverTemplates) {
+
+        /** The server run with an explicit template or the default library. */
+        public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
+                       boolean viaServer, Path serverTemplate) {
+            this(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, null);
+        }
 
         /** Without hiding the virtual machine: the default. */
         public Options(Duration timeout, boolean staticOnly, Path workRoot) {
@@ -83,14 +90,15 @@ public final class Scan {
             progress.accept(Phase.DYNAMIC_RUN);
             if (options.viaServer()) {
                 try {
-                    ServerRunner.Outcome outcome = new ServerRunner(options.workRoot())
-                            .run(target, options.serverTemplate(), options.timeout(), options.hideVm());
+                    ServerRunner.Outcome outcome = new ServerRunner(options.workRoot()).run(target,
+                            options.serverTemplate(), options.serverTemplates(), options.timeout(), options.hideVm());
                     result = outcome.result();
                     server = outcome.mode();
                 } catch (ServerRunner.Unavailable e) {
                     // Any failure falls back to the ordinary run, and the report says so: a mod that never ran is not clean.
                     server = ScanReport.ServerMode.fallback(
-                            options.serverTemplate() == null ? null : options.serverTemplate().toString(), e.getMessage());
+                            options.serverTemplate() == null ? null : options.serverTemplate().toString(),
+                            e.getMessage(), e.officialSite());
                 }
             }
             if (result == null) {

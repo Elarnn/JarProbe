@@ -2,10 +2,14 @@ package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.cli.loader.FabricEnvironment;
 import io.github.elarnn.jarprobe.cli.loader.ForgeEnvironment;
+import io.github.elarnn.jarprobe.cli.loader.JavaRuntimes;
 import io.github.elarnn.jarprobe.cli.loader.LoaderEnvironment;
 import io.github.elarnn.jarprobe.cli.loader.LoaderType;
 import io.github.elarnn.jarprobe.cli.loader.ModLoaderDetector;
+import io.github.elarnn.jarprobe.cli.loader.ModRequirements;
 import io.github.elarnn.jarprobe.cli.loader.ServerTemplate;
+import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
+import io.github.elarnn.jarprobe.cli.loader.Version;
 
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -16,6 +20,7 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -23,6 +28,9 @@ import java.util.stream.Stream;
 /**
  * Runs a mod inside a copy of its loader's server (stage 17): unlike {@link DynamicRunner}, the mod's code is really
  * called by Fabric/Forge/NeoForge. This is not a sandbox either: the server and the mod run with the user's privileges.
+ *
+ * The template is either given explicitly or taken from the library of templates (stage 17b): the newest one that
+ * fits the requirements of the mod. The server runs on the Java its Minecraft version needs.
  *
  * The template prepared by the user is never run or changed: a copy of it is made inside the run folder and deleted
  * at the end. The run folder keeps the same things as an ordinary run: agent.jar, events.jsonl, output.log (the
@@ -41,12 +49,30 @@ final class ServerRunner {
     private static final Duration AFTER_READY = Duration.ofSeconds(10);
     private static final Duration POLL_INTERVAL = Duration.ofMillis(200);
 
-    /** The server run is impossible; the message says why, in the words of the report. */
+    /**
+     * The server run is impossible; the message says why, in the words of the report. officialSite is set when
+     * the user lacks a fitting server: there they download the installer.
+     */
     static final class Unavailable extends Exception {
 
+        private final String officialSite;
+
         Unavailable(String message) {
-            super(message);
+            this(message, null);
         }
+
+        Unavailable(String message, String officialSite) {
+            super(message);
+            this.officialSite = officialSite;
+        }
+
+        String officialSite() {
+            return officialSite;
+        }
+    }
+
+    /** What will be run: the template, why it, and on which Java (javaHome null - the Java of JarProbe). */
+    private record Plan(ServerTemplate.Info template, String choice, Path javaHome, String java) {
     }
 
     record Outcome(DynamicRunner.Result result, ScanReport.ServerMode mode) {
@@ -59,9 +85,15 @@ final class ServerRunner {
         this.workRoot = workRoot;
     }
 
-    Outcome run(Path target, Path template, Duration timeout, boolean hideVm)
+    /**
+     * @param template the template given explicitly; null - take one from the library
+     * @param library  the library of templates; null - ~/.jarprobe/servers
+     */
+    Outcome run(Path target, Path template, Path library, Duration timeout, boolean hideVm)
             throws Unavailable, IOException, InterruptedException {
-        LoaderType loader = check(target, template);
+        Plan plan = plan(target, template, library);
+        LoaderType loader = plan.template().loader();
+        Path chosen = plan.template().dir();
 
         Path workDir = workRoot == null
                 ? Files.createTempDirectory("jarprobe-run-")
@@ -69,8 +101,8 @@ final class ServerRunner {
         Path agent = AgentJar.extractTo(workDir);
         Path events = workDir.resolve("events.jsonl");
         LoaderEnvironment env = loader == LoaderType.FABRIC
-                ? new FabricEnvironment(template, workDir)
-                : new ForgeEnvironment(template, workDir);
+                ? new FabricEnvironment(chosen, workDir, plan.javaHome())
+                : new ForgeEnvironment(chosen, workDir, plan.javaHome());
 
         Instant startedAt = Instant.now();
         long start = System.nanoTime();
@@ -104,39 +136,110 @@ final class ServerRunner {
 
         ScanReport.Run run = new ScanReport.Run(true, null, exitCode, timedOut, durationMillis,
                 workDir.toAbsolutePath().toString(), hideVm);
-        ScanReport.ServerMode mode = new ScanReport.ServerMode(loader.title(),
-                template.toAbsolutePath().toString(), ready, null);
+        ScanReport.ServerMode mode = new ScanReport.ServerMode(loader.title(), chosen.toAbsolutePath().toString(),
+                ready, null, text(plan.template().minecraft()), text(plan.template().loaderVersion()), plan.java(),
+                plan.choice(), null);
         return new Outcome(new DynamicRunner.Result(run, AgentEvents.read(events), workDir.resolve(DUMPS_DIR)), mode);
     }
 
     /** Everything that can be checked before anything is copied or started; the loaders must match exactly. */
-    private static LoaderType check(Path target, Path template) throws Unavailable, IOException {
-        if (template == null) {
-            throw new Unavailable("Не задан шаблон сервера (флаг --server-template или выбор папки в окне)");
-        }
-        if (!Files.isDirectory(template)) {
-            throw new Unavailable("Папка шаблона сервера не найдена: " + template.toAbsolutePath());
-        }
-        Optional<LoaderType> mod = ModLoaderDetector.detect(target);
-        if (mod.isEmpty()) {
+    private static Plan plan(Path target, Path template, Path library) throws Unavailable, IOException {
+        Optional<ModRequirements> read = ModRequirements.read(target);
+        if (read.isEmpty()) {
             String kind = ModLoaderDetector.describe(target).map(name -> " (" + name + ")").orElse("");
             throw new Unavailable("Jar не является модом Fabric, Forge или NeoForge" + kind
                     + ": на сервере загрузчика запускаются только такие моды");
         }
-        Optional<LoaderType> server = ServerTemplate.detect(template);
-        if (server.isEmpty()) {
+        ModRequirements mod = read.get();
+        ServerTemplate.Info info;
+        String choice;
+        if (template != null) {
+            info = explicit(template, mod);
+            choice = "Шаблон задан явно (" + info.title() + "): " + TemplateLibrary.requirements(mod);
+        } else {
+            Path dir = library == null ? TemplateLibrary.defaultDir() : library;
+            List<ServerTemplate.Info> templates = TemplateLibrary.list(dir);
+            Optional<TemplateLibrary.Choice> fitting = TemplateLibrary.choose(dir, templates, mod);
+            if (fitting.isEmpty()) {
+                throw new Unavailable(TemplateLibrary.missing(dir, templates, mod), mod.loader().officialSite());
+            }
+            info = fitting.get().template();
+            choice = fitting.get().reason();
+        }
+        if (!ServerTemplate.eulaAccepted(info.dir())) {
+            throw new Unavailable("В шаблоне сервера " + info.dir().toAbsolutePath() + " нет eula.txt с eula=true: "
+                    + "примите лицензию Minecraft в шаблоне сами, JarProbe её не принимает");
+        }
+        return java(info, choice, mod, JavaRuntimes.discover());
+    }
+
+    /** The template given by the user: it has to be a server of the mod's loader and fit its versions. */
+    private static ServerTemplate.Info explicit(Path template, ModRequirements mod) throws Unavailable, IOException {
+        if (!Files.isDirectory(template)) {
+            throw new Unavailable("Папка шаблона сервера не найдена: " + template.toAbsolutePath());
+        }
+        Optional<ServerTemplate.Info> described = ServerTemplate.describe(template);
+        if (described.isEmpty()) {
             throw new Unavailable("В папке " + template.toAbsolutePath() + " нет подготовленного сервера Fabric, Forge "
                     + "или NeoForge (нужен fabric-server-launch.jar либо run-скрипт и libraries/ установщика Forge/NeoForge)");
         }
-        if (server.get() != mod.get()) {
-            throw new Unavailable("Мод для " + mod.get().title() + ", а шаблон — сервер " + server.get().title()
-                    + ": загрузчик мода должен совпадать с загрузчиком шаблона");
+        ServerTemplate.Info info = described.get();
+        if (info.loader() != mod.loader()) {
+            throw new Unavailable("Мод для " + mod.loader().title() + ", а шаблон — сервер " + info.loader().title()
+                    + ": загрузчик мода должен совпадать с загрузчиком шаблона", mod.loader().officialSite());
         }
-        if (!ServerTemplate.eulaAccepted(template)) {
-            throw new Unavailable("В шаблоне сервера нет eula.txt с eula=true: примите лицензию Minecraft в шаблоне "
-                    + "сами, JarProbe её не принимает");
+        if (!TemplateLibrary.fits(info, mod)) {
+            throw new Unavailable("Шаблон " + template.toAbsolutePath() + " — " + info.title() + ", а нужен "
+                    + TemplateLibrary.needed(mod), mod.loader().officialSite());
         }
-        return mod.get();
+        return info;
+    }
+
+    /**
+     * The Java for the server: the one its Minecraft version needs and the agent loads in. A template whose
+     * Minecraft version is unknown runs on the Java of JarProbe.
+     */
+    private static Plan java(ServerTemplate.Info info, String choice, ModRequirements mod, JavaRuntimes runtimes)
+            throws Unavailable {
+        if (info.minecraft() == null) {
+            int major = Runtime.version().feature();
+            if (!mod.java().allows(Version.of(String.valueOf(major)))) {
+                throw new Unavailable("Мод требует Java " + mod.java().describe() + ", а версия Minecraft шаблона "
+                        + "не определена и сервер запускался бы на Java " + major + ", на которой работает JarProbe");
+            }
+            return new Plan(info, choice, null, "Java " + major + " (на ней работает JarProbe: версия Minecraft "
+                    + "шаблона не определена)");
+        }
+        JavaRuntimes.Need need = JavaRuntimes.need(info.minecraft());
+        if (need.max() < JavaRuntimes.AGENT_MIN_JAVA) {
+            throw new Unavailable("Minecraft " + info.minecraft() + " работает на " + need.label() + ", а агент "
+                    + "JarProbe загружается только в Java " + JavaRuntimes.AGENT_MIN_JAVA + " и новее: сервер такой "
+                    + "версии в этом режиме не проверяется");
+        }
+        // The server of 1.17 runs on Java 16 as well, but the agent does not.
+        JavaRuntimes.Need forAgent = new JavaRuntimes.Need(Math.max(need.min(), JavaRuntimes.AGENT_MIN_JAVA),
+                need.max(), need.preferred(), need.label());
+        Optional<JavaRuntimes.Install> picked = runtimes.pick(forAgent, mod.java().range());
+        if (picked.isEmpty()) {
+            List<String> found = runtimes.installs().stream()
+                    .map(install -> "Java " + install.major() + " (" + install.home() + ")")
+                    .toList();
+            throw new Unavailable("Серверу Minecraft " + info.minecraft() + " нужна " + need.label()
+                    + (mod.java().declared() ? ", мод требует Java " + mod.java().describe() : "")
+                    + ", а подходящей Java на этой машине нет (найдены: "
+                    + (found.isEmpty() ? "ни одной" : String.join(", ", found))
+                    + "). Установите её или укажите её папку в JAVA_HOME");
+        }
+        JavaRuntimes.Install install = picked.get();
+        String java = "Java " + install.major() + " (" + install.home().toAbsolutePath() + ")"
+                + (install.major() > need.preferred()
+                ? " — серверу этой версии нужна " + need.label() + ", её на машине нет, взята более новая"
+                : "");
+        return new Plan(info, choice, install.home(), java);
+    }
+
+    private static String text(Object value) {
+        return value == null ? null : value.toString();
     }
 
     /**
