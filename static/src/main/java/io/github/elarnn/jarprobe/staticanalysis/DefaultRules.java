@@ -6,6 +6,7 @@ import io.github.elarnn.jarprobe.staticanalysis.rules.DangerousApiCallRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.FabricModRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.ForgeEntryPointRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.ForgeModRule;
+import io.github.elarnn.jarprobe.staticanalysis.rules.InvokeDynamicDensityRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.MixinConfigRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.ObfuscatedNamesRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.RuntimeStringRule;
@@ -27,6 +28,7 @@ public final class DefaultRules {
                 new SensitivePathRule(),
                 new Base64BlobRule(),
                 new ObfuscatedNamesRule(),
+                new InvokeDynamicDensityRule(),
                 new RuntimeStringRule(),
                 new AnalysisEvasionRule(),
                 new FabricModRule(),

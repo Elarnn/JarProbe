@@ -57,7 +57,11 @@ class JarScannerTest {
         List<Finding> findings = scan("broken.jar", zip("Broken.class", broken));
 
         assertEquals(1, findings.size(), findings.toString());
-        assertTrue(findings.get(0).description().startsWith("Класс не удалось разобрать"), findings.toString());
+        Finding finding = findings.get(0);
+        assertTrue(finding.description().startsWith("Байткод класса испорчен"), findings.toString());
+        assertEquals(RiskLevel.HIGH, finding.risk());
+        // Nothing is left of the pool in these eleven bytes, and the scanner says so instead of guessing.
+        assertTrue(finding.evidence().contains("pool=не читается"), finding.evidence().toString());
     }
 
     @Test

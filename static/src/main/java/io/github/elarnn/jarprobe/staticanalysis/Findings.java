@@ -44,6 +44,14 @@ public final class Findings {
         return new Finding(Source.STATIC, category, risk, null, null, description, all);
     }
 
+    /** A finding in a class whose bytecode could not be parsed: the class and method names are unknown. */
+    public static Finding inBrokenClass(Category category, RiskLevel risk, BrokenClassEntry entry,
+                                        String description, List<String> evidence) {
+        List<String> all = new ArrayList<>(evidence);
+        all.add("location=" + entry.location());
+        return new Finding(Source.STATIC, category, risk, null, null, description, all);
+    }
+
     /** Adds line=N if the class has line-number debug information. */
     public static void addLine(List<String> evidence, AbstractInsnNode insn) {
         for (AbstractInsnNode node = insn; node != null; node = node.getPrevious()) {

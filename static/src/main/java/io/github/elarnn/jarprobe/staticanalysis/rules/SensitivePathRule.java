@@ -3,6 +3,7 @@ package io.github.elarnn.jarprobe.staticanalysis.rules;
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
 import io.github.elarnn.jarprobe.core.RiskLevel;
+import io.github.elarnn.jarprobe.staticanalysis.BrokenClassEntry;
 import io.github.elarnn.jarprobe.staticanalysis.ClassEntry;
 import io.github.elarnn.jarprobe.staticanalysis.ClassStrings;
 import io.github.elarnn.jarprobe.staticanalysis.ClassStrings.StringConstant;
@@ -57,20 +58,45 @@ public final class SensitivePathRule implements StaticRule {
     public List<Finding> checkClass(ClassEntry entry) {
         List<Finding> findings = new ArrayList<>();
         for (StringConstant constant : ClassStrings.of(entry.classNode())) {
-            for (PathPattern pattern : patterns) {
-                if (pattern.pattern().matcher(constant.value()).find()) {
-                    List<String> evidence = new ArrayList<>();
-                    evidence.add("string=" + constant.value());
-                    evidence.add("pattern=" + pattern.pattern().pattern());
-                    if (constant.insn() != null) {
-                        Findings.addLine(evidence, constant.insn());
-                    }
-                    findings.add(Findings.inClass(Category.FILE, RiskLevel.HIGH, entry, constant.method(),
-                            "Строка похожа на путь к чувствительным данным: " + pattern.description(), evidence));
-                    break;
+            PathPattern match = match(constant.value());
+            if (match != null) {
+                List<String> evidence = new ArrayList<>();
+                evidence.add("string=" + constant.value());
+                evidence.add("pattern=" + match.pattern().pattern());
+                if (constant.insn() != null) {
+                    Findings.addLine(evidence, constant.insn());
                 }
+                findings.add(Findings.inClass(Category.FILE, RiskLevel.HIGH, entry, constant.method(),
+                        description(match), evidence));
             }
         }
         return findings;
+    }
+
+    @Override
+    public List<Finding> checkBrokenClass(BrokenClassEntry entry) {
+        List<Finding> findings = new ArrayList<>();
+        for (String value : entry.pool().strings()) {
+            PathPattern match = match(value);
+            if (match != null) {
+                findings.add(Findings.inBrokenClass(Category.FILE, RiskLevel.HIGH, entry, description(match),
+                        List.of("string=" + value, "pattern=" + match.pattern().pattern())));
+            }
+        }
+        return findings;
+    }
+
+    /** The first pattern the string matches, or null if the string looks like an ordinary path. */
+    private PathPattern match(String value) {
+        for (PathPattern pattern : patterns) {
+            if (pattern.pattern().matcher(value).find()) {
+                return pattern;
+            }
+        }
+        return null;
+    }
+
+    private static String description(PathPattern pattern) {
+        return "Строка похожа на путь к чувствительным данным: " + pattern.description();
     }
 }

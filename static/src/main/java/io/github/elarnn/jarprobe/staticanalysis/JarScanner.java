@@ -135,13 +135,52 @@ public final class JarScanner {
             new ClassReader(content).accept(classNode, ClassReader.SKIP_FRAMES);
         } catch (RuntimeException e) {
             // Corrupted bytecode is a known trick against analyzers; the scanner must not crash on it.
-            findings.add(diagnostic(RiskLevel.MEDIUM, location, "Класс не удалось разобрать: " + e));
+            scanBrokenClass(location, content, e, findings);
             return;
         }
         ClassEntry entry = new ClassEntry(location, classNode);
         for (StaticRule rule : rules) {
             findings.addAll(rule.checkClass(entry));
         }
+    }
+
+    /**
+     * ASM gave up on the class. A normal compiler does not produce such bytecode, so the file itself is a
+     * finding; on top of that we read the constant pool by hand and still run the string rules over it -
+     * otherwise breaking one index would be enough to hide every link and path inside the class.
+     */
+    private void scanBrokenClass(String location, byte[] content, RuntimeException error, List<Finding> findings) {
+        ConstantPool pool = ConstantPool.read(content);
+        BrokenClassEntry entry = new BrokenClassEntry(location, error.toString(), pool);
+
+        List<String> evidence = new ArrayList<>();
+        evidence.add("error=" + error);
+        if (pool.majorVersion() > 0) {
+            evidence.add("major=" + pool.majorVersion());
+        }
+        evidence.add("pool=" + (pool.complete() ? "разобран"
+                : pool.strings().isEmpty() ? "не читается" : "восстановлен частично"));
+        evidence.add("strings=" + pool.strings().size());
+
+        boolean tooNew = isUnsupportedVersion(error);
+        findings.add(diagnostic(tooNew ? RiskLevel.MEDIUM : RiskLevel.HIGH, location,
+                tooNew ? "Класс собран более новой версией Java (major=" + pool.majorVersion()
+                        + "), чем поддерживает анализатор — байткод не разобран"
+                        : "Байткод класса испорчен: стандартный разбор не работает (" + error
+                        + "). Прочитан только пул констант — так прячут код от анализаторов",
+                evidence));
+        for (StaticRule rule : rules) {
+            findings.addAll(rule.checkBrokenClass(entry));
+        }
+    }
+
+    /**
+     * A class file newer than the ASM version we bundle is not a trick: it is simply not supported yet.
+     * ASM reports exactly this case with that message, so such a class must not be called corrupted.
+     */
+    private static boolean isUnsupportedVersion(RuntimeException error) {
+        return error instanceof IllegalArgumentException && error.getMessage() != null
+                && error.getMessage().contains("Unsupported class file major version");
     }
 
     private static boolean startsWith(byte[] content, byte[] magic) {
@@ -157,7 +196,12 @@ public final class JarScanner {
     }
 
     private static Finding diagnostic(RiskLevel risk, String location, String description) {
-        return new Finding(Source.STATIC, Category.OBFUSCATION, risk, null, null, description,
-                List.of("location=" + location));
+        return diagnostic(risk, location, description, List.of());
+    }
+
+    private static Finding diagnostic(RiskLevel risk, String location, String description, List<String> evidence) {
+        List<String> all = new ArrayList<>(evidence);
+        all.add("location=" + location);
+        return new Finding(Source.STATIC, Category.OBFUSCATION, risk, null, null, description, all);
     }
 }

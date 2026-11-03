@@ -18,4 +18,12 @@ public interface StaticRule {
     default List<Finding> checkResource(ResourceEntry entry) {
         return List.of();
     }
+
+    /**
+     * A class ASM refused to parse: there is no bytecode, only the strings recovered from the constant pool.
+     * Rules that work on strings should implement this as well - broken bytecode is a way to hide them.
+     */
+    default List<Finding> checkBrokenClass(BrokenClassEntry entry) {
+        return List.of();
+    }
 }
