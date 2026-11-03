@@ -1,6 +1,7 @@
 package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.HtmlReport;
+import io.github.elarnn.jarprobe.cli.JsonReport;
 import io.github.elarnn.jarprobe.cli.ScanReport;
 import javafx.animation.FadeTransition;
 import javafx.animation.PauseTransition;
@@ -38,6 +39,7 @@ public final class JarProbeApp extends Application {
     private final StackPane toastLayer = new StackPane();
     private final Button newScan = Ui.button("Новая проверка", Icon.REFRESH, false);
     private final Button export = Ui.button("Экспорт HTML", Icon.DOWNLOAD, true);
+    private final Button exportJson = Ui.button("Экспорт JSON", Icon.DOWNLOAD, false);
 
     private Stage stage;
     private HomeView home;
@@ -55,7 +57,8 @@ public final class JarProbeApp extends Application {
 
         newScan.setOnAction(e -> showHome());
         export.setOnAction(e -> exportHtml());
-        for (Button button : new Button[] {newScan, export}) {
+        exportJson.setOnAction(e -> exportJson());
+        for (Button button : new Button[] {newScan, exportJson, export}) {
             button.setVisible(false);
             button.managedProperty().bind(button.visibleProperty());
         }
@@ -91,7 +94,7 @@ public final class JarProbeApp extends Application {
         Label name = Ui.label("JarProbe", "brand-name");
         Label tagline = Ui.label("сканер вредоносного кода в jar", "brand-tagline");
         VBox brand = new VBox(0, name, tagline);
-        HBox bar = new HBox(14, Logo.create(38), brand, Ui.hSpacer(), newScan, export);
+        HBox bar = new HBox(14, Logo.create(38), brand, Ui.hSpacer(), newScan, exportJson, export);
         bar.getStyleClass().add("topbar");
         bar.setAlignment(Pos.CENTER_LEFT);
         return bar;
@@ -101,6 +104,7 @@ public final class JarProbeApp extends Application {
         content.getChildren().setAll(view);
         newScan.setVisible(reportScreen);
         export.setVisible(reportScreen);
+        exportJson.setVisible(reportScreen);
     }
 
     private void showHome() {
@@ -167,14 +171,26 @@ public final class JarProbeApp extends Application {
     }
 
     private void exportHtml() {
+        export("Сохранить HTML-отчёт", "-report.html", "HTML-отчёт (*.html)", "*.html", HtmlReport::write);
+    }
+
+    private void exportJson() {
+        export("Сохранить JSON-отчёт", "-report.json", "JSON-отчёт (*.json)", "*.json", JsonReport::write);
+    }
+
+    private interface ReportWriter {
+        void write(ScanReport report, Path file) throws IOException;
+    }
+
+    private void export(String dialogTitle, String suffix, String filterName, String pattern, ReportWriter writer) {
         if (report == null) {
             return;
         }
         String base = reportedJar.getFileName().toString().replaceFirst("(?i)\\.jar$", "");
         FileChooser chooser = new FileChooser();
-        chooser.setTitle("Сохранить HTML-отчёт");
-        chooser.setInitialFileName(base + "-report.html");
-        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("HTML-отчёт (*.html)", "*.html"));
+        chooser.setTitle(dialogTitle);
+        chooser.setInitialFileName(base + suffix);
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(filterName, pattern));
         if (lastExportDirectory != null && lastExportDirectory.isDirectory()) {
             chooser.setInitialDirectory(lastExportDirectory);
         }
@@ -184,7 +200,7 @@ public final class JarProbeApp extends Application {
         }
         lastExportDirectory = file.getParentFile();
         try {
-            HtmlReport.write(report, file.toPath());
+            writer.write(report, file.toPath());
             toast(Icon.CHECK_CIRCLE, "Отчёт сохранён: " + file.getAbsolutePath(), false);
         } catch (IOException e) {
             toast(Icon.ALERT, "Не удалось сохранить отчёт: " + e.getMessage(), true);

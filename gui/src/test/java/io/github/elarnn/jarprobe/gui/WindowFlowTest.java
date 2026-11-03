@@ -79,6 +79,7 @@ class WindowFlowTest {
         assertTrue(find(".drop-zone").isPresent(), "на стартовом экране нет области для jar");
         assertTrue(buttonVisible("Выбрать файл"));
         assertFalse(buttonVisible("Экспорт HTML"), "экспорт не должен быть виден до отчёта");
+        assertFalse(buttonVisible("Экспорт JSON"), "экспорт JSON не должен быть виден до отчёта");
 
         fx(() -> {
             app.startScan(SAMPLES_DIR.resolve("loader-sample.jar"));
@@ -101,6 +102,7 @@ class WindowFlowTest {
         assertTrue(texts(".section-title").contains("Статика нашла — динамика подтвердила"));
         assertFalse(texts(".tl-time").isEmpty(), "в таймлайне нет времени событий");
         assertTrue(buttonVisible("Экспорт HTML"), "после отчёта нет кнопки экспорта");
+        assertTrue(buttonVisible("Экспорт JSON"), "после отчёта нет кнопки экспорта JSON");
         assertTrue(buttonVisible("Новая проверка"));
 
         fx(() -> {
