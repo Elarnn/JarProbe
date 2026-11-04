@@ -1,3 +1,7 @@
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
 // Java agent for dynamic analysis (premain/agentmain).
 //
 // The module contains two source sets:
@@ -51,6 +55,43 @@ tasks.named<Jar>("jar") {
             "Can-Retransform-Classes" to "true",
         )
     }
+    // -javaagent puts agent.jar on the system classpath, next to the classpath of the server under test. Fabric Loader
+    // refuses to start when it finds a second org.objectweb.asm there ("duplicate ASM classes found on classpath"),
+    // so the ASM inside agent.jar lives in a package of its own.
+    doLast { relocateAsm(archiveFile.get().asFile) }
+}
+
+// The new package name is exactly as long as the old one (17 characters): the class files are renamed by replacing
+// the text in the constant pool, and no length in them changes. Both the slash form (class names, descriptors) and
+// the dotted form (names in strings) are replaced; the agent's own classes are rewritten the same way, so they
+// keep calling the relocated ASM.
+fun relocateAsm(jar: File) {
+    val from = "org/objectweb/asm"
+    val to = "jprobe/shaded/asm"
+    require(from.length == to.length)
+    fun relocate(text: String) = text.replace(from, to).replace(from.replace('/', '.'), to.replace('/', '.'))
+
+    val relocated = File(jar.parentFile, jar.name + ".relocated")
+    ZipFile(jar).use { input ->
+        ZipOutputStream(relocated.outputStream().buffered()).use { output ->
+            for (entry in input.entries().asSequence()) {
+                // The empty folders of the old package are not carried over: nothing may be left of it.
+                if (entry.isDirectory && (entry.name == "org/" || entry.name.startsWith("org/objectweb"))) continue
+                val name = relocate(entry.name)
+                output.putNextEntry(ZipEntry(name))
+                if (!entry.isDirectory) {
+                    val bytes = input.getInputStream(entry).use { it.readBytes() }
+                    // ISO-8859-1 maps every byte to one character and back, so binary data survives the round trip.
+                    output.write(
+                        if (name.endsWith(".class")) relocate(String(bytes, Charsets.ISO_8859_1)).toByteArray(Charsets.ISO_8859_1)
+                        else bytes
+                    )
+                }
+                output.closeEntry()
+            }
+        }
+    }
+    check(relocated.renameTo(jar) || (jar.delete() && relocated.renameTo(jar))) { "не удалось заменить ${jar.name}" }
 }
 
 // Ready-made agent.jar for other modules: cli embeds it into scanner.jar.
