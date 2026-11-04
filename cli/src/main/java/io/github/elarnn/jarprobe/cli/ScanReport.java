@@ -128,21 +128,29 @@ public record ScanReport(
      * @param choice         why this template was taken: from the library by the mod's requirements or given explicitly
      * @param officialSite   on a fallback for want of a fitting template: the official site of the loader, where the
      *                       user downloads the server installer themselves
+     * @param console        the end of the server console when the server did not get ready: the report carries what
+     *                       the server said, so the reason is visible even if the run folder is gone; null otherwise
      */
     public record ServerMode(String loader, String template, boolean ready, String fallbackReason,
-                             String minecraft, String loaderVersion, String java, String choice, String officialSite) {
+                             String minecraft, String loaderVersion, String java, String choice, String officialSite,
+                             String console) {
 
         public static final String TITLE = "Запуск через сервер загрузчика";
         public static final String FALLBACK_TITLE = "Запуск через сервер не состоялся";
         public static final String VM_REMINDER = "Код мода реально выполнялся на этой машине с правами пользователя: "
                 + "такие проверки делайте в виртуальной машине.";
 
+        public ServerMode(String loader, String template, boolean ready, String fallbackReason,
+                          String minecraft, String loaderVersion, String java, String choice, String officialSite) {
+            this(loader, template, ready, fallbackReason, minecraft, loaderVersion, java, choice, officialSite, null);
+        }
+
         public ServerMode(String loader, String template, boolean ready, String fallbackReason) {
-            this(loader, template, ready, fallbackReason, null, null, null, null, null);
+            this(loader, template, ready, fallbackReason, null, null, null, null, null, null);
         }
 
         static ServerMode fallback(String template, String reason, String officialSite) {
-            return new ServerMode(null, template, false, reason, null, null, null, null, officialSite);
+            return new ServerMode(null, template, false, reason, null, null, null, null, officialSite, null);
         }
 
         public boolean fellBack() {
@@ -166,9 +174,10 @@ public record ScanReport(
             return "Сервер " + server + " запускался из копии шаблона " + template
                     + (java == null ? "" : " на " + java) + (ready
                     ? ": сервер дошёл до готовности, моды загружены. "
-                    : ": сервер НЕ дошёл до готовности, мод мог так и не загрузиться (смотрите output.log). ")
+                    : ": сервер НЕ дошёл до готовности, мод мог так и не загрузиться (смотрите вывод сервера ниже и output.log). ")
                     + (choice == null ? "" : choice + ". ")
-                    + VM_REMINDER;
+                    + VM_REMINDER
+                    + (ready || console == null ? "" : "\n\nЧто сказал сервер перед остановкой:\n" + console);
         }
     }
 

@@ -1,6 +1,7 @@
 package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.cli.loader.LoaderType;
+import io.github.elarnn.jarprobe.cli.loader.fixtures.FakeCrashingServer;
 import io.github.elarnn.jarprobe.cli.loader.fixtures.FakeServer;
 import io.github.elarnn.jarprobe.cli.loader.fixtures.TestJars;
 import io.github.elarnn.jarprobe.core.Category;
@@ -80,6 +81,52 @@ class ServerRunTest {
         assertTrue(text.contains(ScanReport.ServerMode.TITLE), text);
         assertTrue(text.contains(ScanReport.ServerMode.VM_REMINDER), text);
         assertTrue(HtmlReport.render(report).contains(ScanReport.ServerMode.TITLE));
+    }
+
+    @Test
+    void aServerThatDiesAtTheStartShowsWhatItSaidInTheReport() throws Exception {
+        Path template = crashingTemplate(null);
+
+        ScanReport report = Scan.run(SAMPLES_DIR.resolve("fabric-mod-sample.jar"),
+                serverOptions(Files.createDirectories(tempDir.resolve("runs")), template));
+
+        ScanReport.ServerMode server = report.run().server();
+        assertFalse(server.fellBack(), server.fallbackReason());
+        assertFalse(server.ready());
+        assertEquals(1, report.run().exitCode());
+        // The reason is in the report itself: it does not depend on the run folder being around.
+        assertTrue(server.console().contains("Incompatible mod set!"), server.console());
+        String text = TextReport.render(report);
+        assertTrue(text.contains("Что сказал сервер перед остановкой"), text);
+        assertTrue(text.contains("Incompatible mod set!"), text);
+        assertTrue(HtmlReport.render(report).contains("Incompatible mod set!"));
+    }
+
+    @Test
+    void whenTheConsoleIsEmptyTheLogOfTheServerItselfIsShown() throws Exception {
+        Path template = crashingTemplate("crash-silent.txt");
+
+        ScanReport report = Scan.run(SAMPLES_DIR.resolve("fabric-mod-sample.jar"),
+                serverOptions(Files.createDirectories(tempDir.resolve("runs")), template));
+
+        ScanReport.ServerMode server = report.run().server();
+        assertFalse(server.ready());
+        assertTrue(server.console().contains("Incompatible mod set!"), server.console());
+        // The log of the server and its crash reports are kept in the run folder next to output.log.
+        assertTrue(Files.readString(Path.of(report.run().workDir()).resolve("latest.log"))
+                .contains("Incompatible mod set!"));
+    }
+
+    @Test
+    void aServerThatSaidNothingIsSaidSoInTheReport() throws Exception {
+        Path template = crashingTemplate("crash-mute.txt");
+
+        ScanReport report = Scan.run(SAMPLES_DIR.resolve("fabric-mod-sample.jar"),
+                serverOptions(Files.createDirectories(tempDir.resolve("runs")), template));
+
+        ScanReport.ServerMode server = report.run().server();
+        assertFalse(server.ready());
+        assertTrue(server.console().contains("консоль сервера пуста, код выхода 1"), server.console());
     }
 
     @Test
@@ -291,6 +338,17 @@ class ServerRunTest {
         Path template = Files.createDirectories(tempDir.resolve("fabric-template"));
         TestJars.writeRunnableJar(template.resolve("fabric-server-launch.jar"), FakeServer.class);
         Files.writeString(template.resolve("eula.txt"), "eula=" + eula + System.lineSeparator());
+        return template;
+    }
+
+    /** A Fabric template whose server dies at the start; the marker file picks how much it says (see the server). */
+    private Path crashingTemplate(String marker) throws IOException {
+        Path template = Files.createDirectories(tempDir.resolve("crashing-template"));
+        TestJars.writeRunnableJar(template.resolve("fabric-server-launch.jar"), FakeCrashingServer.class);
+        Files.writeString(template.resolve("eula.txt"), "eula=true" + System.lineSeparator());
+        if (marker != null) {
+            Files.writeString(template.resolve(marker), "");
+        }
         return template;
     }
 

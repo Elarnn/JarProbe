@@ -22,6 +22,7 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -53,6 +54,9 @@ final class ServerRunner {
     /** After the server is ready, mods still get time for what they do on the first ticks. */
     private static final Duration AFTER_READY = Duration.ofSeconds(10);
     private static final Duration POLL_INTERVAL = Duration.ofMillis(200);
+    /** How much of the console the report keeps when the server did not get ready. */
+    private static final int CONSOLE_LINES = 25;
+    private static final int CONSOLE_CHARS = 4000;
 
     /**
      * The server run is impossible; the message says why, in the words of the report. officialSite is set when
@@ -134,6 +138,7 @@ final class ServerRunner {
 
         boolean ready;
         Integer exitCode;
+        String console = null;
         try {
             ready = awaitReady(env, timeout);
             // Exit code only if the server finished on its own, before we stopped it.
@@ -142,6 +147,8 @@ final class ServerRunner {
             // Normal end, timeout or scan cancellation: neither the server nor what it started may stay alive.
             env.stop();
             killLeftovers(events, startedAt);
+            // Read before the copy is deleted: what the server said goes into the report itself.
+            console = consoleTail(env.workDir());
             collect(env.workDir(), workDir);
             deleteTree(env.workDir());
         }
@@ -152,7 +159,7 @@ final class ServerRunner {
                 workDir.toAbsolutePath().toString(), hideVm);
         ScanReport.ServerMode mode = new ScanReport.ServerMode(loader.title(), chosen.toAbsolutePath().toString(),
                 ready, null, text(plan.template().minecraft()), text(plan.template().loaderVersion()), plan.java(),
-                plan.choice(), null);
+                plan.choice(), null, ready ? null : console(console, exitCode));
         return new Outcome(new DynamicRunner.Result(run, AgentEvents.read(events), workDir.resolve(DUMPS_DIR)), mode);
     }
 
@@ -377,7 +384,54 @@ final class ServerRunner {
         }
     }
 
-    /** The server console and the class dumps leave the copy before it is deleted. */
+    /** The end of what the server said: its console, or its own log when the console is empty. Null - nothing there. */
+    private static String consoleTail(Path serverCopy) {
+        if (serverCopy == null) {
+            return null;
+        }
+        for (Path log : List.of(serverCopy.resolve("output.log"), serverCopy.resolve("logs").resolve("latest.log"))) {
+            try {
+                if (!Files.isRegularFile(log)) {
+                    continue;
+                }
+                List<String> lines = new ArrayList<>();
+                boolean inAgentEntry = false;
+                for (String raw : Files.readAllLines(log, StandardCharsets.ISO_8859_1)) {
+                    String line = new String(raw.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8);
+                    // The agent prints its event and then the stack of the caller: both are noise here, but the
+                    // stack trace of a real exception (it follows a line of the server) stays.
+                    inAgentEntry = isAgentNoise(line) || (inAgentEntry && line.stripLeading().startsWith("at "));
+                    if (!inAgentEntry && !line.isBlank()) {
+                        lines.add(line);
+                    }
+                }
+                if (lines.isEmpty()) {
+                    continue;
+                }
+                String tail = String.join("\n", lines.subList(Math.max(0, lines.size() - CONSOLE_LINES), lines.size()));
+                return tail.length() <= CONSOLE_CHARS ? tail : "…" + tail.substring(tail.length() - CONSOLE_CHARS);
+            } catch (IOException e) {
+                // Try the next log.
+            }
+        }
+        return null;
+    }
+
+    /** The lines JarProbe and the JVM add themselves: they say nothing about why the server stopped. */
+    private static boolean isAgentNoise(String line) {
+        return line.startsWith("[jarprobe]") || line.contains("Sharing is only supported for boot loader classes");
+    }
+
+    /** What the report says about the console of a server that did not get ready, even when there is nothing. */
+    private static String console(String tail, Integer exitCode) {
+        if (tail != null) {
+            return tail;
+        }
+        return "(консоль сервера пуста" + (exitCode == null ? "" : ", код выхода " + exitCode)
+                + ": процесс ничего не успел вывести - проверьте, что Java запускается из командной строки)";
+    }
+
+    /** The server console, its own log, crash reports and the class dumps leave the copy before it is deleted. */
     private static void collect(Path serverCopy, Path workDir) {
         if (serverCopy == null) {
             return;
@@ -386,6 +440,19 @@ final class ServerRunner {
             Path log = serverCopy.resolve("output.log");
             if (Files.isRegularFile(log)) {
                 Files.copy(log, workDir.resolve("output.log"), StandardCopyOption.REPLACE_EXISTING);
+            }
+            Path latest = serverCopy.resolve("logs").resolve("latest.log");
+            if (Files.isRegularFile(latest)) {
+                Files.copy(latest, workDir.resolve("latest.log"), StandardCopyOption.REPLACE_EXISTING);
+            }
+            Path crashes = serverCopy.resolve("crash-reports");
+            if (Files.isDirectory(crashes)) {
+                try (Stream<Path> reports = Files.list(crashes)) {
+                    for (Path report : reports.filter(Files::isRegularFile).toList()) {
+                        Files.copy(report, workDir.resolve(report.getFileName().toString()),
+                                StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
             }
             Path dumps = serverCopy.resolve(DUMPS_DIR);
             if (Files.isDirectory(dumps)) {
