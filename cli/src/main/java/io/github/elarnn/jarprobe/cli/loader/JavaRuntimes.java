@@ -131,6 +131,20 @@ public final class JavaRuntimes {
     }
 
     /**
+     * The same need, narrowed to what the agent of JarProbe loads in: the server of 1.17 runs on Java 16 as well,
+     * the agent does not.
+     *
+     * @return empty - this Minecraft version runs only on a Java the agent cannot be loaded into
+     */
+    public static Optional<Need> needWithAgent(Version minecraft) {
+        Need need = need(minecraft);
+        if (need.max() < AGENT_MIN_JAVA) {
+            return Optional.empty();
+        }
+        return Optional.of(new Need(Math.max(need.min(), AGENT_MIN_JAVA), need.max(), need.preferred(), need.label()));
+    }
+
+    /**
      * The Java for the server: within the need and the mod's own java range, the preferred version first, then the
      * current Java, then the oldest suitable one.
      *

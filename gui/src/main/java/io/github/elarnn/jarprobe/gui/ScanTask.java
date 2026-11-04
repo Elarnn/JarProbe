@@ -12,6 +12,8 @@ import java.nio.file.Path;
 /**
  * Scanning in a background thread - the same Scan.run the CLI calls.
  * Cancel interrupts the thread, and Scan stops the launched jar.
+ *
+ * The message of the task is what is happening inside a long step: the install of a server (stage 17c).
  */
 final class ScanTask extends Task<ScanReport> {
 
@@ -31,6 +33,6 @@ final class ScanTask extends Task<ScanReport> {
 
     @Override
     protected ScanReport call() throws Exception {
-        return Scan.run(jar, options, step -> Platform.runLater(() -> phase.set(step)));
+        return Scan.run(jar, options, step -> Platform.runLater(() -> phase.set(step)), this::updateMessage);
     }
 }

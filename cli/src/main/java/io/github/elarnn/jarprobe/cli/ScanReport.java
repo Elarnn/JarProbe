@@ -159,7 +159,7 @@ public record ScanReport(
                 return fallbackReason + ". Вместо этого jar запускался как обычно (java -jar), "
                         + "загрузчик мода его код не вызывал."
                         + (officialSite == null ? "" : " Установщик сервера: " + officialSite
-                        + " (открывается в браузере, JarProbe сам ничего не скачивает).");
+                        + " (открывается в браузере).");
             }
             String server = loader + (loaderVersion == null ? "" : " " + loaderVersion)
                     + (minecraft == null ? "" : " для Minecraft " + minecraft);

@@ -44,8 +44,15 @@ final class ReportView extends ScrollPane {
         });
     }
 
-    /** @param openLink opens an address in the system browser: the official site of a loader */
     ReportView(ScanReport report, Consumer<String> openLink) {
+        this(report, openLink, null);
+    }
+
+    /**
+     * @param openLink        opens an address in the system browser: the official site of a loader
+     * @param onInstallServer stage 17c: offers to install the missing server; null - there is nothing to offer
+     */
+    ReportView(ScanReport report, Consumer<String> openLink, Runnable onInstallServer) {
         getStyleClass().add("report");
         setFitToWidth(true);
         setHbarPolicy(ScrollBarPolicy.NEVER);
@@ -62,7 +69,8 @@ final class ReportView extends ScrollPane {
         if (report.bloat() != null) {
             page.getChildren().add(notice(report.bloat().heading(), report.bloat().text()));
         }
-        page.getChildren().addAll(stats(report, timeline.size(), statics.size()), runCard(report.run(), openLink));
+        page.getChildren().addAll(stats(report, timeline.size(), statics.size()),
+                runCard(report.run(), openLink, onInstallServer));
         if (!report.confirmed().isEmpty()) {
             page.getChildren().add(correlations(report.confirmed()));
         }
@@ -196,7 +204,7 @@ final class ReportView extends ScrollPane {
         return tile;
     }
 
-    private static Node runCard(ScanReport.Run run, Consumer<String> openLink) {
+    private static Node runCard(ScanReport.Run run, Consumer<String> openLink, Runnable onInstallServer) {
         Icon icon = !run.executed() ? Icon.INFO : run.timedOut() ? Icon.CLOCK : Icon.PLAY;
         VBox text = new VBox(6, Ui.label("Запуск", "card-title"), Ui.wrapped(Format.runSummary(run), "run-summary"));
         text.setMinWidth(0);
@@ -207,11 +215,21 @@ final class ReportView extends ScrollPane {
             server.setGraphic(Icon.ALERT.node(16));
             text.getChildren().add(server);
             String site = run.server().officialSite();
+            HBox actions = new HBox(10);
             if (site != null) {
-                // A fixed address of the loader, never one from the jar: JarProbe downloads nothing itself.
+                // A fixed address of the loader, never one from the jar: the user downloads the installer themselves.
                 Button open = Ui.button("Открыть сайт загрузчика", Icon.LINK, false);
                 open.setOnAction(e -> openLink.accept(site));
-                text.getChildren().add(open);
+                actions.getChildren().add(open);
+            }
+            if (onInstallServer != null) {
+                // Stage 17c: JarProbe can install the server itself - the dialog asks first and shows what for.
+                Button install = Ui.button("Установить сервер автоматически", Icon.DOWNLOAD, true);
+                install.setOnAction(e -> onInstallServer.run());
+                actions.getChildren().add(install);
+            }
+            if (!actions.getChildren().isEmpty()) {
+                text.getChildren().add(actions);
             }
         }
         if (run.vmHidden()) {

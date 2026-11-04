@@ -1,7 +1,10 @@
 package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.Scan;
+import io.github.elarnn.jarprobe.cli.loader.LoaderType;
 import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
+import io.github.elarnn.jarprobe.cli.loader.Version;
+import io.github.elarnn.jarprobe.cli.loader.install.InstallPlan;
 import io.github.elarnn.jarprobe.cli.ScanReport;
 import io.github.elarnn.jarprobe.cli.Verdict;
 import io.github.elarnn.jarprobe.core.Category;
@@ -34,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -327,6 +331,77 @@ class WindowFlowTest {
             return null;
         });
         assertFalse(fx(() -> home.options().viaServer()));
+    }
+
+    @Test
+    void theInstallDialogDownloadsNothingUntilTheEulaIsAccepted() throws Exception {
+        // Only a plan on the screen: nothing is downloaded, no address of it is ever opened by the test.
+        InstallPlan plan = new InstallPlan(LoaderType.FABRIC, Version.of("1.21.1"), Version.of("0.16.9"),
+                URI.create("https://meta.fabricmc.net/fake/fabric-installer.jar"), 2_500_000,
+                Path.of("servers"), Path.of(System.getProperty("java.home")), 21,
+                URI.create("https://example.invalid/eula"));
+        List<String> opened = new ArrayList<>();
+        InstallDialog dialog = fx(() -> {
+            InstallDialog view = new InstallDialog(plan, opened::add);
+            // The same frame as InstallDialog.show gives it.
+            StackPane root = new StackPane(view);
+            root.getStyleClass().add("progress-screen");
+            inScene(root, 760, 760);
+            return view;
+        });
+
+        assertTrue(fx(() -> dialog.installButton().isDisabled()), "установка доступна без принятой лицензии");
+        assertTrue(fx(() -> labelsIn(dialog).stream().anyMatch(text -> text.contains("принадлежит Mojang"))));
+        assertTrue(fx(() -> labelsIn(dialog).stream().anyMatch(text -> text.contains("meta.fabricmc.net"))));
+        fx(() -> {
+            // A link-looking button: the text of the licence opens in the browser, it is never downloaded.
+            ((Button) dialog.lookup(".link-button")).fire();
+            return null;
+        });
+        assertEquals(List.of("https://example.invalid/eula"), opened);
+        write("1d-install-dialog", fx(() -> dialog.getScene().snapshot(null)));
+
+        fx(() -> {
+            dialog.consent().toggle();
+            return null;
+        });
+        assertFalse(fx(() -> dialog.installButton().isDisabled()));
+        fx(() -> {
+            dialog.installButton().fire();
+            return null;
+        });
+        assertTrue(fx(dialog::confirmed));
+    }
+
+    @Test
+    void theInstallStepIsShownOnlyWhenTheInstallIsAllowed() throws Exception {
+        Path jar = SAMPLES_DIR.resolve("fabric-mod-sample.jar");
+        Scan.Options server = new Scan.Options(Scan.DEFAULT_SERVER_TIMEOUT, false, null, false, true, null, null);
+        ProgressView plain = fx(() -> new ProgressView(jar, server, () -> { }));
+        ProgressView installing = fx(() -> new ProgressView(jar, server.withInstall(true), () -> { }));
+
+        assertFalse(fx(() -> labelsIn(plain).contains("Установка сервера")), "обычная проверка что-то скачивает");
+        assertTrue(fx(() -> labelsIn(installing).contains("Установка сервера")));
+        fx(() -> {
+            installing.setPhase(Scan.Phase.SERVER_INSTALL);
+            installing.setDetail("Скачиваю установщик Fabric: 40%");
+            return null;
+        });
+        assertEquals(ProgressView.StepState.ACTIVE, fx(() -> installing.state(Scan.Phase.SERVER_INSTALL)));
+        assertTrue(fx(() -> labelsIn(installing).contains("Скачиваю установщик Fabric: 40%")));
+        fx(() -> {
+            plain.stop();
+            installing.stop();
+            return null;
+        });
+    }
+
+    private static List<String> labelsIn(Node root) {
+        return root.lookupAll(".label").stream()
+                .filter(node -> node instanceof Labeled)
+                .map(node -> ((Labeled) node).getText())
+                .filter(text -> text != null)
+                .toList();
     }
 
     private static Button buttonIn(Node root, String text) {

@@ -10,6 +10,8 @@ import io.github.elarnn.jarprobe.cli.loader.ModRequirements;
 import io.github.elarnn.jarprobe.cli.loader.ServerTemplate;
 import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
 import io.github.elarnn.jarprobe.cli.loader.Version;
+import io.github.elarnn.jarprobe.cli.loader.install.InstallPlan;
+import io.github.elarnn.jarprobe.cli.loader.install.ServerInstaller;
 
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -22,6 +24,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -30,7 +33,9 @@ import java.util.stream.Stream;
  * called by Fabric/Forge/NeoForge. This is not a sandbox either: the server and the mod run with the user's privileges.
  *
  * The template is either given explicitly or taken from the library of templates (stage 17b): the newest one that
- * fits the requirements of the mod. The server runs on the Java its Minecraft version needs.
+ * fits the requirements of the mod. When the library has nothing fitting, the server can be installed on the spot
+ * (stage 17c) - only with the user's consent, see {@link ServerInstaller}. The server runs on the Java its
+ * Minecraft version needs.
  *
  * The template prepared by the user is never run or changed: a copy of it is made inside the run folder and deleted
  * at the end. The run folder keeps the same things as an ordinary run: agent.jar, events.jsonl, output.log (the
@@ -79,19 +84,28 @@ final class ServerRunner {
     }
 
     private final Path workRoot;
+    private final ServerInstaller installer;
 
     /** @param workRoot where to create the run folder; null - the system temp folder */
     ServerRunner(Path workRoot) {
+        this(workRoot, ServerInstaller.official());
+    }
+
+    ServerRunner(Path workRoot, ServerInstaller installer) {
         this.workRoot = workRoot;
+        this.installer = installer;
     }
 
     /**
-     * @param template the template given explicitly; null - take one from the library
-     * @param library  the library of templates; null - ~/.jarprobe/servers
+     * @param progress the scan steps: the install of a server, then the run
+     * @param detail   what is happening inside a step - the download and the official installer take minutes
      */
-    Outcome run(Path target, Path template, Path library, Duration timeout, boolean hideVm)
+    Outcome run(Path target, Scan.Options options, Consumer<Scan.Phase> progress, Consumer<String> detail)
             throws Unavailable, IOException, InterruptedException {
-        Plan plan = plan(target, template, library);
+        Plan plan = plan(target, options, progress, detail);
+        Duration timeout = options.timeout();
+        boolean hideVm = options.hideVm();
+        progress.accept(Scan.Phase.DYNAMIC_RUN);
         LoaderType loader = plan.template().loader();
         Path chosen = plan.template().dir();
 
@@ -143,7 +157,9 @@ final class ServerRunner {
     }
 
     /** Everything that can be checked before anything is copied or started; the loaders must match exactly. */
-    private static Plan plan(Path target, Path template, Path library) throws Unavailable, IOException {
+    private Plan plan(Path target, Scan.Options options, Consumer<Scan.Phase> progress, Consumer<String> detail)
+            throws Unavailable, IOException, InterruptedException {
+        Path template = options.serverTemplate();
         Optional<ModRequirements> read = ModRequirements.read(target);
         if (read.isEmpty()) {
             String kind = ModLoaderDetector.describe(target).map(name -> " (" + name + ")").orElse("");
@@ -157,20 +173,61 @@ final class ServerRunner {
             info = explicit(template, mod);
             choice = "Шаблон задан явно (" + info.title() + "): " + TemplateLibrary.requirements(mod);
         } else {
-            Path dir = library == null ? TemplateLibrary.defaultDir() : library;
+            Path dir = options.serverTemplates() == null ? TemplateLibrary.defaultDir() : options.serverTemplates();
             List<ServerTemplate.Info> templates = TemplateLibrary.list(dir);
-            Optional<TemplateLibrary.Choice> fitting = TemplateLibrary.choose(dir, templates, mod);
-            if (fitting.isEmpty()) {
-                throw new Unavailable(TemplateLibrary.missing(dir, templates, mod), mod.loader().officialSite());
+            TemplateLibrary.Choice chosen = TemplateLibrary.choose(dir, templates, mod).orElse(null);
+            if (chosen == null) {
+                chosen = install(mod, dir, templates, options, progress, detail);
             }
-            info = fitting.get().template();
-            choice = fitting.get().reason();
+            info = chosen.template();
+            choice = chosen.reason();
         }
         if (!ServerTemplate.eulaAccepted(info.dir())) {
             throw new Unavailable("В шаблоне сервера " + info.dir().toAbsolutePath() + " нет eula.txt с eula=true: "
                     + "примите лицензию Minecraft в шаблоне сами, JarProbe её не принимает");
         }
         return java(info, choice, mod, JavaRuntimes.discover());
+    }
+
+    /**
+     * Stage 17c: the library has nothing that fits. JarProbe offers to install the server itself - and does it only
+     * when the user allowed the install and accepted the Minecraft EULA. Anything else is an {@link Unavailable}
+     * with the official site, as before: the user installs the server themselves.
+     */
+    private TemplateLibrary.Choice install(ModRequirements mod, Path library, List<ServerTemplate.Info> templates,
+                                           Scan.Options options, Consumer<Scan.Phase> progress,
+                                           Consumer<String> detail)
+            throws Unavailable, InterruptedException {
+        String missing = TemplateLibrary.missing(library, templates, mod);
+        if (!options.installServer()) {
+            throw new Unavailable(missing + ". JarProbe может установить такой сервер сам, но только по вашему "
+                    + "согласию: флаги --install-server --accept-minecraft-eula (в окне — кнопка «Установить "
+                    + "сервер»)", mod.loader().officialSite());
+        }
+        if (!options.minecraftEulaAccepted()) {
+            throw new Unavailable(missing + ". Автоматическая установка не выполнена: лицензия Minecraft (EULA) "
+                    + "не принята, без флага --accept-minecraft-eula JarProbe ничего не скачивает",
+                    mod.loader().officialSite());
+        }
+        progress.accept(Scan.Phase.SERVER_INSTALL);
+        detail.accept("Смотрю официальные списки версий " + mod.loader().title());
+        InstallPlan plan;
+        try {
+            plan = installer.plan(mod, library, JavaRuntimes.discover())
+                    .orElseThrow(() -> new Unavailable(missing + ". В официальных списках версий нет сервера "
+                            + mod.loader().title() + ", который подошёл бы требованиям мода и Java этой машины",
+                            mod.loader().officialSite()));
+        } catch (IOException e) {
+            throw new Unavailable(missing + ". Официальные списки версий недоступны: " + e.getMessage(),
+                    mod.loader().officialSite());
+        }
+        try {
+            ServerTemplate.Info info = installer.install(plan, true, detail);
+            return new TemplateLibrary.Choice(info, plan.describe() + "; " + TemplateLibrary.requirements(mod));
+        } catch (IOException | RuntimeException e) {
+            throw new Unavailable(missing + ". Автоматическая установка не удалась: " + e.getMessage(),
+                    mod.loader().officialSite());
+        }
     }
 
     /** The template given by the user: it has to be a server of the mod's loader and fit its versions. */
@@ -211,15 +268,13 @@ final class ServerRunner {
                     + "шаблона не определена)");
         }
         JavaRuntimes.Need need = JavaRuntimes.need(info.minecraft());
-        if (need.max() < JavaRuntimes.AGENT_MIN_JAVA) {
+        Optional<JavaRuntimes.Need> forAgent = JavaRuntimes.needWithAgent(info.minecraft());
+        if (forAgent.isEmpty()) {
             throw new Unavailable("Minecraft " + info.minecraft() + " работает на " + need.label() + ", а агент "
                     + "JarProbe загружается только в Java " + JavaRuntimes.AGENT_MIN_JAVA + " и новее: сервер такой "
                     + "версии в этом режиме не проверяется");
         }
-        // The server of 1.17 runs on Java 16 as well, but the agent does not.
-        JavaRuntimes.Need forAgent = new JavaRuntimes.Need(Math.max(need.min(), JavaRuntimes.AGENT_MIN_JAVA),
-                need.max(), need.preferred(), need.label());
-        Optional<JavaRuntimes.Install> picked = runtimes.pick(forAgent, mod.java().range());
+        Optional<JavaRuntimes.Install> picked = runtimes.pick(forAgent.get(), mod.java().range());
         if (picked.isEmpty()) {
             List<String> found = runtimes.installs().stream()
                     .map(install -> "Java " + install.major() + " (" + install.home() + ")")

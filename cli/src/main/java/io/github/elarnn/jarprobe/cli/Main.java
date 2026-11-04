@@ -13,6 +13,7 @@ public final class Main {
             Использование:
               java -jar scanner.jar scan <файл.jar> [--timeout <секунд>] [--json <файл>] [--html <файл>] [--static-only] [--hide-vm]
                    [--server] [--server-templates <папка>] [--server-template <папка>]
+                   [--install-server --accept-minecraft-eula]
 
               --timeout <секунд>  сколько ждать завершения запущенного jar (по умолчанию 20, с сервером 300)
               --json <файл>       дополнительно сохранить отчёт в JSON
@@ -28,12 +29,26 @@ public final class Main {
                                   <загрузчик>-<версия Minecraft>-<версия загрузчика>; включает --server
               --server-template <папка>
                                   взять этот шаблон вместо выбора из библиотеки; включает --server
+              --install-server    если подходящего шаблона в библиотеке нет — скачать официальный установщик
+                                  загрузчика (только с официальных хостов, только по https) и установить сервер
+                                  в библиотеку. Требует --accept-minecraft-eula; включает --server
+              --accept-minecraft-eula
+                                  вы принимаете лицензию Minecraft (https://aka.ms/MinecraftEULA). Без этого флага
+                                  JarProbe ничего не скачивает и не создаёт eula.txt
             """;
 
     private static final String RUN_WARNING = """
             Внимание: динамический анализ запускает проверяемый jar на этом компьютере. Агент только
             наблюдает и ничего не блокирует. Подозрительные файлы проверяйте в виртуальной машине
             или с флагом --static-only.
+            """;
+
+    private static final String INSTALL_WARNING = """
+            Внимание: с --install-server JarProbe скачает официальный установщик загрузчика (только с
+            официальных хостов Mojang, FabricMC, MinecraftForge и NeoForged, только по https, с проверкой
+            опубликованного sha1) и запустит его — установщик сам докачает Minecraft и библиотеки.
+            Серверный jar Minecraft принадлежит Mojang и остаётся только в вашей библиотеке шаблонов.
+            Лицензию Minecraft вы приняли флагом --accept-minecraft-eula: eula.txt создаётся только из-за него.
             """;
 
     private static final String SERVER_WARNING = """
@@ -60,6 +75,8 @@ public final class Main {
         Duration timeout = null;
         Path serverTemplate = null;
         Path serverTemplates = null;
+        boolean installServer = false;
+        boolean eulaAccepted = false;
         boolean viaServer = false;
         boolean staticOnly = false;
         boolean hideVm = false;
@@ -75,6 +92,8 @@ public final class Main {
                     case "--server" -> viaServer = true;
                     case "--server-templates" -> serverTemplates = Path.of(value(args, ++i));
                     case "--server-template" -> serverTemplate = Path.of(value(args, ++i));
+                    case "--install-server" -> installServer = true;
+                    case "--accept-minecraft-eula" -> eulaAccepted = true;
                     default -> throw new IllegalArgumentException("неизвестный параметр " + args[i]);
                 }
             }
@@ -87,17 +106,29 @@ public final class Main {
             print(err, "Файл не найден: " + target.toAbsolutePath() + System.lineSeparator());
             return 1;
         }
-        viaServer = viaServer || serverTemplate != null || serverTemplates != null;
+        viaServer = viaServer || serverTemplate != null || serverTemplates != null || installServer;
+        if (installServer && !eulaAccepted) {
+            // The licence is accepted by the user, never by JarProbe: without the flag nothing is downloaded.
+            print(err, "Ошибка: --install-server требует --accept-minecraft-eula — лицензию Minecraft "
+                    + "(https://aka.ms/MinecraftEULA) принимаете вы, а не JarProbe"
+                    + System.lineSeparator() + USAGE);
+            return 1;
+        }
         if (timeout == null) {
             timeout = viaServer ? Scan.DEFAULT_SERVER_TIMEOUT : Scan.DEFAULT_TIMEOUT;
         }
         if (!staticOnly) {
             print(err, viaServer ? SERVER_WARNING : RUN_WARNING);
+            if (installServer) {
+                print(err, INSTALL_WARNING);
+            }
         }
 
         try {
-            ScanReport report = Scan.run(target,
-                    new Scan.Options(timeout, staticOnly, null, hideVm, viaServer, serverTemplate, serverTemplates));
+            Scan.Options options = new Scan.Options(timeout, staticOnly, null, hideVm, viaServer, serverTemplate,
+                    serverTemplates, installServer, eulaAccepted);
+            ScanReport report = Scan.run(target, options, phase -> {
+            }, step -> print(err, step + System.lineSeparator()));
             print(out, TextReport.render(report));
             if (json != null) {
                 JsonReport.write(report, json);

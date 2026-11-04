@@ -1,0 +1,196 @@
+package io.github.elarnn.jarprobe.cli.loader.install;
+
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.function.LongConsumer;
+import java.util.regex.Pattern;
+
+/**
+ * The only place in JarProbe that downloads something (stage 17c). Every address - the first one and every redirect
+ * after it - is checked against {@link Sources}: a different host or a different scheme is refused, so a redirect
+ * cannot take the download somewhere else.
+ *
+ * Redirects are followed by hand for exactly that reason: {@link HttpClient} would follow them without asking.
+ */
+final class Downloads {
+
+    /** The file is not there (404/410): for a constructed address that simply means "no such version". */
+    static final class Missing extends FileNotFoundException {
+
+        Missing(String message) {
+            super(message);
+        }
+    }
+
+    private static final Duration CONNECT = Duration.ofSeconds(20);
+    private static final Duration REQUEST = Duration.ofSeconds(60);
+    private static final int MAX_REDIRECTS = 5;
+    /** A version list of a few megabytes is already far more than any of these lists ever is. */
+    private static final long MAX_TEXT = 16L * 1024 * 1024;
+    /** An official installer is a couple of megabytes; a quarter of a gigabyte is not one. */
+    private static final long MAX_FILE = 256L * 1024 * 1024;
+    private static final Pattern SHA1 = Pattern.compile("\\b([0-9a-fA-F]{40})\\b");
+
+    private final Sources sources;
+    private HttpClient client;
+
+    Downloads(Sources sources) {
+        this.sources = sources;
+    }
+
+    /** A version list as text. */
+    String text(URI uri) throws IOException, InterruptedException {
+        HttpResponse<InputStream> response = send(uri, "GET");
+        try (InputStream in = response.body()) {
+            byte[] bytes = in.readNBytes((int) MAX_TEXT);
+            if (bytes.length >= MAX_TEXT) {
+                throw new IOException("Список версий по адресу " + uri + " неправдоподобно большой");
+            }
+            return new String(bytes, StandardCharsets.UTF_8);
+        }
+    }
+
+    /**
+     * The size of the file without downloading it.
+     *
+     * @return the size in bytes; -1 - the server did not say
+     * @throws Missing there is no such file
+     */
+    long size(URI uri) throws IOException, InterruptedException {
+        HttpResponse<InputStream> response = send(uri, "HEAD");
+        close(response);
+        return response.headers().firstValueAsLong("content-length").orElse(-1);
+    }
+
+    /**
+     * The sha1 published next to the file (.sha1 on all three mavens).
+     *
+     * @return empty - this host publishes none for this file; then there is nothing to compare with
+     */
+    Optional<String> publishedSha1(URI file) throws IOException, InterruptedException {
+        try {
+            var matcher = SHA1.matcher(text(URI.create(file + ".sha1")));
+            return matcher.find() ? Optional.of(matcher.group(1).toLowerCase(Locale.ROOT)) : Optional.empty();
+        } catch (Missing e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Downloads the file and returns its sha1. Interrupting the thread (the cancelled scan) stops the download at
+     * once, and the caller deletes what was written.
+     *
+     * @param progress how many bytes are already written, called as they arrive
+     */
+    String download(URI uri, Path target, LongConsumer progress) throws IOException, InterruptedException {
+        HttpResponse<InputStream> response = send(uri, "GET");
+        MessageDigest sha1 = digest();
+        long total = 0;
+        try (InputStream in = response.body(); OutputStream out = Files.newOutputStream(target)) {
+            byte[] buffer = new byte[64 * 1024];
+            for (int read = in.read(buffer); read > 0; read = in.read(buffer)) {
+                if (Thread.interrupted()) {
+                    throw new InterruptedException("скачивание " + uri + " прервано");
+                }
+                out.write(buffer, 0, read);
+                sha1.update(buffer, 0, read);
+                total += read;
+                if (total > MAX_FILE) {
+                    throw new IOException("Файл " + uri + " больше " + MAX_FILE / (1024 * 1024)
+                            + " МБ: установщик сервера столько не весит");
+                }
+                progress.accept(total);
+            }
+        }
+        return HexFormat.of().formatHex(sha1.digest());
+    }
+
+    /** The hash the host publishes must match what was downloaded; where none is published there is nothing to check. */
+    void verify(URI uri, String sha1, Optional<String> published) throws IOException {
+        if (published.isPresent() && !published.get().equalsIgnoreCase(sha1)) {
+            throw new IOException("Скачанный файл " + uri + " не совпал с опубликованным sha1 (ожидался "
+                    + published.get() + ", получился " + sha1 + "): установка отменена");
+        }
+    }
+
+    private HttpResponse<InputStream> send(URI uri, String method) throws IOException, InterruptedException {
+        URI current = uri;
+        for (int hop = 0; ; hop++) {
+            if (!sources.allows(current)) {
+                throw new IOException("Адрес " + current + " не входит в список официальных источников JarProbe ("
+                        + sources.hostList() + (sources.requireHttps() ? ", только https" : "")
+                        + "): скачивание отменено");
+            }
+            HttpRequest request = HttpRequest.newBuilder(current)
+                    .timeout(REQUEST)
+                    .header("User-Agent", "JarProbe")
+                    .method(method, HttpRequest.BodyPublishers.noBody())
+                    .build();
+            HttpResponse<InputStream> response = client().send(request, HttpResponse.BodyHandlers.ofInputStream());
+            int code = response.statusCode();
+            if (code == 404 || code == 410) {
+                close(response);
+                throw new Missing("По адресу " + current + " файла нет (" + code + ")");
+            }
+            if (code >= 300 && code < 400) {
+                close(response);
+                if (hop >= MAX_REDIRECTS) {
+                    throw new IOException("Слишком много перенаправлений для " + uri);
+                }
+                String location = response.headers().firstValue("location").orElse(null);
+                if (location == null) {
+                    throw new IOException("Перенаправление без адреса для " + current);
+                }
+                // The new address goes through the same check on the next turn of the loop.
+                current = current.resolve(location);
+                continue;
+            }
+            if (code != 200) {
+                close(response);
+                throw new IOException("Адрес " + current + " ответил " + code);
+            }
+            return response;
+        }
+    }
+
+    private static void close(HttpResponse<InputStream> response) {
+        try {
+            response.body().close();
+        } catch (IOException e) {
+            // Nothing was read from it anyway.
+        }
+    }
+
+    private HttpClient client() {
+        if (client == null) {
+            client = HttpClient.newBuilder()
+                    .followRedirects(HttpClient.Redirect.NEVER)
+                    .connectTimeout(CONNECT)
+                    .build();
+        }
+        return client;
+    }
+
+    private static MessageDigest digest() {
+        try {
+            return MessageDigest.getInstance("SHA-1");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-1 есть в любой JVM", e);
+        }
+    }
+}

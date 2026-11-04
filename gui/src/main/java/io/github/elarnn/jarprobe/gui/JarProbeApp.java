@@ -2,11 +2,17 @@ package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.HtmlReport;
 import io.github.elarnn.jarprobe.cli.JsonReport;
+import io.github.elarnn.jarprobe.cli.Scan;
 import io.github.elarnn.jarprobe.cli.ScanReport;
+import io.github.elarnn.jarprobe.cli.loader.JavaRuntimes;
+import io.github.elarnn.jarprobe.cli.loader.ModRequirements;
+import io.github.elarnn.jarprobe.cli.loader.install.InstallPlan;
+import io.github.elarnn.jarprobe.cli.loader.install.ServerInstaller;
 import javafx.animation.FadeTransition;
 import javafx.animation.PauseTransition;
 import javafx.animation.SequentialTransition;
 import javafx.application.Application;
+import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Rectangle2D;
 import javafx.geometry.Pos;
@@ -35,7 +41,7 @@ import java.util.Objects;
  */
 public final class JarProbeApp extends Application {
 
-    private static final String STYLESHEET = "/io/github/elarnn/jarprobe/gui/jarprobe.css";
+    static final String STYLESHEET = "/io/github/elarnn/jarprobe/gui/jarprobe.css";
 
     private static final double PREFERRED_WIDTH = 1120;
     private static final double PREFERRED_HEIGHT = 840;
@@ -56,6 +62,7 @@ public final class JarProbeApp extends Application {
     private Thread runningThread;
     private ScanReport report;
     private Path reportedJar;
+    private Scan.Options reportedOptions;
     private File lastExportDirectory;
 
     @Override
@@ -137,13 +144,19 @@ public final class JarProbeApp extends Application {
     }
 
     void startScan(Path jar) {
-        ScanTask task = new ScanTask(jar, home.options());
-        ProgressView progress = new ProgressView(jar, home.options(), () -> task.cancel(true));
+        startScan(jar, home.options());
+    }
+
+    private void startScan(Path jar, Scan.Options options) {
+        ScanTask task = new ScanTask(jar, options);
+        ProgressView progress = new ProgressView(jar, options, () -> task.cancel(true));
         task.phaseProperty().addListener((obs, old, phase) -> progress.setPhase(phase));
+        // What is happening inside a long step: the download and the official installer of a server.
+        task.messageProperty().addListener((obs, old, detail) -> progress.setDetail(detail));
         task.setOnSucceeded(e -> {
             progress.stop();
             finished();
-            showReport(task.getValue(), jar);
+            showReport(task.getValue(), jar, options);
         });
         task.setOnFailed(e -> {
             progress.stop();
@@ -163,21 +176,66 @@ public final class JarProbeApp extends Application {
         runningThread.start();
     }
 
+    private static String message(Throwable error) {
+        return error.getMessage() == null || error.getMessage().isBlank()
+                ? error.getClass().getSimpleName()
+                : error.getMessage();
+    }
+
     private void finished() {
         running = null;
         runningThread = null;
     }
 
-    private void showReport(ScanReport scanReport, Path jar) {
+    private void showReport(ScanReport scanReport, Path jar, Scan.Options options) {
         report = scanReport;
         reportedJar = jar;
-        show(new ReportView(scanReport, url -> getHostServices().showDocument(url)), true);
+        reportedOptions = options;
+        Runnable install = canInstall(scanReport, options) ? () -> installServer(jar, options) : null;
+        show(new ReportView(scanReport, url -> getHostServices().showDocument(url), install), true);
+    }
+
+    /**
+     * Stage 17c: the run through the server did not happen for want of a fitting template - then JarProbe can
+     * install one. Not offered for a template the user pointed at themselves, and not offered twice.
+     */
+    private static boolean canInstall(ScanReport report, Scan.Options options) {
+        ScanReport.ServerMode server = report.run().server();
+        return server != null && server.fellBack() && server.officialSite() != null
+                && options.serverTemplate() == null && !options.installServer();
+    }
+
+    /**
+     * Asks the official lists what can be installed, shows what will be downloaded and, if the user accepts the
+     * Minecraft EULA, scans again - this time installing the server. Nothing is downloaded before that.
+     */
+    private void installServer(Path jar, Scan.Options options) {
+        Task<InstallPlan> planning = new Task<>() {
+            @Override
+            protected InstallPlan call() throws Exception {
+                ModRequirements mod = ModRequirements.read(jar).orElseThrow(() -> new IOException(
+                        "Jar не является модом Fabric, Forge или NeoForge"));
+                return ServerInstaller.official()
+                        .plan(mod, options.serverTemplates(), JavaRuntimes.discover())
+                        .orElseThrow(() -> new IOException("в официальных списках версий нет сервера "
+                                + mod.loader().title() + " под требования мода и Java этой машины"));
+            }
+        };
+        planning.setOnSucceeded(e -> {
+            if (InstallDialog.show(stage, planning.getValue(), url -> getHostServices().showDocument(url))) {
+                startScan(jar, options.withInstall(true));
+            }
+        });
+        planning.setOnFailed(e -> toast(Icon.ALERT,
+                "Не удалось узнать версии сервера: " + message(planning.getException()), true));
+        toast(Icon.GLOBE, "Смотрю официальные списки версий загрузчика…", false);
+        Thread thread = new Thread(planning, "jarprobe-install-plan");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     private void showError(Path jar, Throwable error) {
-        String message = error.getMessage() == null || error.getMessage().isBlank()
-                ? error.getClass().getSimpleName()
-                : error.getMessage();
+        String message = message(error);
         Button back = Ui.button("Выбрать другой файл", Icon.FOLDER, true);
         back.setOnAction(e -> showHome());
 

@@ -204,7 +204,7 @@ public final class ServerTemplate {
     }
 
     /** NeoForge numbers follow Minecraft: 20.4.x is 1.20.4, 21.0.x is 1.21; from 26 on they are the same number. */
-    static String minecraftOfNeoForge(String neoForge) {
+    public static String minecraftOfNeoForge(String neoForge) {
         Optional<Version> parsed = Version.parse(neoForge);
         if (parsed.isEmpty()) {
             return null;

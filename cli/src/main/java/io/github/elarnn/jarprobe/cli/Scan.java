@@ -1,6 +1,7 @@
 package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.cli.loader.ModLoaderDetector;
+import io.github.elarnn.jarprobe.cli.loader.install.ServerInstaller;
 import io.github.elarnn.jarprobe.core.Finding;
 import io.github.elarnn.jarprobe.staticanalysis.JarScanner;
 
@@ -34,14 +35,32 @@ public final class Scan {
      * @param viaServer      stage 17: run the mod inside a copy of a loader server instead of java -jar
      * @param serverTemplate  the prepared server folder for viaServer; null - take one from the library
      * @param serverTemplates stage 17b: the library of templates; null - ~/.jarprobe/servers
+     * @param installServer   stage 17c: when nothing in the library fits, download the official installer of the
+     *                        loader and install the server; off by default - without it JarProbe downloads nothing
+     * @param minecraftEulaAccepted the user accepted the Minecraft EULA themselves (the checkbox of the dialog,
+     *                        --accept-minecraft-eula in the CLI). Without it nothing is downloaded and no eula.txt
+     *                        is created: JarProbe never accepts the licence on their behalf
      */
     public record Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
-                          boolean viaServer, Path serverTemplate, Path serverTemplates) {
+                          boolean viaServer, Path serverTemplate, Path serverTemplates,
+                          boolean installServer, boolean minecraftEulaAccepted) {
+
+        /** The server run from a prepared library, without the automatic install. */
+        public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
+                       boolean viaServer, Path serverTemplate, Path serverTemplates) {
+            this(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, serverTemplates, false, false);
+        }
 
         /** The server run with an explicit template or the default library. */
         public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
                        boolean viaServer, Path serverTemplate) {
             this(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, null);
+        }
+
+        /** The same options with the automatic install allowed: the dialog of the window asked the user. */
+        public Options withInstall(boolean eulaAccepted) {
+            return new Options(timeout, staticOnly, workRoot, hideVm, true, serverTemplate, serverTemplates,
+                    true, eulaAccepted);
         }
 
         /** Without hiding the virtual machine: the default. */
@@ -58,6 +77,8 @@ public final class Scan {
     /** Scan steps in order - for progress indication. */
     public enum Phase {
         STATIC_ANALYSIS,
+        /** Stage 17c: only with installServer, and only while the server is really being installed. */
+        SERVER_INSTALL,
         DYNAMIC_RUN,
         DUMPS_ANALYSIS,
         REPORT
@@ -78,6 +99,22 @@ public final class Scan {
      */
     public static ScanReport run(Path target, Options options, Consumer<Phase> progress)
             throws IOException, InterruptedException {
+        return run(target, options, progress, detail -> {
+        });
+    }
+
+    /**
+     * @param detail what is happening inside a long step, in the words of the report: so far the installation
+     *               of a server (stage 17c), where the download and the official installer take minutes
+     */
+    public static ScanReport run(Path target, Options options, Consumer<Phase> progress, Consumer<String> detail)
+            throws IOException, InterruptedException {
+        return run(target, options, progress, detail, ServerInstaller.official());
+    }
+
+    /** @param installer the source of server templates; the tests pass one that downloads from localhost */
+    static ScanReport run(Path target, Options options, Consumer<Phase> progress, Consumer<String> detail,
+                          ServerInstaller installer) throws IOException, InterruptedException {
         progress.accept(Phase.STATIC_ANALYSIS);
         JarScanner scanner = JarScanner.withDefaultRules();
         List<Finding> staticFindings = new ArrayList<>(scanner.scan(target));
@@ -87,11 +124,11 @@ public final class Scan {
         if (options.staticOnly()) {
             result = DynamicRunner.Result.skipped("запуск отключён флагом --static-only");
         } else {
-            progress.accept(Phase.DYNAMIC_RUN);
             if (options.viaServer()) {
                 try {
-                    ServerRunner.Outcome outcome = new ServerRunner(options.workRoot()).run(target,
-                            options.serverTemplate(), options.serverTemplates(), options.timeout(), options.hideVm());
+                    // The server runner reports its own steps: the install (17c) comes before the run.
+                    ServerRunner.Outcome outcome = new ServerRunner(options.workRoot(), installer)
+                            .run(target, options, progress, detail);
                     result = outcome.result();
                     server = outcome.mode();
                 } catch (ServerRunner.Unavailable e) {
@@ -102,6 +139,7 @@ public final class Scan {
                 }
             }
             if (result == null) {
+                progress.accept(Phase.DYNAMIC_RUN);
                 result = new DynamicRunner(options.workRoot()).run(target, options.timeout(), 0, options.hideVm());
             }
         }

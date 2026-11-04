@@ -48,7 +48,10 @@ final class ProgressView extends StackPane {
         for (Scan.Phase phase : Scan.Phase.values()) {
             Step step = new Step(title(phase), detail(phase, options));
             steps.put(phase, step);
-            stepsBox.getChildren().add(step);
+            // The install of a server is shown only when it was allowed: an ordinary scan downloads nothing.
+            if (phase != Scan.Phase.SERVER_INSTALL || options.installServer()) {
+                stepsBox.getChildren().add(step);
+            }
         }
         if (options.staticOnly()) {
             steps.get(Scan.Phase.DYNAMIC_RUN).set(StepState.SKIPPED, "отключено — только статический анализ");
@@ -92,6 +95,18 @@ final class ProgressView extends StackPane {
         steps.get(phase).set(StepState.ACTIVE, null);
     }
 
+    /** What is happening inside the active step: the download and the official installer take minutes. */
+    void setDetail(String text) {
+        if (text == null || text.isBlank()) {
+            return;
+        }
+        for (Step step : steps.values()) {
+            if (step.state == StepState.ACTIVE) {
+                step.detail(text);
+            }
+        }
+    }
+
     void stop() {
         ticker.stop();
     }
@@ -121,6 +136,7 @@ final class ProgressView extends StackPane {
     private static String title(Scan.Phase phase) {
         return switch (phase) {
             case STATIC_ANALYSIS -> "Статический анализ";
+            case SERVER_INSTALL -> "Установка сервера";
             case DYNAMIC_RUN -> "Запуск под агентом";
             case DUMPS_ANALYSIS -> "Классы из рантайма";
             case REPORT -> "Корреляция и вердикт";
@@ -130,6 +146,7 @@ final class ProgressView extends StackPane {
     private static String detail(Scan.Phase phase, Scan.Options options) {
         return switch (phase) {
             case STATIC_ANALYSIS -> "байткод, строки, вложенные jar, метаданные мода";
+            case SERVER_INSTALL -> "официальный установщик загрузчика — если подходящего шаблона нет";
             case DYNAMIC_RUN -> "отдельная JVM, таймаут " + options.timeout().toSeconds() + " с: сеть, файлы, процессы";
             case DUMPS_ANALYSIS -> "статический анализ классов, определённых на лету";
             case REPORT -> "связь находок по классу и методу";
@@ -157,6 +174,11 @@ final class ProgressView extends StackPane {
             HBox.setHgrow(text, Priority.ALWAYS);
             getChildren().addAll(marker, text);
             set(StepState.PENDING, null);
+        }
+
+        /** Only the description, without touching the state: the spinner of the active step keeps spinning. */
+        void detail(String text) {
+            detail.setText(text);
         }
 
         void set(StepState next, String detailText) {
