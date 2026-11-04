@@ -6,6 +6,7 @@ import io.github.elarnn.jarprobe.cli.Scan;
 import io.github.elarnn.jarprobe.cli.ScanReport;
 import io.github.elarnn.jarprobe.cli.loader.JavaRuntimes;
 import io.github.elarnn.jarprobe.cli.loader.ModRequirements;
+import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
 import io.github.elarnn.jarprobe.cli.loader.install.InstallPlan;
 import io.github.elarnn.jarprobe.cli.loader.install.ServerInstaller;
 import javafx.animation.FadeTransition;
@@ -34,6 +35,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * The JarProbe window. It only displays: scanning is Scan.run from cli, the HTML report is HtmlReport,
@@ -60,6 +62,8 @@ public final class JarProbeApp extends Application {
     private HomeView home;
     private ScanTask running;
     private Thread runningThread;
+    /** The official lists are being asked before the scan; a second click must not start another question. */
+    private boolean planning;
     private ScanReport report;
     private Path reportedJar;
     private Scan.Options reportedOptions;
@@ -144,7 +148,13 @@ public final class JarProbeApp extends Application {
     }
 
     void startScan(Path jar) {
-        startScan(jar, home.options());
+        Scan.Options options = home.options();
+        if (wantsServerInstall(options)) {
+            // Stage 17c: ask about the missing server BEFORE the scan, not after it - a scan without the server run is useless.
+            offerInstall(jar, options);
+        } else {
+            startScan(jar, options);
+        }
     }
 
     private void startScan(Path jar, Scan.Options options) {
@@ -205,31 +215,85 @@ public final class JarProbeApp extends Application {
                 && options.serverTemplate() == null && !options.installServer();
     }
 
+    /** The scan goes through the server of the loader, with a library of the user's own and nothing allowed yet. */
+    private static boolean wantsServerInstall(Scan.Options options) {
+        return options.viaServer() && !options.staticOnly() && options.serverTemplate() == null
+                && !options.installServer();
+    }
+
     /**
-     * Asks the official lists what can be installed, shows what will be downloaded and, if the user accepts the
-     * Minecraft EULA, scans again - this time installing the server. Nothing is downloaded before that.
+     * Before the scan: if the library has no server for this mod, asks the official lists what can be installed and
+     * shows what would be downloaded. The user accepts the Minecraft EULA - the scan runs with the install; the user
+     * declines (or nothing can be installed) - the scan runs as before, and the report still offers the install.
+     * Nothing is downloaded before the user agrees.
      */
-    private void installServer(Path jar, Scan.Options options) {
-        Task<InstallPlan> planning = new Task<>() {
+    private void offerInstall(Path jar, Scan.Options options) {
+        if (planning) {
+            return;
+        }
+        Task<InstallPlan> task = new Task<>() {
             @Override
             protected InstallPlan call() throws Exception {
-                ModRequirements mod = ModRequirements.read(jar).orElseThrow(() -> new IOException(
-                        "Jar не является модом Fabric, Forge или NeoForge"));
-                return ServerInstaller.official()
-                        .plan(mod, options.serverTemplates(), JavaRuntimes.discover())
-                        .orElseThrow(() -> new IOException("в официальных списках версий нет сервера "
-                                + mod.loader().title() + " под требования мода и Java этой машины"));
+                return missingServerPlan(jar, options);
             }
         };
-        planning.setOnSucceeded(e -> {
-            if (InstallDialog.show(stage, planning.getValue(), url -> getHostServices().showDocument(url))) {
+        task.setOnSucceeded(e -> {
+            planning = false;
+            InstallPlan plan = task.getValue();
+            boolean install = plan != null
+                    && InstallDialog.show(stage, plan, url -> getHostServices().showDocument(url));
+            startScan(jar, install ? options.withInstall(true) : options);
+        });
+        task.setOnFailed(e -> {
+            planning = false;
+            toast(Icon.ALERT, "Не удалось узнать версии сервера: " + message(task.getException()), true);
+            startScan(jar, options);
+        });
+        planning = true;
+        toast(Icon.GLOBE, "Проверяю, есть ли в библиотеке сервер под этот мод…", false);
+        Thread thread = new Thread(task, "jarprobe-install-plan");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    /** The plan of an install, or null when there is nothing to install: the library already has a fitting server. */
+    private static InstallPlan missingServerPlan(Path jar, Scan.Options options) throws IOException, InterruptedException {
+        Optional<ModRequirements> read = ModRequirements.read(jar);
+        if (read.isEmpty()) {
+            return null;
+        }
+        ModRequirements mod = read.get();
+        Path library = options.serverTemplates() == null ? TemplateLibrary.defaultDir() : options.serverTemplates();
+        if (TemplateLibrary.choose(library, TemplateLibrary.list(library), mod).isPresent()) {
+            return null;
+        }
+        return ServerInstaller.official().plan(mod, library, JavaRuntimes.discover()).orElse(null);
+    }
+
+    /**
+     * From the report: the same as before the scan, but the user asked for it themselves, so a missing plan is told.
+     */
+    private void installServer(Path jar, Scan.Options options) {
+        Task<InstallPlan> task = new Task<>() {
+            @Override
+            protected InstallPlan call() throws Exception {
+                InstallPlan plan = missingServerPlan(jar, options);
+                if (plan == null) {
+                    throw new IOException("в официальных списках версий нет сервера под требования мода "
+                            + "и Java этой машины");
+                }
+                return plan;
+            }
+        };
+        task.setOnSucceeded(e -> {
+            if (InstallDialog.show(stage, task.getValue(), url -> getHostServices().showDocument(url))) {
                 startScan(jar, options.withInstall(true));
             }
         });
-        planning.setOnFailed(e -> toast(Icon.ALERT,
-                "Не удалось узнать версии сервера: " + message(planning.getException()), true));
+        task.setOnFailed(e -> toast(Icon.ALERT,
+                "Не удалось узнать версии сервера: " + message(task.getException()), true));
         toast(Icon.GLOBE, "Смотрю официальные списки версий загрузчика…", false);
-        Thread thread = new Thread(planning, "jarprobe-install-plan");
+        Thread thread = new Thread(task, "jarprobe-install-plan");
         thread.setDaemon(true);
         thread.start();
     }
