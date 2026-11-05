@@ -53,6 +53,10 @@ public final class Libraries {
             new Library("net.minecraftforge.", "Forge"),
             new Library("net.neoforged.", "NeoForge"),
             new Library("com.mojang.", "Mojang"),
+            new Library("net.minecraft.", "Minecraft"),
+            new Library("com.llamalad7.mixinextras.", "MixinExtras"),
+            new Library("com.sun.jna.", "JNA"),
+            new Library("oshi.", "OSHI"),
             new Library("com.electronwill.nightconfig.", "NightConfig")
     );
 

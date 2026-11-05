@@ -45,6 +45,7 @@ public final class HtmlReport {
         timeline(html, ReportSections.timelineByProcess(report));
         staticFindings(html, ReportSections.staticFindings(report));
         libraries(html, report.libraries());
+        serverActivity(html, report.serverActivity());
         metadata(html, report.metadata());
         totals(html, report);
 
@@ -107,6 +108,22 @@ public final class HtmlReport {
             html.append("</ul>\n</div>\n");
         }
         html.append("</section>\n");
+    }
+
+    /** What the server did by itself: one card with a counter. */
+    private static void serverActivity(StringBuilder html, ScanReport.ServerActivity activity) {
+        if (activity == null) {
+            return;
+        }
+        html.append("<section><h2>").append(escape(ScanReport.ServerActivity.TITLE)).append("</h2>\n")
+                .append("<p class=\"hint\">").append(escape(activity.text())).append("</p>\n")
+                .append("<div class=\"card lib\">\n<div class=\"card-head\">").append(riskBadge(activity.maxRisk()))
+                .append(" <strong>Сервер и загрузчик</strong> <span class=\"count\">").append(activity.events())
+                .append("</span></div>\n<ul class=\"evidence\">\n");
+        for (String example : activity.examples()) {
+            html.append("<li>").append(escape(example)).append("</li>\n");
+        }
+        html.append("</ul>\n</div>\n</section>\n");
     }
 
     private static void runInfo(StringBuilder html, ScanReport.Run run) {

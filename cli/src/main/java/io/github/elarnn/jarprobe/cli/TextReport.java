@@ -71,6 +71,7 @@ final class TextReport {
         standalone(out, "Только статика (при запуске не проявилось)", report.staticOnly(), processes);
         standalone(out, "Только динамика (не связано со статическими находками)", report.dynamicOnly(), processes);
         libraries(out, report.libraries());
+        serverActivity(out, report.serverActivity());
 
         StringJoiner totals = new StringJoiner(", ", "Всего находок по исходному уровню риска: ", "");
         for (int i = RiskLevel.values().length - 1; i >= 0; i--) {
@@ -141,6 +142,18 @@ final class TextReport {
             for (String example : group.examples()) {
                 line(out, "      " + example);
             }
+        }
+    }
+
+    /** What the server did by itself: a counter and a few kinds of events instead of thousands of lines. */
+    private static void serverActivity(StringBuilder out, ScanReport.ServerActivity activity) {
+        if (activity == null) {
+            return;
+        }
+        section(out, ScanReport.ServerActivity.TITLE);
+        line(out, activity.text());
+        for (String example : activity.examples()) {
+            line(out, "      " + example);
         }
     }
 

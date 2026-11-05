@@ -76,6 +76,16 @@ final class ReportBuilder {
     static ScanReport build(ScanReport.Target target, List<Finding> staticFindings, ScanReport.Run run,
                             List<Finding> dynamicFindings, ScanReport.UnverifiedMod unverified,
                             List<Library> libraries) {
+        return build(target, staticFindings, run, dynamicFindings, unverified, libraries, null);
+    }
+
+    /**
+     * @param modClasses classes of the scanned jar for a run on a loader's server: what the server did without any of
+     *                   them on the stack is not the mod's behaviour and goes into a summary; null - nothing is taken out
+     */
+    static ScanReport build(ScanReport.Target target, List<Finding> staticFindings, ScanReport.Run run,
+                            List<Finding> dynamicFindings, ScanReport.UnverifiedMod unverified,
+                            List<Library> libraries, Set<String> modClasses) {
         ScanReport.Bloat bloat = null;
         List<Finding> staticInput = new ArrayList<>();
         for (Finding finding : staticFindings) {
@@ -93,6 +103,15 @@ final class ReportBuilder {
         }
         List<Finding> tunedStatic = RiskTuning.tune(staticInput, libraries);
         List<Finding> tunedDynamic = RiskTuning.tune(dynamicFindings, libraries);
+        ScanReport.ServerActivity serverActivity = null;
+        if (modClasses != null) {
+            ServerNoise.Split dynamicSplit = ServerNoise.splitDynamic(tunedDynamic, modClasses);
+            ServerNoise.Split staticSplit = ServerNoise.splitStatic(tunedStatic,
+                    ServerNoise.definedClasses(dynamicSplit.server(), modClasses));
+            serverActivity = ServerNoise.summarize(dynamicSplit.server(), staticSplit.server());
+            tunedDynamic = dynamicSplit.mine();
+            tunedStatic = staticSplit.mine();
+        }
 
         List<Finding> metadata = new ArrayList<>();
         List<Finding> staticOnly = new ArrayList<>();
@@ -142,7 +161,7 @@ final class ReportBuilder {
         }
         List<LibraryGroup> groups = collapseLibraryNoise(staticOnly, libraries);
         return new ScanReport(target, verdict, reasons(confirmed, staticOnly, dynamicOnly, stealer, unverified, run), run,
-                confirmed, staticOnly, dynamicOnly, metadata, totals(all), unverified, groups, bloat);
+                confirmed, staticOnly, dynamicOnly, metadata, totals(all), unverified, groups, bloat, serverActivity);
     }
 
     /**

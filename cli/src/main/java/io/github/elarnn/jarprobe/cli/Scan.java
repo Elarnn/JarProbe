@@ -3,6 +3,7 @@ package io.github.elarnn.jarprobe.cli;
 import io.github.elarnn.jarprobe.cli.loader.ModLoaderDetector;
 import io.github.elarnn.jarprobe.cli.loader.install.ServerInstaller;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Libraries;
 import io.github.elarnn.jarprobe.staticanalysis.JarScanner;
 
 import java.io.IOException;
@@ -15,6 +16,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -156,8 +158,10 @@ public final class Scan {
 
         ScanReport.Target info = new ScanReport.Target(target.toAbsolutePath().toString(), Files.size(target), sha256(target));
         ScanReport.Run run = server == null ? result.run() : result.run().withServer(server);
+        // On a loader's server most of the events are the server's own start: only those with the mod on the stack count.
+        Set<String> modClasses = run.ranOnServer() ? ServerNoise.classesOf(target) : null;
         return ReportBuilder.build(info, staticFindings, run, dynamicFindings,
-                unverifiedMod(target, options, server));
+                unverifiedMod(target, options, server), Libraries.DEFAULT, modClasses);
     }
 
     /** A mod without Main-Class: java -jar did not execute its code, so nothing can be called "clean" based on such a run. */

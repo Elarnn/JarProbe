@@ -79,6 +79,9 @@ final class ReportView extends ScrollPane {
         if (!report.libraries().isEmpty()) {
             page.getChildren().add(libraries(report.libraries()));
         }
+        if (report.serverActivity() != null) {
+            page.getChildren().add(serverActivity(report.serverActivity()));
+        }
         if (!report.metadata().isEmpty()) {
             page.getChildren().add(metadata(report.metadata()));
         }
@@ -365,6 +368,21 @@ final class ReportView extends ScrollPane {
             card.getStyleClass().addAll("card", "lib-card");
             section.getChildren().add(card);
         }
+        return section;
+    }
+
+    /** What the server did by itself: one card with a counter, not thousands of findings. */
+    private static Node serverActivity(ScanReport.ServerActivity activity) {
+        VBox section = section(Icon.PACKAGE, ScanReport.ServerActivity.TITLE, 1, activity.text());
+        HBox head = new HBox(10, FindingCard.riskBadge(activity.maxRisk()),
+                Ui.label("Сервер и загрузчик", "card-title"), Ui.label(String.valueOf(activity.events()), "count-pill"));
+        head.setAlignment(Pos.CENTER_LEFT);
+        VBox card = new VBox(8, head);
+        for (String example : activity.examples()) {
+            card.getChildren().add(Ui.wrapped(example, "note-text"));
+        }
+        card.getStyleClass().addAll("card", "lib-card");
+        section.getChildren().add(card);
         return section;
     }
 

@@ -13,10 +13,12 @@ import java.util.Map;
  * @param staticOnly  static findings that did not show up in the run or do not belong to a method
  * @param dynamicOnly behavior during the run that is not linked to any static finding
  * @param metadata    mod information (fabric.mod.json, mods.toml)
- * @param totals      number of all findings by original risk level
+ * @param totals      number of all findings by original risk level, without those taken out into serverActivity
  * @param unverified  non-null if the jar is a mod or plugin without Main-Class: running it via java -jar did not execute its code
  * @param libraries   quiet findings from library packages, collapsed into groups with a counter
  * @param bloat       non-null if the jar consists mostly of foreign library classes
+ * @param serverActivity non-null if the server run took out what the server did by itself (no code of the jar on the
+ *                    stack): it is counted here and is not part of the lists above or of the verdict
  */
 public record ScanReport(
         Target target,
@@ -30,14 +32,24 @@ public record ScanReport(
         Map<RiskLevel, Long> totals,
         UnverifiedMod unverified,
         List<LibraryGroup> libraries,
-        Bloat bloat) {
+        Bloat bloat,
+        ServerActivity serverActivity) {
+
+    /** Without the summary of the server's own activity: a run through java -jar and the tests that build a report by hand. */
+    public ScanReport(Target target, Verdict verdict, List<String> reasons, Run run,
+                      List<MethodCorrelation> confirmed, List<Finding> staticOnly, List<Finding> dynamicOnly,
+                      List<Finding> metadata, Map<RiskLevel, Long> totals, UnverifiedMod unverified,
+                      List<LibraryGroup> libraries, Bloat bloat) {
+        this(target, verdict, reasons, run, confirmed, staticOnly, dynamicOnly, metadata, totals, unverified,
+                libraries, bloat, null);
+    }
 
     /** The short form: a report without the sections of stage 16 (the tests build it by hand). */
     public ScanReport(Target target, Verdict verdict, List<String> reasons, Run run,
                       List<MethodCorrelation> confirmed, List<Finding> staticOnly, List<Finding> dynamicOnly,
                       List<Finding> metadata, Map<RiskLevel, Long> totals, UnverifiedMod unverified) {
         this(target, verdict, reasons, run, confirmed, staticOnly, dynamicOnly, metadata, totals, unverified,
-                List.of(), null);
+                List.of(), null, null);
     }
 
     public record Target(String path, long sizeBytes, String sha256) {
@@ -191,6 +203,29 @@ public record ScanReport(
      * @param examples a few descriptions so it is clear what exactly was collapsed
      */
     public record LibraryGroup(String library, int count, RiskLevel maxRisk, List<String> examples) {
+    }
+
+    /**
+     * What the server did by itself while loading: defining the classes of Minecraft, remapping them, opening its logs
+     * and sockets. In none of these events there is a frame of the scanned jar, so they are not the mod's behaviour;
+     * they are counted here instead of making thousands of findings. The agent's journal of the run still has every one.
+     *
+     * @param events   dynamic events of the run that were taken out
+     * @param classes  static findings in the classes the server defined by itself that were taken out with them
+     * @param maxRisk  the highest risk among everything taken out
+     * @param examples one description of each kind of event, the riskiest first
+     */
+    public record ServerActivity(int events, int classes, RiskLevel maxRisk, List<String> examples) {
+
+        public static final String TITLE = "Свёрнуто: работа самого сервера";
+
+        public String text() {
+            return "В этих событиях нет ни одного кадра стека из классов проверяемого jar: их выполнял сам сервер и "
+                    + "загрузчик, а не мод. Событий: " + events
+                    + (classes > 0 ? ", находок в классах сервера: " + classes : "")
+                    + ", максимальный риск: " + maxRisk + ". На вердикт они не влияют; если код мода окажется в стеке "
+                    + "такого события, оно сразу попадёт в обычные списки. Полный журнал — events.jsonl в папке запуска.";
+        }
     }
 
     /**
