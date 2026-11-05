@@ -45,6 +45,11 @@ public final class FabricModRule implements StaticRule {
         String name = root.path("name").asText(null);
         addIfPresent(evidence, "id", id);
         addIfPresent(evidence, "version", version);
+        // "client" mods are not started by a dedicated server: the report must be able to say so.
+        addIfPresent(evidence, "environment", root.path("environment").asText(null));
+        for (Map.Entry<String, JsonNode> dependency : root.path("depends").properties()) {
+            addIfPresent(evidence, "depends", dependency.getKey());
+        }
 
         for (Map.Entry<String, JsonNode> entrypoint : root.path("entrypoints").properties()) {
             for (JsonNode value : entrypoint.getValue()) {

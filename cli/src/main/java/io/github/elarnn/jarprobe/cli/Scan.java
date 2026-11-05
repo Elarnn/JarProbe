@@ -2,12 +2,14 @@ package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.cli.loader.ModLoaderDetector;
 import io.github.elarnn.jarprobe.cli.loader.install.ServerInstaller;
+import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
 import io.github.elarnn.jarprobe.core.Libraries;
 import io.github.elarnn.jarprobe.staticanalysis.JarScanner;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -18,6 +20,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 /**
  * Full jar scan: static analysis, run under the agent, static analysis of dumps, correlation and verdict.
@@ -148,7 +151,10 @@ public final class Scan {
         // Classes defined at runtime are not in the jar itself - they are visible only in the agent's dumps.
         if (result.dumpsDir() != null) {
             progress.accept(Phase.DUMPS_ANALYSIS);
-            staticFindings.addAll(scanner.scanClassFiles(result.dumpsDir()));
+            // The note about library padding describes the jar; the classes of a server in the dumps would only distort it.
+            scanner.scanClassFiles(result.dumpsDir()).stream()
+                    .filter(finding -> ReportSections.evidence(finding, "bloat=") == null)
+                    .forEach(staticFindings::add);
         }
 
         progress.accept(Phase.REPORT);
@@ -161,18 +167,58 @@ public final class Scan {
         // On a loader's server most of the events are the server's own start: only those with the mod on the stack count.
         Set<String> modClasses = run.ranOnServer() ? ServerNoise.classesOf(target) : null;
         return ReportBuilder.build(info, staticFindings, run, dynamicFindings,
-                unverifiedMod(target, options, server), Libraries.DEFAULT, modClasses);
+                unverifiedMod(target, options, server, staticFindings, run.workDir()), Libraries.DEFAULT, modClasses);
+    }
+
+    /**
+     * A Fabric server that got ready but never mentioned the mod's id in its log did not start the mod (a client-only
+     * mod, missing dependencies): its silence proves nothing. Without a log or an id nothing is claimed.
+     */
+    private static ScanReport.UnverifiedMod notLoaded(ScanReport.ServerMode server, List<Finding> staticFindings,
+                                                      String runDir) {
+        if (runDir == null) {
+            return null;
+        }
+        String modId = null;
+        for (Finding finding : staticFindings) {
+            // Only the jar's own fabric.mod.json: a nested jar has its own, and that mod is not the scanned one.
+            String location = ReportSections.evidence(finding, "location=");
+            if (finding.category() == Category.METADATA && finding.evidence().contains("loader=fabric")
+                    && (location == null || location.indexOf("!/") == location.lastIndexOf("!/"))) {
+                modId = ReportSections.evidence(finding, "id=");
+                break;
+            }
+        }
+        if (modId == null) {
+            return null;
+        }
+        String log = null;
+        for (String name : List.of("latest.log", "output.log")) {
+            Path file = Path.of(runDir, name);
+            try {
+                if (Files.isRegularFile(file)) {
+                    log = (log == null ? "" : log) + Files.readString(file, StandardCharsets.ISO_8859_1);
+                }
+            } catch (IOException e) {
+                // An unreadable log tells nothing - the mod is not declared missing because of it.
+            }
+        }
+        // Fabric lists the mods as "- id version" (nested ones as "\-- id version").
+        if (log == null || Pattern.compile("-\\s+" + Pattern.quote(modId) + "\\s").matcher(log).find()) {
+            return null;
+        }
+        return ScanReport.UnverifiedMod.notLoaded(server.loader(), modId);
     }
 
     /** A mod without Main-Class: java -jar did not execute its code, so nothing can be called "clean" based on such a run. */
-    private static ScanReport.UnverifiedMod unverifiedMod(Path target, Options options, ScanReport.ServerMode server)
-            throws IOException {
+    private static ScanReport.UnverifiedMod unverifiedMod(Path target, Options options, ScanReport.ServerMode server,
+                                                          List<Finding> staticFindings, String runDir) throws IOException {
         if (options.staticOnly()) {
             return null;
         }
         if (server != null && !server.fellBack()) {
             // The mod ran in its own loader: only a server that never got ready leaves it unverified.
-            return server.ready() ? null : ScanReport.UnverifiedMod.serverNotReady(server.loader());
+            return server.ready() ? notLoaded(server, staticFindings, runDir) : ScanReport.UnverifiedMod.serverNotReady(server.loader());
         }
         if (DynamicRunner.hasMainClass(target)) {
             return null;

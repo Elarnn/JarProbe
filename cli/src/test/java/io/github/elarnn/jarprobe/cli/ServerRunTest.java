@@ -84,6 +84,21 @@ class ServerRunTest {
     }
 
     @Test
+    void aServerThatNeverListedTheModIsNotTakenForAVerifiedRun() throws Exception {
+        Path template = fabricTemplate(true);
+        Files.writeString(template.resolve("unlisted.marker"), "");
+
+        ScanReport report = Scan.run(SAMPLES_DIR.resolve("fabric-mod-sample.jar"),
+                serverOptions(Files.createDirectories(tempDir.resolve("runs")), template));
+
+        assertTrue(report.run().server().ready());
+        assertNotNull(report.unverified(), "сервер не загрузил мод, а отчёт выглядит проверенным");
+        assertEquals(ScanReport.UnverifiedMod.NOT_LOADED_TITLE, report.unverified().title());
+        assertTrue(report.unverified().reason().contains("jarprobe-fabric-sample"), report.unverified().reason());
+        assertTrue(TextReport.render(report).contains(ScanReport.UnverifiedMod.NOT_LOADED_TITLE));
+    }
+
+    @Test
     void aServerThatDiesAtTheStartShowsWhatItSaidInTheReport() throws Exception {
         Path template = crashingTemplate(null);
 

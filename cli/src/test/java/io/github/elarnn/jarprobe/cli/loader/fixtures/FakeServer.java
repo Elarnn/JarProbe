@@ -35,6 +35,7 @@ public final class FakeServer {
         if (mods.isEmpty()) {
             throw new IllegalStateException("в mods/ нет jar — installMod не сработал");
         }
+        listFabricMod(mods.get(0));
         runMod(mods.get(0));
 
         // The same ready line a real Minecraft server prints once the world is loaded, under every loader.
@@ -47,6 +48,26 @@ public final class FakeServer {
             }
         }
         System.out.println("fake-server: stopped");
+    }
+
+    /** Fabric Loader lists the mods it loaded: "- id version". Printed for a jar with fabric.mod.json, like the real one. */
+    private static void listFabricMod(Path modJar) throws IOException {
+        // A template with this file in it plays a loader that skipped the mod (a client-only one, for instance).
+        if (Files.exists(Path.of("unlisted.marker"))) {
+            return;
+        }
+        try (JarFile jar = new JarFile(modJar.toFile())) {
+            var entry = jar.getEntry("fabric.mod.json");
+            if (entry == null) {
+                return;
+            }
+            String json = new String(jar.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8);
+            var matcher = java.util.regex.Pattern.compile("\"id\"\\s*:\\s*\"([^\"]+)\"").matcher(json);
+            if (matcher.find()) {
+                System.out.println("[main/INFO] (FabricLoader) Loading 1 mod:");
+                System.out.println("\t- " + matcher.group(1) + " 1.0");
+            }
+        }
     }
 
     private static void runMod(Path modJar) throws Exception {

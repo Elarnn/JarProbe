@@ -67,6 +67,7 @@ public record ScanReport(
 
         public static final String TITLE = "Запуск ничего не проверил: это мод, а не приложение";
         public static final String SERVER_TITLE = "Запуск ничего не проверил: сервер не дошёл до готовности";
+        public static final String NOT_LOADED_TITLE = "Запуск ничего не проверил: сервер не загрузил мод";
 
         public UnverifiedMod(String modKind, String reason, String advice) {
             this(modKind, reason, advice, TITLE);
@@ -80,6 +81,17 @@ public record ScanReport(
                     "Откройте output.log в папке запуска: там видно, на чём остановился сервер. Если ему не хватило "
                             + "времени, увеличьте таймаут.",
                     SERVER_TITLE);
+        }
+
+        /** The server got ready, but its log does not list the mod: the loader did not start its code. */
+        public static UnverifiedMod notLoaded(String loader, String modId) {
+            return new UnverifiedMod(loader,
+                    "Сервер " + loader + " запустился, но в его журнале нет мода «" + modId + "»: загрузчик не подключил "
+                            + "его (например, мод только для клиента или ему не хватает зависимостей). Код мода не "
+                            + "выполнялся, и отсутствие поведения ничего не доказывает.",
+                    "Откройте latest.log в папке запуска и найдите мод в списке загруженных; в метаданных отчёта смотрите "
+                            + "environment и depends. Проверяйте такой мод запуском java -jar или в клиенте на тестовой машине.",
+                    NOT_LOADED_TITLE);
         }
 
         public static UnverifiedMod of(String modKind) {
