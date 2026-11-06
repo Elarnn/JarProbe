@@ -24,10 +24,12 @@ import java.util.Set;
  * @param minecraftEula     the text of the Minecraft EULA: only opened in the browser, never downloaded
  * @param hosts             the only hosts a download may go to; a redirect out of this set is refused
  * @param requireHttps      off only in the tests, where the fake source is plain http on localhost
+ * @param adoptiumAssets    prefix of the Adoptium API of Eclipse Temurin builds: «prefix + 21 + /hotspot?…»;
+ *                          null - Java is not downloaded
  */
 public record Sources(URI minecraftVersions, URI fabricGame, URI fabricLoaders, URI fabricInstallers,
                       URI forgePromotions, String forgeMaven, URI neoForgeVersions, String neoForgeMaven,
-                      URI minecraftEula, Set<String> hosts, boolean requireHttps) {
+                      URI minecraftEula, Set<String> hosts, boolean requireHttps, String adoptiumAssets) {
 
     /** The addresses of Mojang, FabricMC, MinecraftForge and NeoForged - the only ones JarProbe downloads from. */
     public static final Sources OFFICIAL = new Sources(
@@ -41,8 +43,21 @@ public record Sources(URI minecraftVersions, URI fabricGame, URI fabricLoaders, 
             "https://maven.neoforged.net/releases/net/neoforged/neoforge/",
             URI.create("https://aka.ms/MinecraftEULA"),
             Set.of("piston-meta.mojang.com", "meta.fabricmc.net", "maven.fabricmc.net",
-                    "maven.minecraftforge.net", "maven.neoforged.net"),
-            true);
+                    "maven.minecraftforge.net", "maven.neoforged.net",
+                    // Eclipse Temurin: the list of builds, the releases on GitHub they point to and the storage
+                    // GitHub redirects the download to.
+                    "api.adoptium.net", "github.com", "release-assets.githubusercontent.com",
+                    "objects.githubusercontent.com"),
+            true,
+            "https://api.adoptium.net/v3/assets/latest/");
+
+    /** Without a source of Java builds: the install of a server then needs a Java that is already on the machine. */
+    public Sources(URI minecraftVersions, URI fabricGame, URI fabricLoaders, URI fabricInstallers,
+                   URI forgePromotions, String forgeMaven, URI neoForgeVersions, String neoForgeMaven,
+                   URI minecraftEula, Set<String> hosts, boolean requireHttps) {
+        this(minecraftVersions, fabricGame, fabricLoaders, fabricInstallers, forgePromotions, forgeMaven,
+                neoForgeVersions, neoForgeMaven, minecraftEula, hosts, requireHttps, null);
+    }
 
     public Sources {
         hosts = Set.copyOf(hosts);

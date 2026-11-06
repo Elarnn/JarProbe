@@ -193,7 +193,34 @@ final class ServerRunner {
             throw new Unavailable("В шаблоне сервера " + info.dir().toAbsolutePath() + " нет eula.txt с eula=true: "
                     + "примите лицензию Minecraft в шаблоне сами, JarProbe её не принимает");
         }
-        return java(info, choice, mod, JavaRuntimes.discover());
+        return java(info, choice, mod, runtimes(info, mod, options, progress, detail),
+                options.installServer() && options.minecraftEulaAccepted());
+    }
+
+    /**
+     * The Javas of this machine. When none fits the server and the user allowed the install (and accepted the
+     * EULA), the official build of Temurin is downloaded first and the Javas are read again.
+     */
+    private JavaRuntimes runtimes(ServerTemplate.Info info, ModRequirements mod, Scan.Options options,
+                                  Consumer<Scan.Phase> progress, Consumer<String> detail)
+            throws Unavailable, InterruptedException {
+        JavaRuntimes runtimes = JavaRuntimes.discover(installer.javaDir());
+        if (!options.installServer() || !options.minecraftEulaAccepted() || info.minecraft() == null) {
+            return runtimes;
+        }
+        Optional<JavaRuntimes.Need> need = JavaRuntimes.needWithAgent(info.minecraft());
+        if (need.isEmpty() || runtimes.pick(need.get(), mod.java().range()).isPresent()) {
+            return runtimes;
+        }
+        progress.accept(Scan.Phase.SERVER_INSTALL);
+        detail.accept("Подходящей Java нет, скачиваю Eclipse Temurin");
+        try {
+            installer.installJava(need.get(), mod, detail);
+        } catch (IOException | RuntimeException e) {
+            throw new Unavailable("Серверу Minecraft " + info.minecraft() + " нужна " + need.get().label()
+                    + ", а скачать Java не удалось: " + e.getMessage(), mod.loader().officialSite());
+        }
+        return JavaRuntimes.discover(installer.javaDir());
     }
 
     /**
@@ -220,7 +247,7 @@ final class ServerRunner {
         detail.accept("Смотрю официальные списки версий " + mod.loader().title());
         InstallPlan plan;
         try {
-            plan = installer.plan(mod, library, JavaRuntimes.discover())
+            plan = installer.plan(mod, library, JavaRuntimes.discover(installer.javaDir()))
                     .orElseThrow(() -> new Unavailable(missing + ". В официальных списках версий нет сервера "
                             + mod.loader().title() + ", который подошёл бы требованиям мода и Java этой машины",
                             mod.loader().officialSite()));
@@ -263,8 +290,8 @@ final class ServerRunner {
      * The Java for the server: the one its Minecraft version needs and the agent loads in. A template whose
      * Minecraft version is unknown runs on the Java of JarProbe.
      */
-    private static Plan java(ServerTemplate.Info info, String choice, ModRequirements mod, JavaRuntimes runtimes)
-            throws Unavailable {
+    private static Plan java(ServerTemplate.Info info, String choice, ModRequirements mod, JavaRuntimes runtimes,
+                             boolean mayDownload) throws Unavailable {
         if (info.minecraft() == null) {
             int major = Runtime.version().feature();
             if (!mod.java().allows(Version.of(String.valueOf(major)))) {
@@ -290,7 +317,10 @@ final class ServerRunner {
                     + (mod.java().declared() ? ", мод требует Java " + mod.java().describe() : "")
                     + ", а подходящей Java на этой машине нет (найдены: "
                     + (found.isEmpty() ? "ни одной" : String.join(", ", found))
-                    + "). Установите её или укажите её папку в JAVA_HOME");
+                    + (mayDownload
+                    ? "). Скачать её не получилось: у Adoptium нет сборки для этой машины"
+                    : "). Установите её, укажите её папку в JAVA_HOME или разрешите JarProbe скачать Eclipse "
+                    + "Temurin сам: флаги --install-server --accept-minecraft-eula"));
         }
         JavaRuntimes.Install install = picked.get();
         String java = "Java " + install.major() + " (" + install.home().toAbsolutePath() + ")"

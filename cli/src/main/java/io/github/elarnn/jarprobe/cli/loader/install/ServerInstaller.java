@@ -17,7 +17,9 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -53,6 +55,8 @@ public final class ServerInstaller {
     private final Sources sources;
     private final Downloads downloads;
     private final ServerCatalog catalog;
+    private final JavaInstaller javaInstaller;
+    private final Path javaDir;
 
     /** The real one: the official lists and hosts. */
     public static ServerInstaller official() {
@@ -61,9 +65,16 @@ public final class ServerInstaller {
 
     /** @param sources only {@link Sources#OFFICIAL} in work; the tests pass a fake source on localhost */
     public ServerInstaller(Sources sources) {
+        this(sources, JavaRuntimes.managedDir());
+    }
+
+    /** @param javaDir where a Java that has to be downloaded is unpacked; the tests pass a folder of their own */
+    public ServerInstaller(Sources sources, Path javaDir) {
         this.sources = sources;
         this.downloads = new Downloads(sources);
         this.catalog = new ServerCatalog(sources, downloads);
+        this.javaInstaller = new JavaInstaller(sources);
+        this.javaDir = javaDir;
     }
 
     /**
@@ -77,6 +88,7 @@ public final class ServerInstaller {
     public Optional<InstallPlan> plan(ModRequirements mod, Path library, JavaRuntimes runtimes)
             throws IOException, InterruptedException {
         Path dir = library == null ? TemplateLibrary.defaultDir() : library;
+        Map<Integer, JavaDownload> offered = new HashMap<>();
         for (ServerCatalog.Option option : catalog.options(mod.loader())) {
             if (!mod.minecraft().allows(option.minecraft())) {
                 continue;
@@ -87,8 +99,20 @@ public final class ServerInstaller {
                 continue;
             }
             Optional<JavaRuntimes.Install> java = runtimes.pick(need.get(), mod.java().range());
-            if (java.isEmpty()) {
-                continue;
+            Path javaHome;
+            int javaMajor;
+            JavaDownload download = null;
+            if (java.isPresent()) {
+                javaHome = java.get().home();
+                javaMajor = java.get().major();
+            } else {
+                // No Java of this machine fits: the official build of Temurin is offered instead.
+                download = downloadable(need.get(), mod, offered);
+                if (download == null) {
+                    continue;
+                }
+                javaHome = download.target();
+                javaMajor = download.major();
             }
             for (Version loaderVersion : option.loaderVersions()) {
                 if (!mod.loaderVersion().allows(loaderVersion)) {
@@ -103,10 +127,53 @@ public final class ServerInstaller {
                     continue;
                 }
                 return Optional.of(new InstallPlan(mod.loader(), option.minecraft(), loaderVersion, installer, size,
-                        dir, java.get().home(), java.get().major(), sources.minecraftEula()));
+                        dir, javaHome, javaMajor, sources.minecraftEula(), download));
             }
         }
         return Optional.empty();
+    }
+
+    /** Where the Javas that were downloaded live: {@code JavaRuntimes.discover(javaDir())} finds them. */
+    public Path javaDir() {
+        return javaDir;
+    }
+
+    /**
+     * Downloads a Java for a server whose template is already there but whose Java is not. The user agreed to the
+     * install beforehand (the flags or the dialog), the rules are the same as for the server itself.
+     *
+     * @return the home of the Java; empty - the official source has no build that fits this machine and the mod
+     */
+    public Optional<Path> installJava(JavaRuntimes.Need need, ModRequirements mod, Consumer<String> progress)
+            throws IOException, InterruptedException {
+        JavaDownload download = downloadable(need, mod, new HashMap<>());
+        if (download == null) {
+            return Optional.empty();
+        }
+        if (JavaInstaller.installed(download)) {
+            return Optional.of(JavaInstaller.home(download.target()));
+        }
+        return Optional.of(javaInstaller.install(download, progress));
+    }
+
+    /**
+     * The Temurin build to download for this need: the version the server was made for first. Each major version is
+     * asked of the Adoptium API once per plan.
+     *
+     * @param offered what the API already said in this plan: major version to the answer (null - no build)
+     * @return null - nothing to download, or no source of Java builds
+     */
+    private JavaDownload downloadable(JavaRuntimes.Need need, ModRequirements mod, Map<Integer, JavaDownload> offered)
+            throws IOException, InterruptedException {
+        for (int major : JavaRuntimes.downloadable(need, mod.java().range())) {
+            if (!offered.containsKey(major)) {
+                offered.put(major, javaInstaller.plan(major, javaDir).orElse(null));
+            }
+            if (offered.get(major) != null) {
+                return offered.get(major);
+            }
+        }
+        return null;
     }
 
     /**
@@ -127,6 +194,12 @@ public final class ServerInstaller {
             throw new IOException("Папка " + target.toAbsolutePath() + " уже есть: удалите её или выберите "
                     + "другую библиотеку шаблонов");
         }
+        Path javaHome = plan.javaHome();
+        if (plan.javaDownload() != null) {
+            javaHome = JavaInstaller.installed(plan.javaDownload())
+                    ? JavaInstaller.home(plan.javaDownload().target())
+                    : javaInstaller.install(plan.javaDownload(), progress);
+        }
         Files.createDirectories(plan.library());
         // Until it is ready the server lies aside: only a finished template gets the name the library looks for.
         Path temp = plan.library().resolve(".jarprobe-install-" + plan.folderName());
@@ -139,7 +212,7 @@ public final class ServerInstaller {
             String sha1 = downloads.download(plan.installer(), installer, percent(plan, progress));
             downloads.verify(plan.installer(), sha1, downloads.publishedSha1(plan.installer()));
             progress.accept("Запускаю официальный установщик " + plan.title() + ": он скачает Minecraft и библиотеки");
-            run(plan, temp, installer, progress);
+            run(plan, javaHome, temp, installer, progress);
             // Someone else's installer is not kept and not copied into the runs. Right after it has run the
             // system may still hold the jar it was started from, so the deletion is a patient one.
             deleteTree(installer);
@@ -163,10 +236,10 @@ public final class ServerInstaller {
     }
 
     /** Runs the official installer and waits for it, telling what its console says. */
-    private static void run(InstallPlan plan, Path dir, Path installer, Consumer<String> progress)
+    private static void run(InstallPlan plan, Path javaHome, Path dir, Path installer, Consumer<String> progress)
             throws IOException, InterruptedException {
         List<String> command = new ArrayList<>(List.of(
-                JavaRuntimes.executable(plan.javaHome()).toString(), "-Djava.awt.headless=true",
+                JavaRuntimes.executable(javaHome).toString(), "-Djava.awt.headless=true",
                 "-jar", installer.toAbsolutePath().toString()));
         if (plan.loader() == LoaderType.FABRIC) {
             command.addAll(List.of("server", "-dir", dir.toAbsolutePath().toString(),
@@ -265,7 +338,7 @@ public final class ServerInstaller {
      * downloaded installer, the console of the installer - is held for a moment by the system or an antivirus, so
      * the deletion is retried: a broken template must not stay in the library because of that.
      */
-    private static void deleteTree(Path dir) throws IOException {
+    static void deleteTree(Path dir) throws IOException {
         IOException held = null;
         for (int attempt = 0; attempt < DELETE_ATTEMPTS; attempt++) {
             if (!Files.exists(dir)) {

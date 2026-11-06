@@ -78,6 +78,15 @@ public final class FakeSource implements AutoCloseable {
                 Set.of(InetAddress.getLoopbackAddress().getHostAddress()), false);
     }
 
+    /** The same, with a fake Adoptium API under /adoptium/: «/adoptium/21/hotspot» answers with the list of builds. */
+    public Sources sourcesWithJava() {
+        Sources plain = sources();
+        return new Sources(plain.minecraftVersions(), plain.fabricGame(), plain.fabricLoaders(),
+                plain.fabricInstallers(), plain.forgePromotions(), plain.forgeMaven(), plain.neoForgeVersions(),
+                plain.neoForgeMaven(), plain.minecraftEula(), plain.hosts(), plain.requireHttps(),
+                uri("/adoptium/").toString());
+    }
+
     public URI uri(String path) {
         return URI.create("http://" + InetAddress.getLoopbackAddress().getHostAddress() + ":"
                 + server.getAddress().getPort() + path);

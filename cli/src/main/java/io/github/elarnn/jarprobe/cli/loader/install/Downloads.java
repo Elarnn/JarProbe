@@ -98,8 +98,18 @@ final class Downloads {
      * @param progress how many bytes are already written, called as they arrive
      */
     String download(URI uri, Path target, LongConsumer progress) throws IOException, InterruptedException {
+        return download(uri, target, progress, "SHA-1");
+    }
+
+    /** The same, with the sha256 that the Adoptium API publishes for its archives. */
+    String downloadSha256(URI uri, Path target, LongConsumer progress) throws IOException, InterruptedException {
+        return download(uri, target, progress, "SHA-256");
+    }
+
+    private String download(URI uri, Path target, LongConsumer progress, String algorithm)
+            throws IOException, InterruptedException {
         HttpResponse<InputStream> response = send(uri, "GET");
-        MessageDigest sha1 = digest();
+        MessageDigest sha1 = digest(algorithm);
         long total = 0;
         try (InputStream in = response.body(); OutputStream out = Files.newOutputStream(target)) {
             byte[] buffer = new byte[64 * 1024];
@@ -118,6 +128,14 @@ final class Downloads {
             }
         }
         return HexFormat.of().formatHex(sha1.digest());
+    }
+
+    /** A checksum the API published (any algorithm) must match what was downloaded. */
+    void verifyHash(URI uri, String actual, String expected) throws IOException {
+        if (!expected.equalsIgnoreCase(actual)) {
+            throw new IOException("Скачанный файл " + uri + " не совпал с опубликованной контрольной суммой (ожидалась "
+                    + expected + ", получилась " + actual + "): установка отменена");
+        }
     }
 
     /** The hash the host publishes must match what was downloaded; where none is published there is nothing to check. */
@@ -186,11 +204,11 @@ final class Downloads {
         return client;
     }
 
-    private static MessageDigest digest() {
+    private static MessageDigest digest(String algorithm) {
         try {
-            return MessageDigest.getInstance("SHA-1");
+            return MessageDigest.getInstance(algorithm);
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-1 есть в любой JVM", e);
+            throw new IllegalStateException(algorithm + " есть в любой JVM", e);
         }
     }
 }

@@ -74,8 +74,34 @@ public final class JavaRuntimes {
         this.current = current == null ? null : canonical(current);
     }
 
+    /** The majors JarProbe can download itself (Eclipse Temurin LTS); the agent loads in 17 and newer only. */
+    public static final List<Integer> DOWNLOADABLE = List.of(17, 21, 25);
+
+    /** Where the Javas that JarProbe downloaded live: one folder per major version. */
+    public static Path managedDir() {
+        return Path.of(System.getProperty("user.home"), ".jarprobe", "java");
+    }
+
+    /**
+     * The majors worth downloading for this need, the one the server was made for first.
+     *
+     * @param allowed the mod's java requirement; null - none
+     */
+    public static List<Integer> downloadable(Need need, VersionRange allowed) {
+        return DOWNLOADABLE.stream()
+                .filter(need::accepts)
+                .filter(major -> allowed == null || allowed.matches(Version.of(String.valueOf(major))))
+                .sorted(Comparator.comparing((Integer major) -> major != need.preferred()).thenComparingInt(m -> m))
+                .toList();
+    }
+
     /** The Javas of this machine: the current one, JAVA_HOME and the usual installation folders. */
     public static JavaRuntimes discover() {
+        return discover(managedDir());
+    }
+
+    /** @param managed the folder of the Javas JarProbe downloaded; tests pass their own, never the real one */
+    public static JavaRuntimes discover(Path managed) {
         Path current = Path.of(System.getProperty("java.home"));
         List<Path> homes = new ArrayList<>();
         homes.add(current);
@@ -105,6 +131,15 @@ public final class JavaRuntimes {
             }
         }
         addChildren(homes, Path.of(System.getProperty("user.home"), ".jdks"));
+        addChildren(homes, managed);
+        // A macOS archive keeps the Java under Contents/Home.
+        if (Files.isDirectory(managed)) {
+            try (Stream<Path> children = Files.list(managed)) {
+                children.forEach(child -> homes.add(child.resolve("Contents").resolve("Home")));
+            } catch (IOException e) {
+                // Not readable - nothing from there.
+            }
+        }
         return new JavaRuntimes(homes, current);
     }
 

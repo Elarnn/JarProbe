@@ -31,7 +31,9 @@ public final class Main {
                                   взять этот шаблон вместо выбора из библиотеки; включает --server
               --install-server    если подходящего шаблона в библиотеке нет — скачать официальный установщик
                                   загрузчика (только с официальных хостов, только по https) и установить сервер
-                                  в библиотеку. Требует --accept-minecraft-eula; включает --server
+                                  в библиотеку. Если на машине нет подходящей Java, так же скачивается
+                                  Eclipse Temurin (в ~/.jarprobe/java). Требует --accept-minecraft-eula;
+                                  включает --server
               --accept-minecraft-eula
                                   вы принимаете лицензию Minecraft (https://aka.ms/MinecraftEULA). Без этого флага
                                   JarProbe ничего не скачивает и не создаёт eula.txt
@@ -47,6 +49,8 @@ public final class Main {
             Внимание: с --install-server JarProbe скачает официальный установщик загрузчика (только с
             официальных хостов Mojang, FabricMC, MinecraftForge и NeoForged, только по https, с проверкой
             опубликованного sha1) и запустит его — установщик сам докачает Minecraft и библиотеки.
+            Если подходящей Java нет, сначала будет скачан Eclipse Temurin (api.adoptium.net и GitHub,
+            проверка sha256) в ~/.jarprobe/java.
             Серверный jar Minecraft принадлежит Mojang и остаётся только в вашей библиотеке шаблонов.
             Лицензию Minecraft вы приняли флагом --accept-minecraft-eula: eula.txt создаётся только из-за него.
             """;
