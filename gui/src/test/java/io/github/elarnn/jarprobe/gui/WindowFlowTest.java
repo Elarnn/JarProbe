@@ -334,6 +334,55 @@ class WindowFlowTest {
     }
 
     @Test
+    void dockerModeRunsInTheSandboxAndHidesTheWarningAboutThisMachine() throws Exception {
+        HomeView home = fx(() -> {
+            HomeView view = new HomeView(path -> { });
+            inScene(view, 1000, 1100);
+            return view;
+        });
+        ToggleButton dockerMode = fx(() -> home.lookupAll(".toggle-button").stream()
+                .map(node -> (ToggleButton) node)
+                .filter(button -> button.getText().equals("В песочнице Docker"))
+                .findFirst().orElseThrow());
+        assertFalse(fx(() -> home.options().dockerSandbox()), "по умолчанию — обычный запуск");
+        assertTrue(fx(() -> home.lookup(".note-warning").isVisible()));
+
+        fx(() -> {
+            dockerMode.fire();
+            return null;
+        });
+        Scan.Options options = fx(home::options);
+        assertTrue(options.dockerSandbox());
+        assertFalse(options.viaServer());
+        assertFalse(options.dockerPullAllowed(), "образ скачивается только после отдельного согласия");
+        assertTrue(options.withDockerPull(true).dockerPullAllowed());
+        assertFalse(fx(() -> home.lookup(".note-warning").isVisible()),
+                "в песочнице jar не запускается на этой машине");
+        write("1d-home-docker-mode", fx(() -> home.getScene().snapshot(null)));
+
+        fx(() -> {
+            ((ToggleSwitch) home.lookup(".toggle-switch")).toggle();
+            return null;
+        });
+        assertFalse(fx(() -> home.options().dockerSandbox()), "без запуска нет и песочницы");
+    }
+
+    @Test
+    void theDockerPullDialogDownloadsNothingUntilAsked() throws Exception {
+        DockerPullDialog dialog = fx(() -> {
+            DockerPullDialog view = new DockerPullDialog("eclipse-temurin:21-jre");
+            inScene(view, 700, 400);
+            return view;
+        });
+        assertFalse(fx(dialog::confirmed));
+        fx(() -> {
+            dialog.pullButton().fire();
+            return null;
+        });
+        assertTrue(fx(dialog::confirmed));
+    }
+
+    @Test
     void theInstallDialogDownloadsNothingUntilTheEulaIsAccepted() throws Exception {
         // Only a plan on the screen: nothing is downloaded, no address of it is ever opened by the test.
         InstallPlan plan = new InstallPlan(LoaderType.FABRIC, Version.of("1.21.1"), Version.of("0.16.9"),

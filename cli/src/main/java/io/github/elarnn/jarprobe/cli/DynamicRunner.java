@@ -23,6 +23,8 @@ import java.util.jar.Manifest;
 final class DynamicRunner {
 
     private static final String DUMPS_DIR = "jarprobe-dumps";
+    static final String NO_MAIN_CLASS = "в манифесте нет Main-Class — jar не запускается командой java -jar "
+            + "(моды Fabric/Forge запускаются только внутри своего загрузчика)";
 
     /** dumpsDir - classes defined at runtime, for static analysis; null if there was no run. */
     record Result(ScanReport.Run run, List<Finding> findings, Path dumpsDir) {
@@ -55,8 +57,7 @@ final class DynamicRunner {
     Result run(Path target, Duration timeout, long timeShiftMillis, boolean hideVm)
             throws IOException, InterruptedException {
         if (mainClass(target) == null) {
-            return Result.skipped("в манифесте нет Main-Class — jar не запускается командой java -jar "
-                    + "(моды Fabric/Forge запускаются только внутри своего загрузчика)");
+            return Result.skipped(NO_MAIN_CLASS);
         }
         Path workDir = workRoot == null
                 ? Files.createTempDirectory("jarprobe-run-")

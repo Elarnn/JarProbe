@@ -45,10 +45,39 @@ public final class Scan {
      * @param minecraftEulaAccepted the user accepted the Minecraft EULA themselves (the checkbox of the dialog,
      *                        --accept-minecraft-eula in the CLI). Without it nothing is downloaded and no eula.txt
      *                        is created: JarProbe never accepts the licence on their behalf
+     * @param dockerSandbox   stage 18: run the jar in a Docker container instead of on this machine; when Docker is
+     *                        not available the jar is not run at all
+     * @param dockerPullAllowed the user allowed Docker to download the official image when it is missing
      */
     public record Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
                           boolean viaServer, Path serverTemplate, Path serverTemplates,
-                          boolean installServer, boolean minecraftEulaAccepted) {
+                          boolean installServer, boolean minecraftEulaAccepted,
+                          boolean dockerSandbox, boolean dockerPullAllowed) {
+
+        public Options {
+            if (dockerSandbox && viaServer) {
+                throw new IllegalArgumentException("Песочница Docker и запуск через сервер загрузчика не сочетаются");
+            }
+        }
+
+        /** Without the Docker sandbox. */
+        public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
+                       boolean viaServer, Path serverTemplate, Path serverTemplates,
+                       boolean installServer, boolean minecraftEulaAccepted) {
+            this(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, serverTemplates,
+                    installServer, minecraftEulaAccepted, false, false);
+        }
+
+        /** The run in the Docker sandbox (stage 18). */
+        public static Options docker(Duration timeout, Path workRoot, boolean hideVm, boolean pullAllowed) {
+            return new Options(timeout, false, workRoot, hideVm, false, null, null, false, false, true, pullAllowed);
+        }
+
+        /** The same options with the download of the Docker image allowed: the dialog of the window asked the user. */
+        public Options withDockerPull(boolean allowed) {
+            return new Options(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, serverTemplates,
+                    installServer, minecraftEulaAccepted, dockerSandbox, allowed);
+        }
 
         /** The server run from a prepared library, without the automatic install. */
         public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
@@ -65,7 +94,7 @@ public final class Scan {
         /** The same options with the automatic install allowed: the dialog of the window asked the user. */
         public Options withInstall(boolean eulaAccepted) {
             return new Options(timeout, staticOnly, workRoot, hideVm, true, serverTemplate, serverTemplates,
-                    true, eulaAccepted);
+                    true, eulaAccepted, false, false);
         }
 
         /** Without hiding the virtual machine: the default. */
@@ -120,14 +149,32 @@ public final class Scan {
     /** @param installer the source of server templates; the tests pass one that downloads from localhost */
     static ScanReport run(Path target, Options options, Consumer<Phase> progress, Consumer<String> detail,
                           ServerInstaller installer) throws IOException, InterruptedException {
+        return run(target, options, progress, detail, installer, DockerSandbox.system(options.workRoot()));
+    }
+
+    /** @param docker the Docker of the sandbox; the tests pass a fake docker command */
+    static ScanReport run(Path target, Options options, Consumer<Phase> progress, Consumer<String> detail,
+                          ServerInstaller installer, DockerSandbox docker) throws IOException, InterruptedException {
         progress.accept(Phase.STATIC_ANALYSIS);
         JarScanner scanner = JarScanner.withDefaultRules();
         List<Finding> staticFindings = new ArrayList<>(scanner.scan(target));
 
         DynamicRunner.Result result = null;
         ScanReport.ServerMode server = null;
+        ScanReport.Sandbox sandbox = null;
         if (options.staticOnly()) {
             result = DynamicRunner.Result.skipped("запуск отключён флагом --static-only");
+        } else if (options.dockerSandbox()) {
+            // No fallback here: a sandbox that is not there never becomes a run on this machine.
+            if (!DynamicRunner.hasMainClass(target)) {
+                result = DynamicRunner.Result.skipped(DynamicRunner.NO_MAIN_CLASS);
+            } else {
+                progress.accept(Phase.DYNAMIC_RUN);
+                DockerSandbox.Outcome outcome = docker.run(target, options.timeout(), options.hideVm(),
+                        options.dockerPullAllowed(), detail);
+                result = outcome.result();
+                sandbox = outcome.sandbox();
+            }
         } else {
             if (options.viaServer()) {
                 try {
@@ -164,6 +211,9 @@ public final class Scan {
 
         ScanReport.Target info = new ScanReport.Target(target.toAbsolutePath().toString(), Files.size(target), sha256(target));
         ScanReport.Run run = server == null ? result.run() : result.run().withServer(server);
+        if (sandbox != null) {
+            run = run.withSandbox(sandbox);
+        }
         // On a loader's server most of the events are the server's own start: only those with the mod on the stack count.
         Set<String> modClasses = run.ranOnServer() ? ServerNoise.classesOf(target) : null;
         return ReportBuilder.build(info, staticFindings, run, dynamicFindings,

@@ -36,6 +36,7 @@ final class HomeView extends ScrollPane {
     private final ToggleGroup modes = new ToggleGroup();
     private final ToggleButton ordinaryMode = new ToggleButton("Статика + динамика");
     private final ToggleButton serverMode = new ToggleButton("Через сервер загрузчика");
+    private final ToggleButton dockerMode = new ToggleButton("В песочнице Docker");
     private final TextField library = new TextField(TemplateLibrary.defaultDir().toString());
     private final TextField template = new TextField();
 
@@ -68,11 +69,15 @@ final class HomeView extends ScrollPane {
 
     /**
      * Parameters for Scan - the same as the CLI flags --static-only, --timeout, --hide-vm, --server-templates and
-     * --server-template.
+     * --server-template, --sandbox docker.
      */
     Scan.Options options() {
         int seconds = (int) timeouts.getSelectedToggle().getUserData();
         boolean run = !staticOnly.isSelected();
+        if (run && dockerMode.isSelected()) {
+            // The download of the image is asked for separately, right before the scan.
+            return Scan.Options.docker(Duration.ofSeconds(seconds), null, hideVm.isSelected(), false);
+        }
         return new Scan.Options(Duration.ofSeconds(seconds), staticOnly.isSelected(), null,
                 hideVm.isSelected() && run, serverMode.isSelected() && run, folder(template), folder(library));
     }
@@ -84,11 +89,13 @@ final class HomeView extends ScrollPane {
 
     /** Stage 17: the mod runs inside a copy of the user's loader server instead of java -jar. */
     private VBox modeCard() {
-        HBox segmented = new HBox(2, ordinaryMode, serverMode);
+        HBox segmented = new HBox(2, ordinaryMode, serverMode, dockerMode);
         segmented.getStyleClass().add("segmented");
         segmented.setMinWidth(Region.USE_PREF_SIZE);
+        segmented.setMaxWidth(Region.USE_PREF_SIZE);
         ordinaryMode.setToggleGroup(modes);
         serverMode.setToggleGroup(modes);
+        dockerMode.setToggleGroup(modes);
         ordinaryMode.setSelected(true);
         modes.selectedToggleProperty().addListener((obs, old, now) -> {
             if (now == null) {
@@ -104,8 +111,8 @@ final class HomeView extends ScrollPane {
                     .ifPresent(toggle -> toggle.setSelected(true));
         });
         Label title = Ui.label("Режим запуска", "option-title");
-        Region spacer = Ui.hSpacer();
-        HBox head = new HBox(14, title, spacer, segmented);
+        // Three modes do not fit next to the title in a narrow window: they go under it.
+        VBox head = new VBox(8, title, segmented);
         head.setAlignment(Pos.CENTER_LEFT);
 
         pathField(library, "Папка библиотеки шаблонов");
@@ -140,7 +147,21 @@ final class HomeView extends ScrollPane {
         server.visibleProperty().bind(serverMode.selectedProperty());
         server.managedProperty().bind(server.visibleProperty());
 
-        VBox card = new VBox(12, head, server);
+        Label dockerHint = Ui.wrapped("Jar запускается не на этой машине, а в контейнере Docker из "
+                + "официального образа eclipse-temurin:21-jre: без сети, система только для чтения, без привилегий, "
+                + "от непривилегированного пользователя, с лимитами памяти и процессов. В домашней папке контейнера "
+                + "лежат фейковые данные Discord, браузеров и лаунчера — попытки их прочитать видны в отчёте. "
+                + "Docker должен быть установлен и запущен; если его нет, jar не запускается вовсе. Образ "
+                + "скачивается только с вашего согласия.", "option-hint");
+        Label dockerCaution = Ui.wrapped("Контейнер использует ядро этой машины — изоляция сильная, но не "
+                + "абсолютная. Внутри Linux: поведение, рассчитанное только на Windows, может не проявиться.",
+                "option-warning");
+        dockerCaution.setGraphic(Icon.ALERT.node(16));
+        VBox docker = new VBox(8, dockerHint, dockerCaution);
+        docker.visibleProperty().bind(dockerMode.selectedProperty());
+        docker.managedProperty().bind(docker.visibleProperty());
+
+        VBox card = new VBox(12, head, server, docker);
         card.getStyleClass().addAll("card", "options");
         // Without a run there is no mode to choose.
         card.disableProperty().bind(staticOnly.selectedProperty());
@@ -235,7 +256,8 @@ final class HomeView extends ScrollPane {
         HBox note = new HBox(12, Icon.ALERT.node(20), text);
         note.getStyleClass().add("note-warning");
         note.setAlignment(Pos.CENTER_LEFT);
-        note.visibleProperty().bind(staticOnly.selectedProperty().not());
+        // In the Docker sandbox the jar does not run on this machine.
+        note.visibleProperty().bind(staticOnly.selectedProperty().not().and(dockerMode.selectedProperty().not()));
         note.managedProperty().bind(note.visibleProperty());
         return note;
     }

@@ -110,9 +110,10 @@ public record ScanReport(
      * @param vmHidden the run was made with the option "hide the virtual machine": the program got substituted
      *                 os.name, java.vm.name and java.vm.vendor, so the environment it observed was changed
      * @param server   non-null if the run through a loader server was requested (stage 17): how it went
+     * @param sandbox  non-null if the run in the Docker sandbox was requested (stage 18): how it went
      */
     public record Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
-                      long durationMillis, String workDir, boolean vmHidden, ServerMode server) {
+                      long durationMillis, String workDir, boolean vmHidden, ServerMode server, Sandbox sandbox) {
 
         public static final String VM_HIDDEN_TITLE = "Скрытие виртуальной машины: ВКЛЮЧЕНО";
         public static final String VM_HIDDEN_NOTE = "Агент подменял os.name, java.vm.name и java.vm.vendor для проверяемой "
@@ -128,13 +129,76 @@ public record ScanReport(
             this(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, null);
         }
 
+        public Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
+                   long durationMillis, String workDir, boolean vmHidden, ServerMode server) {
+            this(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server, null);
+        }
+
         /** The mod really ran inside its loader's server (and not java -jar after a fallback). */
         public boolean ranOnServer() {
             return executed && server != null && !server.fellBack();
         }
 
         Run withServer(ServerMode server) {
-            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server);
+            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server,
+                    sandbox);
+        }
+
+        Run withSandbox(Sandbox sandbox) {
+            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server,
+                    sandbox);
+        }
+    }
+
+    /**
+     * The run in the Docker sandbox (stage 18): the jar ran in a container without network, with a read-only system,
+     * without privileges and with fake personal data in its home folder. Or it did not run at all: a sandbox that was
+     * asked for and is not there never turns into a run on this machine.
+     *
+     * @param image         the image the container was made from: a fixed official one, never one from the input
+     * @param imageId       its id in the local Docker, so it is clear what exactly ran; null - not known
+     * @param dockerVersion the version of the Docker engine; null - Docker was not reached
+     * @param measures      the isolation the container had, in words
+     * @param refusedReason non-null if the sandbox was not available: then the jar was not started anywhere
+     */
+    public record Sandbox(String image, String imageId, String dockerVersion, List<String> measures,
+                          String refusedReason) {
+
+        public static final String TITLE = "Запуск в песочнице Docker";
+        public static final String REFUSED_TITLE = "Песочница Docker недоступна — jar не запускался";
+        public static final String LINUX_NOTE = "Внутри контейнера Linux: поведение, рассчитанное только на Windows "
+                + "(пути %APPDATA%, реестр, .exe), может не проявиться. В домашней папке контейнера лежали фейковые "
+                + "данные (Discord, браузеры, лаунчер Minecraft, SSH) — попытки их прочитать видны в находках.";
+
+        public Sandbox {
+            measures = measures == null ? List.of() : List.copyOf(measures);
+        }
+
+        static Sandbox refused(String image, String dockerVersion, String reason) {
+            return new Sandbox(image, null, dockerVersion, List.of(), reason);
+        }
+
+        public boolean refused() {
+            return refusedReason != null;
+        }
+
+        public String heading() {
+            return refused() ? REFUSED_TITLE : TITLE;
+        }
+
+        public String text() {
+            if (refused()) {
+                return refusedReason + ". Обычный запуск на этой машине не выполнялся: была запрошена песочница, "
+                        + "поэтому без неё jar не запускается. Результат опирается только на статический анализ.";
+            }
+            return "Контейнер из образа " + image + (imageId == null ? "" : " (" + shortId(imageId) + ")")
+                    + (dockerVersion == null ? "" : ", Docker " + dockerVersion) + ". Изоляция: "
+                    + String.join("; ", measures) + ". " + LINUX_NOTE;
+        }
+
+        private static String shortId(String id) {
+            String hex = id.startsWith("sha256:") ? id.substring("sha256:".length()) : id;
+            return "sha256:" + hex.substring(0, Math.min(12, hex.length()));
         }
     }
 

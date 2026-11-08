@@ -13,7 +13,7 @@ public final class Main {
             Использование:
               java -jar scanner.jar scan <файл.jar> [--timeout <секунд>] [--json <файл>] [--html <файл>] [--static-only] [--hide-vm]
                    [--server] [--server-templates <папка>] [--server-template <папка>]
-                   [--install-server --accept-minecraft-eula]
+                   [--install-server --accept-minecraft-eula] [--sandbox docker [--docker-pull]]
 
               --timeout <секунд>  сколько ждать завершения запущенного jar (по умолчанию 20, с сервером 300)
               --json <файл>       дополнительно сохранить отчёт в JSON
@@ -37,6 +37,13 @@ public final class Main {
               --accept-minecraft-eula
                                   вы принимаете лицензию Minecraft (https://aka.ms/MinecraftEULA). Без этого флага
                                   JarProbe ничего не скачивает и не создаёт eula.txt
+              --sandbox docker    запустить jar не на этом компьютере, а в контейнере Docker: без сети, система
+                                  только для чтения, без привилегий, от непривилегированного пользователя, с лимитами
+                                  памяти и процессов и с фейковыми личными данными в домашней папке. Docker должен
+                                  быть установлен и запущен; если его нет, jar не запускается вовсе.
+                                  Не сочетается с --server
+              --docker-pull       разрешить Docker скачать официальный образ eclipse-temurin:21-jre с Docker Hub,
+                                  если его ещё нет (около 100 МБ). Без флага JarProbe ничего не скачивает
             """;
 
     private static final String RUN_WARNING = """
@@ -53,6 +60,13 @@ public final class Main {
             проверка sha256) в ~/.jarprobe/java.
             Серверный jar Minecraft принадлежит Mojang и остаётся только в вашей библиотеке шаблонов.
             Лицензию Minecraft вы приняли флагом --accept-minecraft-eula: eula.txt создаётся только из-за него.
+            """;
+
+    private static final String SANDBOX_WARNING = """
+            Песочница Docker: jar запускается в контейнере без сети и без доступа к вашим файлам.
+            Контейнер использует ядро этой машины — это сильная, но не абсолютная изоляция; для
+            заведомо опасных файлов надёжнее виртуальная машина. Контейнер Linux: поведение,
+            рассчитанное только на Windows, может не проявиться.
             """;
 
     private static final String SERVER_WARNING = """
@@ -84,6 +98,8 @@ public final class Main {
         boolean viaServer = false;
         boolean staticOnly = false;
         boolean hideVm = false;
+        boolean docker = false;
+        boolean dockerPull = false;
         try {
             target = Path.of(args[1]);
             for (int i = 2; i < args.length; i++) {
@@ -98,6 +114,14 @@ public final class Main {
                     case "--server-template" -> serverTemplate = Path.of(value(args, ++i));
                     case "--install-server" -> installServer = true;
                     case "--accept-minecraft-eula" -> eulaAccepted = true;
+                    case "--sandbox" -> {
+                        String kind = value(args, ++i);
+                        if (!kind.equals("docker")) {
+                            throw new IllegalArgumentException("неизвестная песочница " + kind + " (есть только docker)");
+                        }
+                        docker = true;
+                    }
+                    case "--docker-pull" -> dockerPull = true;
                     default -> throw new IllegalArgumentException("неизвестный параметр " + args[i]);
                 }
             }
@@ -118,18 +142,29 @@ public final class Main {
                     + System.lineSeparator() + USAGE);
             return 1;
         }
+        if (dockerPull && !docker) {
+            print(err, "Ошибка: --docker-pull имеет смысл только с --sandbox docker" + System.lineSeparator() + USAGE);
+            return 1;
+        }
+        if (docker && (viaServer || staticOnly)) {
+            print(err, "Ошибка: --sandbox docker не сочетается с " + (staticOnly ? "--static-only" : "--server")
+                    + System.lineSeparator() + USAGE);
+            return 1;
+        }
         if (timeout == null) {
             timeout = viaServer ? Scan.DEFAULT_SERVER_TIMEOUT : Scan.DEFAULT_TIMEOUT;
         }
         if (!staticOnly) {
-            print(err, viaServer ? SERVER_WARNING : RUN_WARNING);
+            print(err, docker ? SANDBOX_WARNING : viaServer ? SERVER_WARNING : RUN_WARNING);
             if (installServer) {
                 print(err, INSTALL_WARNING);
             }
         }
 
         try {
-            Scan.Options options = new Scan.Options(timeout, staticOnly, null, hideVm, viaServer, serverTemplate,
+            Scan.Options options = docker
+                    ? Scan.Options.docker(timeout, null, hideVm, dockerPull)
+                    : new Scan.Options(timeout, staticOnly, null, hideVm, viaServer, serverTemplate,
                     serverTemplates, installServer, eulaAccepted);
             ScanReport report = Scan.run(target, options, phase -> {
             }, step -> print(err, step + System.lineSeparator()));
