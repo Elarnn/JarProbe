@@ -59,7 +59,9 @@ class AgentOutputTest {
         for (Finding file : files) {
             assertOrigin(file, "file.FileSample", "main");
         }
-        assertTrue(files.stream().anyMatch(f -> f.description().startsWith("Чтение файла") && f.description().endsWith("accounts.json")));
+        // Without lang= the descriptions are in English.
+        assertTrue(files.stream().anyMatch(f -> f.description().startsWith("Reading the file")
+                && f.description().endsWith("accounts.json")), files.toString());
     }
 
     @Test
@@ -148,7 +150,7 @@ class AgentOutputTest {
 
     @Test
     void hideVmLetsTheSampleRunToTheHarmlessAction() throws Exception {
-        List<Finding> findings = runSample("vm-check-sample", ",hideVm=1", "-Dos.name=Linux QEMU");
+        List<Finding> findings = runSample("vm-check-sample", ",hideVm=1,lang=ru", "-Dos.name=Linux QEMU");
 
         assertTrue(ofCategory(findings, Category.FILE).stream().anyMatch(f -> f.description().contains("jarprobe-vmcheck-")),
                 "с включённой опцией образец должен записать фейковый файл: " + findings);

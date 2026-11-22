@@ -46,7 +46,7 @@ public final class FindingJson {
             try {
                 findings.add(fromJson(line));
             } catch (IOException e) {
-                throw new IOException(file + ":" + (i + 1) + ": некорректная находка: " + e.getMessage(), e);
+                throw new IOException(file + ":" + (i + 1) + Lang.t(": invalid finding: ", ": некорректная находка: ") + e.getMessage(), e);
             }
         }
         return findings;

@@ -73,6 +73,8 @@ public final class JarProbeAgent {
             System.err.println("[jarprobe] output=" + options.output.toAbsolutePath());
         }
 
+        // The language of the event descriptions: the scanner passes lang=ru when its report is in Russian.
+        Recorder.setRussian(options.russian);
         // "Hide the virtual machine" (stage 13) is set before PropertyTransformer is installed, like the time shift.
         EnvironmentProbe.setHideVm(options.hideVm);
         if (options.hideVm) {
@@ -104,7 +106,7 @@ public final class JarProbeAgent {
     }
 
     /** Parsed agent arguments; child means a child JVM launched by the code under inspection. */
-    record Options(Path output, long timeShiftMillis, String trigger, boolean child, boolean hideVm) {
+    record Options(Path output, long timeShiftMillis, String trigger, boolean child, boolean hideVm, boolean russian) {
     }
 
     /** Path to the agent.jar the agent was started from; null if it could not be determined. */
@@ -133,12 +135,12 @@ public final class JarProbeAgent {
 
     /**
      * Agent arguments: key=value pairs separated by commas, for example
-     * output=&lt;path to the findings file&gt;,timeShift=&lt;time shift in ms&gt;,trigger=&lt;label&gt;,hideVm=1,child=1.
+     * output=&lt;path to the findings file&gt;,timeShift=&lt;time shift in ms&gt;,trigger=&lt;label&gt;,hideVm=1,lang=ru,child=1.
      * The agent adds child=1 to child JVMs itself. Paths containing commas are not supported (they do not occur in practice).
      */
     static Options parseOptions(String agentArgs) {
         if (agentArgs == null || agentArgs.isBlank()) {
-            return new Options(null, 0, null, false, false);
+            return new Options(null, 0, null, false, false, false);
         }
         Map<String, String> values = new LinkedHashMap<>();
         for (String token : agentArgs.split(",")) {
@@ -147,8 +149,8 @@ public final class JarProbeAgent {
             }
             int eq = token.indexOf('=');
             if (eq <= 0 || eq == token.length() - 1) {
-                throw new IllegalArgumentException("Неверный аргумент агента: \"" + token
-                        + "\". Ожидается key=value (output=..., timeShift=..., trigger=..., hideVm=1)");
+                throw new IllegalArgumentException("Invalid agent argument: \"" + token
+                        + "\". Expected key=value (output=..., timeShift=..., trigger=..., hideVm=1, lang=ru)");
             }
             values.put(token.substring(0, eq).trim(), token.substring(eq + 1).trim());
         }
@@ -157,6 +159,7 @@ public final class JarProbeAgent {
         String trigger = null;
         boolean child = false;
         boolean hideVm = false;
+        boolean russian = false;
         for (Map.Entry<String, String> entry : values.entrySet()) {
             switch (entry.getKey()) {
                 case "output" -> output = Path.of(entry.getValue());
@@ -164,10 +167,11 @@ public final class JarProbeAgent {
                 case "trigger" -> trigger = entry.getValue();
                 case "child" -> child = isEnabled(entry.getValue());
                 case "hideVm" -> hideVm = isEnabled(entry.getValue());
-                default -> throw new IllegalArgumentException("Неизвестный аргумент агента: " + entry.getKey());
+                case "lang" -> russian = entry.getValue().equalsIgnoreCase("ru");
+                default -> throw new IllegalArgumentException("Unknown agent argument: " + entry.getKey());
             }
         }
-        return new Options(output, timeShiftMillis, trigger, child, hideVm);
+        return new Options(output, timeShiftMillis, trigger, child, hideVm, russian);
     }
 
     private static boolean isEnabled(String value) {
@@ -178,7 +182,7 @@ public final class JarProbeAgent {
         try {
             return Long.parseLong(value);
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("timeShift должен быть целым числом миллисекунд: " + value);
+            throw new IllegalArgumentException("timeShift must be a whole number of milliseconds: " + value);
         }
     }
 
@@ -187,7 +191,7 @@ public final class JarProbeAgent {
         tempJar.toFile().deleteOnExit();
         try (InputStream in = JarProbeAgent.class.getResourceAsStream(BOOT_JAR_RESOURCE)) {
             if (in == null) {
-                throw new IOException("Не найден встроенный ресурс " + BOOT_JAR_RESOURCE);
+                throw new IOException("Built-in resource not found: " + BOOT_JAR_RESOURCE);
             }
             try (OutputStream out = Files.newOutputStream(tempJar)) {
                 in.transferTo(out);
@@ -203,7 +207,7 @@ public final class JarProbeAgent {
                     instrumentation.retransformClasses(loadedClass);
                 } catch (Throwable e) {
                     // A single failed retransformation (for example, VerifyError) must not bring down the whole agent.
-                    System.err.println("[jarprobe] не удалось пересобрать " + loadedClass.getName() + ": " + e);
+                    System.err.println("[jarprobe] could not retransform " + loadedClass.getName() + ": " + e);
                 }
             }
         }

@@ -53,6 +53,14 @@ class JarProbeAgentTest {
     }
 
     @Test
+    void descriptionsAreEnglishUnlessLangIsRu() {
+        assertFalse(JarProbeAgent.parseOptions("output=e.jsonl").russian());
+        assertTrue(JarProbeAgent.parseOptions("output=e.jsonl,lang=ru").russian());
+        assertTrue(JarProbeAgent.parseOptions("lang=RU").russian());
+        assertFalse(JarProbeAgent.parseOptions("lang=en").russian());
+    }
+
+    @Test
     void hideVmIsOffByDefaultAndReachesChildJvms() {
         assertFalse(JarProbeAgent.parseOptions("output=e.jsonl").hideVm());
         assertTrue(JarProbeAgent.parseOptions("output=e.jsonl,hideVm=1").hideVm());

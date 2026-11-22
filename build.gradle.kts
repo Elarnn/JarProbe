@@ -28,5 +28,7 @@ subprojects {
 
     tasks.withType<Test> {
         useJUnitPlatform()
+        // The program speaks English by default; the tests check the texts in Russian, and English separately.
+        systemProperty("jarprobe.lang", "ru")
     }
 }

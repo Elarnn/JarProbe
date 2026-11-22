@@ -82,6 +82,8 @@ public final class Recorder {
     private static volatile String agentMarker;
     private static volatile String ownJar;
     private static volatile String ownMainClass;
+    // The language of the descriptions (lang=ru of the agent); the scanner shows them as they are.
+    private static volatile boolean russian;
 
     private Recorder() {
     }
@@ -111,6 +113,14 @@ public final class Recorder {
                 ownMainClass = space < 0 ? command : command.substring(0, space);
             }
         }
+    }
+
+    public static void setRussian(boolean on) {
+        russian = on;
+    }
+
+    private static String text(String en, String ru) {
+        return russian ? ru : en;
     }
 
     /** Marks the following events as forced (forced method call, time shift); null - remove the label. */
@@ -151,7 +161,7 @@ public final class Recorder {
                 host = String.valueOf(address);
                 port = -1;
             }
-            emit("NETWORK_CONNECT", NETWORK, MEDIUM, "Сетевое подключение к " + host + ":" + port,
+            emit("NETWORK_CONNECT", NETWORK, MEDIUM, text("Network connection to ", "Сетевое подключение к ") + host + ":" + port,
                     List.of("impl=" + target.getClass().getName(), "host=" + host, "port=" + port),
                     applicationFrames(Thread.currentThread().getStackTrace()));
         } catch (RuntimeException e) {
@@ -209,14 +219,15 @@ public final class Recorder {
             StackTraceElement[] stack = Thread.currentThread().getStackTrace();
             if (isSelfRelaunch(builder, command)) {
                 report(stack, "SELF_RELAUNCH", PROCESS, HIGH,
-                        "Самоперезапуск в новой JVM: " + String.join(" ", command), List.of("command=" + command));
+                        text("Self-relaunch in a new JVM: ", "Самоперезапуск в новой JVM: ") + String.join(" ", command), List.of("command=" + command));
             } else {
                 report(stack, "PROCESS_START", PROCESS, HIGH,
-                        "Запуск процесса: " + String.join(" ", command), List.of("command=" + command));
+                        text("Process start: ", "Запуск процесса: ") + String.join(" ", command), List.of("command=" + command));
             }
             if (isProcessListing(command)) {
                 report(stack, "PROCESS_LIST", ANALYSIS_EVASION, HIGH,
-                        "Получение списка процессов (tasklist) — так ищут запущенные инструменты анализа",
+                        text("Listing the processes (tasklist) — this is how running analysis tools are looked for",
+                                "Получение списка процессов (tasklist) — так ищут запущенные инструменты анализа"),
                         List.of("command=" + command));
             }
             // The event is recorded with the command exactly as the code under inspection wrote it; the agent is added afterwards.
@@ -260,8 +271,9 @@ public final class Recorder {
             if (hidden) {
                 details.add("returned=" + returnedValue);
             }
-            emit("ENV_PROPERTY_READ", ANALYSIS_EVASION, LOW, "Проверка окружения: чтение " + key + " = " + realValue
-                    + (substituted ? " (код получил подменённое значение " + returnedValue + ")" : ""), details, frames);
+            emit("ENV_PROPERTY_READ", ANALYSIS_EVASION, LOW, text("Environment check: reading ", "Проверка окружения: чтение ") + key + " = "
+                    + realValue + (substituted ? text(" (the code got the substituted value ",
+                    " (код получил подменённое значение ") + returnedValue + ")" : ""), details, frames);
         } catch (RuntimeException e) {
             warn(e);
         } finally {
@@ -400,7 +412,7 @@ public final class Recorder {
         }
         try {
             String target = method.getDeclaringClass().getName() + "." + method.getName();
-            reportDirectCall("REFLECTION_INVOKE", "Вызов метода через рефлексию: " + target,
+            reportDirectCall("REFLECTION_INVOKE", text("Method call through reflection: ", "Вызов метода через рефлексию: ") + target,
                     List.of("target=" + target));
         } catch (RuntimeException e) {
             warn(e);
@@ -414,7 +426,7 @@ public final class Recorder {
             return;
         }
         try {
-            reportDirectCall("REFLECTION_FOR_NAME", "Загрузка класса по имени: " + name, List.of("name=" + name));
+            reportDirectCall("REFLECTION_FOR_NAME", text("Loading a class by name: ", "Загрузка класса по имени: ") + name, List.of("name=" + name));
         } catch (RuntimeException e) {
             warn(e);
         } finally {
@@ -428,10 +440,11 @@ public final class Recorder {
             return;
         }
         String description = switch (mode) {
-            case "READ" -> "Чтение файла " + path;
-            case "WRITE" -> "Запись в файл " + path;
-            case "READ_WRITE" -> "Открытие файла на чтение и запись " + path;
-            default -> "Открытие файла " + path;
+            case "READ" -> text("Reading the file ", "Чтение файла ") + path;
+            case "WRITE" -> text("Writing to the file ", "Запись в файл ") + path;
+            case "READ_WRITE" -> text("Opening the file for reading and writing ", "Открытие файла на чтение и запись ")
+                    + path;
+            default -> text("Opening the file ", "Открытие файла ") + path;
         };
         report(stack, "FILE_" + mode, FILE, LOW, description, List.of("path=" + path));
     }
@@ -470,8 +483,10 @@ public final class Recorder {
             return;
         }
         String via = hookedMethod(stack);
-        String description = (name == null ? "Определение класса без имени" : "Определение класса " + name)
-                + " в рантайме через " + via;
+        String description = russian
+                ? (name == null ? "Определение класса без имени" : "Определение класса " + name) + " в рантайме через " + via
+                : (name == null ? "Definition of a class without a name" : "Definition of the class " + name)
+                        + " at runtime through " + via;
         emit("CLASS_DEFINE", CLASS_LOADING, HIGH, description, List.of(
                 "name=" + (name == null ? "?" : name),
                 "loader=" + (loader == null ? "-" : loader.getClass().getName()),
@@ -532,7 +547,7 @@ public final class Recorder {
                     output.write((json + "\n").getBytes(StandardCharsets.UTF_8));
                     output.flush();
                 } catch (IOException e) {
-                    System.err.println("[jarprobe] не удалось записать находку: " + e);
+                    System.err.println("[jarprobe] could not write a finding: " + e);
                 }
             }
         }
@@ -685,7 +700,7 @@ public final class Recorder {
             Files.write(file, bytes);
             return file.toAbsolutePath().toString();
         } catch (IOException e) {
-            return "не сохранён (" + e.getMessage() + ")";
+            return text("not saved (", "не сохранён (") + e.getMessage() + ")";
         }
     }
 
@@ -703,6 +718,6 @@ public final class Recorder {
     }
 
     private static void warn(RuntimeException e) {
-        System.err.println("[jarprobe] ошибка рекордера: " + e);
+        System.err.println("[jarprobe] recorder error: " + e);
     }
 }
