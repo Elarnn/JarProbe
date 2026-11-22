@@ -126,16 +126,19 @@ final class HomeView extends ScrollPane {
         HBox templateRow = new HBox(10, template, chooseTemplate, reset);
         templateRow.setAlignment(Pos.CENTER_LEFT);
 
+        Label modsOnly = Ui.wrapped("Только для модов Minecraft — Fabric, Forge и NeoForge: мод запускается внутри "
+                + "настоящего сервера своего загрузчика. Плагины и обычные Java-программы так не проверяются — для них "
+                + "режим «Статика + динамика».", "option-title");
         Label hint = Ui.wrapped("Библиотека — папка с подготовленными серверами в подпапках вида "
                 + "<загрузчик>-<версия Minecraft>-<версия загрузчика>, например fabric-1.20.1-0.15.11. Для мода "
                 + "берётся самый новый шаблон, подходящий по его требованиям, и нужная этому Minecraft Java. "
-                + "JarProbe ничего не скачивает: сервер готовят официальным установщиком и принимают в нём EULA "
-                + "(eula=true). Шаблон не меняется и не запускается — мод запускается в его копии, копия удаляется "
-                + "после прогона. Загрузчик мода должен совпадать с загрузчиком шаблона.", "option-hint");
+                + "Если подходящего нет, JarProbe предложит установить сервер с официального сайта — только с "
+                + "вашего согласия. Шаблон не меняется и не запускается — мод запускается в его копии, копия "
+                + "удаляется после прогона. Загрузчик мода должен совпадать с загрузчиком шаблона.", "option-hint");
         Label caution = Ui.wrapped("Код мода реально выполнится на этой машине с правами пользователя: "
                 + "делайте такие проверки в виртуальной машине.", "option-warning");
         caution.setGraphic(Icon.ALERT.node(16));
-        VBox server = new VBox(8, Ui.label("Библиотека шаблонов", "option-hint"), libraryRow,
+        VBox server = new VBox(8, modsOnly, Ui.label("Библиотека шаблонов", "option-hint"), libraryRow,
                 Ui.label("Отдельный шаблон (необязательно)", "option-hint"), templateRow, hint, caution);
         server.visibleProperty().bind(serverMode.selectedProperty());
         server.managedProperty().bind(server.visibleProperty());
