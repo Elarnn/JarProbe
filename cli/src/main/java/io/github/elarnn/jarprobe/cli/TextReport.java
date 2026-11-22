@@ -87,9 +87,6 @@ final class TextReport {
         if (run.server() != null) {
             line(out, run.server().heading() + " — " + run.server().text());
         }
-        if (run.sandbox() != null) {
-            line(out, run.sandbox().heading() + " — " + run.sandbox().text());
-        }
         if (!run.executed()) {
             line(out, "Запуск: не выполнялся — " + run.skippedReason());
             return;
@@ -100,8 +97,7 @@ final class TextReport {
         if (run.vmHidden()) {
             line(out, ScanReport.Run.VM_HIDDEN_TITLE + " — " + ScanReport.Run.VM_HIDDEN_NOTE);
         }
-        line(out, "  вывод программы — output.log, находки агента — "
-                + (run.sandbox() != null ? "events/events.jsonl" : "events.jsonl") + ", дампы классов — "
+        line(out, "  вывод программы — output.log, находки агента — events.jsonl, дампы классов — "
                 + (run.ranOnServer() ? "jarprobe-dumps" : "cwd/jarprobe-dumps"));
     }
 

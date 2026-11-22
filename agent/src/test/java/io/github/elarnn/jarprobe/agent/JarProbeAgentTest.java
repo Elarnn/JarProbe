@@ -65,19 +65,6 @@ class JarProbeAgentTest {
     }
 
     @Test
-    void dumpsFolderIsOptionalAndReachesChildJvms() {
-        assertNull(JarProbeAgent.parseOptions("output=e.jsonl").dumps());
-        assertEquals(Path.of("C:\\Users\\Public\\jarprobe-run\\jarprobe-dumps"),
-                JarProbeAgent.parseOptions("output=e.jsonl,dumps=C:\\Users\\Public\\jarprobe-run\\jarprobe-dumps")
-                        .dumps());
-
-        Path jar = Path.of("C:\\tools\\agent.jar");
-        String args = "output=e.jsonl,dumps=d";
-        assertEquals("-javaagent:" + jar + "=" + args + ",child=1",
-                JarProbeAgent.childAgentSpec(jar, args, JarProbeAgent.parseOptions(args)));
-    }
-
-    @Test
     void unknownOrMalformedArgumentIsRejected() {
         assertThrows(IllegalArgumentException.class, () -> JarProbeAgent.parseOptions("ouput=events.jsonl"));
         assertThrows(IllegalArgumentException.class, () -> JarProbeAgent.parseOptions("output="));

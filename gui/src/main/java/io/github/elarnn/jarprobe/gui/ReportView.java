@@ -235,13 +235,6 @@ final class ReportView extends ScrollPane {
                 text.getChildren().add(actions);
             }
         }
-        if (run.sandbox() != null) {
-            // Where the jar ran - or that it did not run at all - is always visible.
-            Label sandbox = Ui.wrapped(run.sandbox().heading() + " — " + run.sandbox().text(),
-                    run.sandbox().refused() ? "option-warning" : "run-summary");
-            sandbox.setGraphic((run.sandbox().refused() ? Icon.ALERT : Icon.SHIELD).node(16));
-            text.getChildren().add(sandbox);
-        }
         if (run.vmHidden()) {
             // Enabling the option is always visible in the report: the program observed a changed environment.
             Label hidden = Ui.wrapped(ScanReport.Run.VM_HIDDEN_TITLE + " — " + ScanReport.Run.VM_HIDDEN_NOTE,

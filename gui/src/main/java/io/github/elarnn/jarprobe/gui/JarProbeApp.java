@@ -1,6 +1,5 @@
 package io.github.elarnn.jarprobe.gui;
 
-import io.github.elarnn.jarprobe.cli.DockerSandbox;
 import io.github.elarnn.jarprobe.cli.HtmlReport;
 import io.github.elarnn.jarprobe.cli.JsonReport;
 import io.github.elarnn.jarprobe.cli.Scan;
@@ -117,15 +116,12 @@ public final class JarProbeApp extends Application {
         window.setY(screen.getMinY() + (screen.getHeight() - window.getHeight()) / 2);
     }
 
-    /**
-     * Closing the window during a scan: we stop the launched jar rather than leaving it alive. A clone of VirtualBox
-     * takes a while to power off and to be deleted, hence the long wait.
-     */
+    /** Closing the window during a scan: we stop the launched jar rather than leaving it alive. */
     @Override
     public void stop() throws InterruptedException {
         if (running != null) {
             running.cancel(true);
-            runningThread.join(60_000);
+            runningThread.join(10_000);
         }
     }
 
@@ -152,17 +148,10 @@ public final class JarProbeApp extends Application {
     }
 
     void startScan(Path jar) {
-        String missing = home.virtualBoxMissing();
-        if (missing != null) {
-            toast(Icon.ALERT, missing, true);
-            return;
-        }
         Scan.Options options = home.options();
         if (wantsServerInstall(options)) {
             // Stage 17c: ask about the missing server BEFORE the scan, not after it - a scan without the server run is useless.
             offerInstall(jar, options);
-        } else if (options.dockerSandbox() && !options.dockerPullAllowed()) {
-            offerDockerPull(jar, options);
         } else {
             startScan(jar, options);
         }
@@ -263,37 +252,6 @@ public final class JarProbeApp extends Application {
         planning = true;
         toast(Icon.GLOBE, "Проверяю, есть ли в библиотеке сервер под этот мод…", false);
         Thread thread = new Thread(task, "jarprobe-install-plan");
-        thread.setDaemon(true);
-        thread.start();
-    }
-
-    /**
-     * Stage 18, before the scan: Docker is running but has no image for the sandbox - the user decides whether Docker
-     * downloads it. Docker missing or stopped is not asked about: the report says so, and the jar does not run.
-     */
-    private void offerDockerPull(Path jar, Scan.Options options) {
-        if (planning) {
-            return;
-        }
-        DockerSandbox docker = DockerSandbox.system(options.workRoot());
-        Task<Boolean> task = new Task<>() {
-            @Override
-            protected Boolean call() throws Exception {
-                return docker.status().available() && docker.imageId().isEmpty();
-            }
-        };
-        task.setOnSucceeded(e -> {
-            planning = false;
-            boolean pull = task.getValue() && DockerPullDialog.show(stage, docker.image());
-            startScan(jar, pull ? options.withDockerPull(true) : options);
-        });
-        task.setOnFailed(e -> {
-            planning = false;
-            startScan(jar, options);
-        });
-        planning = true;
-        toast(Icon.INFO, "Проверяю Docker…", false);
-        Thread thread = new Thread(task, "jarprobe-docker-check");
         thread.setDaemon(true);
         thread.start();
     }

@@ -138,10 +138,6 @@ public final class HtmlReport {
             }
             html.append("<br>");
         }
-        if (run.sandbox() != null) {
-            html.append("<strong class=\"vm-hidden\">").append(escape(run.sandbox().heading()))
-                    .append("</strong> &mdash; ").append(escape(run.sandbox().text())).append("<br>");
-        }
         if (!run.executed()) {
             html.append("Не выполнялся — ").append(escape(run.skippedReason()));
         } else {

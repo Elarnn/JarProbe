@@ -22,7 +22,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.Labeled;
 import javafx.scene.control.ScrollBar;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
@@ -308,7 +307,7 @@ class WindowFlowTest {
         });
         ToggleButton serverMode = fx(() -> home.lookupAll(".toggle-button").stream()
                 .map(node -> (ToggleButton) node)
-                .filter(button -> button.getText().equals("Сервер загрузчика"))
+                .filter(button -> button.getText().equals("Через сервер загрузчика"))
                 .findFirst().orElseThrow());
         assertFalse(fx(() -> home.options().viaServer()), "по умолчанию — старый режим");
         assertFalse(fx(() -> buttonIn(home, "Выбрать папку").getParent().getParent().isVisible()),
@@ -332,111 +331,6 @@ class WindowFlowTest {
             return null;
         });
         assertFalse(fx(() -> home.options().viaServer()));
-    }
-
-    @Test
-    void dockerModeRunsInTheSandboxAndHidesTheWarningAboutThisMachine() throws Exception {
-        HomeView home = fx(() -> {
-            HomeView view = new HomeView(path -> { });
-            inScene(view, 1000, 1100);
-            return view;
-        });
-        ToggleButton dockerMode = fx(() -> home.lookupAll(".toggle-button").stream()
-                .map(node -> (ToggleButton) node)
-                .filter(button -> button.getText().equals("Docker"))
-                .findFirst().orElseThrow());
-        assertFalse(fx(() -> home.options().dockerSandbox()), "по умолчанию — обычный запуск");
-        assertTrue(fx(() -> home.lookup(".note-warning").isVisible()));
-
-        fx(() -> {
-            dockerMode.fire();
-            return null;
-        });
-        Scan.Options options = fx(home::options);
-        assertTrue(options.dockerSandbox());
-        assertFalse(options.viaServer());
-        assertFalse(options.dockerPullAllowed(), "образ скачивается только после отдельного согласия");
-        assertTrue(options.withDockerPull(true).dockerPullAllowed());
-        assertFalse(fx(() -> home.lookup(".note-warning").isVisible()),
-                "в песочнице jar не запускается на этой машине");
-        write("1d-home-docker-mode", fx(() -> home.getScene().snapshot(null)));
-
-        fx(() -> {
-            ((ToggleSwitch) home.lookup(".toggle-switch")).toggle();
-            return null;
-        });
-        assertFalse(fx(() -> home.options().dockerSandbox()), "без запуска нет и песочницы");
-    }
-
-    @Test
-    void virtualBoxModeNeedsTheMachineAndTheUserAndHidesTheWarningAboutThisMachine() throws Exception {
-        HomeView home = fx(() -> {
-            HomeView view = new HomeView(path -> { });
-            inScene(view, 1000, 1200);
-            return view;
-        });
-        ToggleButton virtualBoxMode = fx(() -> home.lookupAll(".toggle-button").stream()
-                .map(node -> (ToggleButton) node)
-                .filter(button -> button.getText().equals("VirtualBox"))
-                .findFirst().orElseThrow());
-        assertNull(fx(() -> home.options().virtualBox()), "по умолчанию — обычный запуск");
-        assertNull(fx(home::virtualBoxMissing), "в другом режиме машина не нужна");
-
-        fx(() -> {
-            virtualBoxMode.fire();
-            return null;
-        });
-        assertEquals("Укажите машину VirtualBox, в клоне которой запускать jar", fx(home::virtualBoxMissing));
-        List<TextField> fields = fx(() -> home.lookupAll(".text-field").stream()
-                .filter(Node::isVisible)
-                .filter(node -> node instanceof TextField field && field.isEditable())
-                .map(node -> (TextField) node)
-                .toList());
-        assertEquals(4, fields.size(), "машина, снимок, пользователь, пароль");
-        fx(() -> {
-            fields.get(0).setText("Win11 sandbox");
-            return null;
-        });
-        assertEquals("Укажите пользователя гостя VirtualBox", fx(home::virtualBoxMissing));
-        fx(() -> {
-            fields.get(2).setText("tester");
-            fields.get(3).setText("secret");
-            return null;
-        });
-        assertNull(fx(home::virtualBoxMissing));
-        Scan.Options options = fx(home::options);
-        assertEquals("Win11 sandbox", options.virtualBox().name());
-        assertNull(options.virtualBox().snapshot(), "снимок не задан — берётся текущий");
-        assertEquals("tester", options.virtualBox().user());
-        assertEquals("secret", options.virtualBox().password());
-        assertFalse(options.virtualBox().toString().contains("secret"), "пароль не попадает в строки");
-        assertFalse(options.dockerSandbox());
-        assertFalse(options.viaServer());
-        assertFalse(fx(() -> home.lookup(".note-warning").isVisible()),
-                "в песочнице jar не запускается на этой машине");
-        write("1e-home-virtualbox-mode", fx(() -> home.getScene().snapshot(null)));
-
-        fx(() -> {
-            ((ToggleSwitch) home.lookup(".toggle-switch")).toggle();
-            return null;
-        });
-        assertNull(fx(() -> home.options().virtualBox()), "без запуска нет и песочницы");
-        assertNull(fx(home::virtualBoxMissing));
-    }
-
-    @Test
-    void theDockerPullDialogDownloadsNothingUntilAsked() throws Exception {
-        DockerPullDialog dialog = fx(() -> {
-            DockerPullDialog view = new DockerPullDialog("eclipse-temurin:21-jre");
-            inScene(view, 700, 400);
-            return view;
-        });
-        assertFalse(fx(dialog::confirmed));
-        fx(() -> {
-            dialog.pullButton().fire();
-            return null;
-        });
-        assertTrue(fx(dialog::confirmed));
     }
 
     @Test
