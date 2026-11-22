@@ -435,8 +435,8 @@ public final class VirtualBoxSandbox {
             boolean noVtx = said.contains("VERR_VMX") || said.contains("VERR_SVM") || said.contains("VT-x")
                     || said.contains("AMD-V");
             throw new Refusal("VirtualBox не запустил клон: " + said + (noVtx ? ". Процессору недоступна "
-                    + "аппаратная виртуализация: если JarProbe сам работает в виртуальной машине, включите в ней "
-                    + "вложенную виртуализацию (nested VT-x/AMD-V)" : ""));
+                    + "аппаратная виртуализация: включите VT-x/AMD-V в настройках BIOS/UEFI (а если JarProbe "
+                    + "запущен в виртуальной машине — вложенную виртуализацию)" : ""));
         }
         detail.accept("Жду, пока гость загрузится и ответит через Guest Additions");
         String home = waitForGuest(guest);

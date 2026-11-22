@@ -216,8 +216,7 @@ final class HomeView extends ScrollPane {
                 + "скачивает; если VirtualBox или машина недоступны, jar не запускается вовсе. Пароль не попадает "
                 + "ни в командную строку, ни в отчёт.", "option-hint");
         Label caution = Ui.wrapped("Не держите в этой машине настоящих учётных записей и данных. Машина VirtualBox "
-                + "узнаваема изнутри — код, проверяющий окружение, может затаиться. Если JarProbe сам работает в "
-                + "виртуальной машине, для VirtualBox нужна вложенная виртуализация.", "option-warning");
+                + "узнаваема изнутри — код, проверяющий окружение, может затаиться.", "option-warning");
         caution.setGraphic(Icon.ALERT.node(16));
         VBox pane = new VBox(8, machineRow, userRow, hint, caution);
         pane.visibleProperty().bind(virtualBoxMode.selectedProperty());
