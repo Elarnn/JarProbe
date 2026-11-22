@@ -68,9 +68,9 @@ class DockerSandboxTest {
         ScanReport.Sandbox sandbox = run.sandbox();
         assertNotNull(sandbox);
         assertFalse(sandbox.refused());
-        assertEquals(DockerSandbox.IMAGE, sandbox.image());
-        assertEquals(IMAGE_ID, sandbox.imageId());
-        assertEquals("27.3.1", sandbox.dockerVersion());
+        assertEquals(DockerSandbox.IMAGE, sandbox.source());
+        assertEquals(IMAGE_ID, sandbox.sourceId());
+        assertEquals("27.3.1", sandbox.version());
         assertTrue(TextReport.render(report).contains("FAKE-DISCORD-READ"), "находка агента из контейнера в отчёте");
 
         String docker = call("run");
@@ -103,10 +103,10 @@ class DockerSandboxTest {
         assertFalse(calls().stream().anyMatch(line -> line.startsWith("pull")), "образ уже есть — ничего не скачано");
 
         String text = TextReport.render(report);
-        assertTrue(text.contains(ScanReport.Sandbox.TITLE), text);
+        assertTrue(text.contains(ScanReport.Sandbox.Kind.DOCKER.title()), text);
         assertTrue(text.contains("сети нет"), text);
         assertTrue(text.contains("events/events.jsonl"), text);
-        assertTrue(HtmlReport.render(report).contains(ScanReport.Sandbox.TITLE));
+        assertTrue(HtmlReport.render(report).contains(ScanReport.Sandbox.Kind.DOCKER.title()));
     }
 
     @Test
@@ -124,7 +124,7 @@ class DockerSandboxTest {
                 ".minecraft/launcher_accounts.json", ".ssh/id_ed25519")) {
             Path file = home.resolve(bait);
             assertTrue(Files.isRegularFile(file), bait);
-            assertTrue(Files.readString(file, StandardCharsets.UTF_8).contains(DockerSandbox.FakeHome.MARKER), bait);
+            assertTrue(Files.readString(file, StandardCharsets.UTF_8).contains(FakeHome.MARKER), bait);
         }
         String docker = call("run");
         assertTrue(docker.contains("APPDATA=/home/sandbox/AppData/Roaming"), docker);
@@ -146,7 +146,7 @@ class DockerSandboxTest {
             assertEquals(0, left.count(), "без песочницы нет и папки запуска");
         }
         String text = TextReport.render(report);
-        assertTrue(text.contains(ScanReport.Sandbox.REFUSED_TITLE), text);
+        assertTrue(text.contains(ScanReport.Sandbox.Kind.DOCKER.refusedTitle()), text);
         assertTrue(text.contains("Обычный запуск на этой машине не выполнялся"), text);
     }
 

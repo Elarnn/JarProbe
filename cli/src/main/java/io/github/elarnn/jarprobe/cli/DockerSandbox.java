@@ -1,8 +1,6 @@
 package io.github.elarnn.jarprobe.cli;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -123,9 +121,10 @@ public final class DockerSandbox {
     public Status status() throws InterruptedException {
         String failure = null;
         for (List<String> command : candidates) {
-            Exec version;
+            ExternalCommand.Result version;
             try {
-                version = exec(command, List.of("version", "--format", "{{.Server.Version}}|{{.Server.Os}}"), QUICK);
+                version = ExternalCommand.run(command, List.of("version", "--format", "{{.Server.Version}}|{{.Server.Os}}"),
+                        QUICK);
             } catch (IOException e) {
                 // Not this one: the next place is tried.
                 continue;
@@ -140,7 +139,7 @@ public final class DockerSandbox {
                 }
                 return new Status(State.AVAILABLE, answer[0].strip(), null);
             }
-            failure = lastLines(version.output(), 3);
+            failure = ExternalCommand.lastLines(version.output(), 3);
             break;
         }
         if (docker == null) {
@@ -160,7 +159,7 @@ public final class DockerSandbox {
             return Optional.empty();
         }
         try {
-            Exec inspect = exec(docker, List.of("image", "inspect", "--format", "{{.Id}}", image), QUICK);
+            ExternalCommand.Result inspect = ExternalCommand.run(docker, List.of("image", "inspect", "--format", "{{.Id}}", image), QUICK);
             String id = inspect.output().strip();
             return inspect.code() == 0 && !id.isEmpty() && !id.contains("\n") ? Optional.of(id) : Optional.empty();
         } catch (IOException e) {
@@ -192,11 +191,12 @@ public final class DockerSandbox {
                         + "скачает официальный образ Eclipse Temurin с Docker Hub, около 100 МБ");
             }
             detail.accept("Docker скачивает образ " + image + " с Docker Hub");
-            Exec pull = exec(docker, List.of("pull", image), PULL, line -> detail.accept("Docker: " + line));
+            ExternalCommand.Result pull = ExternalCommand.run(docker, List.of("pull", image), PULL,
+                    line -> detail.accept("Docker: " + line));
             id = imageId();
             if (pull.code() != 0 || id.isEmpty()) {
                 return refused(status.version(), "Docker не скачал образ " + image + ": "
-                        + lastLines(pull.output(), 3));
+                        + ExternalCommand.lastLines(pull.output(), 3));
             }
         }
 
@@ -254,11 +254,12 @@ public final class DockerSandbox {
         long durationMillis = Duration.ofNanos(System.nanoTime() - start).toMillis();
         if (exitCode != null && exitCode == DOCKER_FAILED && !Files.exists(events)) {
             return refused(status.version(), "Docker не смог запустить контейнер: "
-                    + lastLines(Files.readString(log, StandardCharsets.UTF_8), 3));
+                    + ExternalCommand.lastLines(Files.readString(log, StandardCharsets.UTF_8), 3));
         }
         ScanReport.Run run = new ScanReport.Run(true, null, exitCode, timedOut, durationMillis,
                 workDir.toAbsolutePath().toString(), hideVm);
-        ScanReport.Sandbox sandbox = new ScanReport.Sandbox(image, id.get(), status.version(), MEASURES, null);
+        ScanReport.Sandbox sandbox = new ScanReport.Sandbox(ScanReport.Sandbox.Kind.DOCKER, image, id.get(),
+                status.version(), MEASURES, null, null);
         return new Outcome(new DynamicRunner.Result(run, AgentEvents.read(events), programDir.resolve(DUMPS_DIR)),
                 sandbox);
     }
@@ -332,103 +333,14 @@ public final class DockerSandbox {
 
     private Outcome refused(String version, String reason) {
         DynamicRunner.Result result = DynamicRunner.Result.skipped("была запрошена песочница Docker, а она недоступна");
-        return new Outcome(result, ScanReport.Sandbox.refused(image, version, reason));
+        return new Outcome(result, ScanReport.Sandbox.refused(ScanReport.Sandbox.Kind.DOCKER, image, version, reason));
     }
 
     private void quietly(List<String> args) throws InterruptedException {
         try {
-            exec(docker, args, QUICK);
+            ExternalCommand.run(docker, args, QUICK);
         } catch (IOException e) {
             // Docker went away: there is nothing left to stop.
-        }
-    }
-
-    record Exec(int code, String output) {
-    }
-
-    private static Exec exec(List<String> command, List<String> args, Duration timeout)
-            throws IOException, InterruptedException {
-        return exec(command, args, timeout, line -> { });
-    }
-
-    /** Runs a docker command and reads what it says; one that hangs is stopped after the timeout. */
-    private static Exec exec(List<String> command, List<String> args, Duration timeout, Consumer<String> lines)
-            throws IOException, InterruptedException {
-        List<String> full = new ArrayList<>(command);
-        full.addAll(args);
-        Process process = new ProcessBuilder(full).redirectErrorStream(true).start();
-        process.getOutputStream().close();
-        StringBuilder output = new StringBuilder();
-        Thread reader = Thread.ofVirtual().start(() -> {
-            try (BufferedReader in = new BufferedReader(
-                    new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
-                for (String line = in.readLine(); line != null; line = in.readLine()) {
-                    synchronized (output) {
-                        output.append(line).append('\n');
-                    }
-                    if (!line.isBlank()) {
-                        lines.accept(line.strip());
-                    }
-                }
-            } catch (IOException e) {
-                // The process ended or was stopped: what was read is enough.
-            }
-        });
-        try {
-            if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-                process.destroyForcibly();
-                reader.join(1000);
-                synchronized (output) {
-                    return new Exec(-1, output + "\n(docker не ответил за " + timeout.toSeconds() + " с)");
-                }
-            }
-        } finally {
-            if (process.isAlive()) {
-                process.destroyForcibly();
-            }
-        }
-        reader.join(5000);
-        synchronized (output) {
-            return new Exec(process.exitValue(), output.toString());
-        }
-    }
-
-    private static String lastLines(String text, int count) {
-        List<String> lines = text.lines().map(String::strip).filter(line -> !line.isEmpty()).toList();
-        return String.join(" ", lines.subList(Math.max(0, lines.size() - count), lines.size()));
-    }
-
-    /**
-     * The home folder of the container: fake personal data under the names stealers look for. Nothing of the real
-     * machine is copied - every file is made here and says that it is fake.
-     */
-    static final class FakeHome {
-
-        static final String MARKER = "JARPROBE-FAKE";
-
-        private FakeHome() {
-        }
-
-        static void create(Path home) throws IOException {
-            String token = MARKER + "-DISCORD-TOKEN-not-a-real-token";
-            write(home, ".config/discord/Local Storage/leveldb/000005.ldb", "_https://discord.com\u0000token\"" + token + "\"");
-            write(home, "AppData/Roaming/discord/Local Storage/leveldb/000005.ldb", "_https://discord.com\u0000token\"" + token + "\"");
-            write(home, ".config/google-chrome/Default/Login Data", MARKER + " fake Chromium login database");
-            write(home, ".config/google-chrome/Local State", "{\"os_crypt\":{\"encrypted_key\":\"" + MARKER + "\"}}");
-            write(home, "AppData/Local/Google/Chrome/User Data/Default/Login Data", MARKER + " fake Chromium login database");
-            write(home, "AppData/Local/Google/Chrome/User Data/Local State", "{\"os_crypt\":{\"encrypted_key\":\"" + MARKER + "\"}}");
-            write(home, ".mozilla/firefox/jarprobe.default-release/logins.json", "{\"logins\":[],\"note\":\"" + MARKER + "\"}");
-            write(home, ".minecraft/launcher_accounts.json", "{\"accounts\":{},\"note\":\"" + MARKER + "\"}");
-            write(home, "AppData/Roaming/.minecraft/launcher_accounts.json", "{\"accounts\":{},\"note\":\"" + MARKER + "\"}");
-            write(home, ".ssh/id_ed25519", "-----BEGIN " + MARKER + " KEY-----\nnot a key\n-----END " + MARKER + " KEY-----\n");
-            write(home, "README-JARPROBE.txt", "Это фейковая домашняя папка песочницы JarProbe: все файлы здесь "
-                    + "поддельные, настоящих данных в ней нет.\n");
-        }
-
-        private static void write(Path home, String relative, String content) throws IOException {
-            Path file = home.resolve(relative);
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, content, StandardCharsets.UTF_8);
         }
     }
 }

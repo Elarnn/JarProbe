@@ -149,6 +149,9 @@ final class ProgressView extends StackPane {
             case SERVER_INSTALL -> "официальный установщик загрузчика — если подходящего шаблона нет";
             case DYNAMIC_RUN -> options.dockerSandbox()
                     ? "контейнер Docker без сети, таймаут " + options.timeout().toSeconds() + " с: файлы, процессы"
+                    : options.virtualBox() != null
+                    ? "клон машины VirtualBox без сети, таймаут " + options.timeout().toSeconds()
+                            + " с: загрузка гостя занимает до нескольких минут"
                     : "отдельная JVM, таймаут " + options.timeout().toSeconds() + " с: сеть, файлы, процессы";
             case DUMPS_ANALYSIS -> "статический анализ классов, определённых на лету";
             case REPORT -> "связь находок по классу и методу";

@@ -1,10 +1,12 @@
 package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.Scan;
+import io.github.elarnn.jarprobe.cli.VirtualBoxSandbox;
 import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
@@ -35,10 +37,15 @@ final class HomeView extends ScrollPane {
     private final ToggleGroup timeouts = new ToggleGroup();
     private final ToggleGroup modes = new ToggleGroup();
     private final ToggleButton ordinaryMode = new ToggleButton("Статика + динамика");
-    private final ToggleButton serverMode = new ToggleButton("Через сервер загрузчика");
-    private final ToggleButton dockerMode = new ToggleButton("В песочнице Docker");
+    private final ToggleButton serverMode = new ToggleButton("Сервер загрузчика");
+    private final ToggleButton dockerMode = new ToggleButton("Docker");
+    private final ToggleButton virtualBoxMode = new ToggleButton("VirtualBox");
     private final TextField library = new TextField(TemplateLibrary.defaultDir().toString());
     private final TextField template = new TextField();
+    private final TextField vboxVm = new TextField();
+    private final TextField vboxSnapshot = new TextField();
+    private final TextField vboxUser = new TextField();
+    private final PasswordField vboxPassword = new PasswordField();
 
     HomeView(Consumer<Path> onJar) {
         getStyleClass().add("home");
@@ -69,7 +76,8 @@ final class HomeView extends ScrollPane {
 
     /**
      * Parameters for Scan - the same as the CLI flags --static-only, --timeout, --hide-vm, --server-templates and
-     * --server-template, --sandbox docker.
+     * --server-template, --sandbox docker, --sandbox virtualbox. With VirtualBox the machine must be filled in:
+     * see {@link #virtualBoxMissing()}.
      */
     Scan.Options options() {
         int seconds = (int) timeouts.getSelectedToggle().getUserData();
@@ -78,8 +86,30 @@ final class HomeView extends ScrollPane {
             // The download of the image is asked for separately, right before the scan.
             return Scan.Options.docker(Duration.ofSeconds(seconds), null, hideVm.isSelected(), false);
         }
+        if (run && virtualBoxMode.isSelected()) {
+            return Scan.Options.virtualBox(Duration.ofSeconds(seconds), null, hideVm.isSelected(),
+                    new VirtualBoxSandbox.Machine(vboxVm.getText(), vboxSnapshot.getText(), vboxUser.getText(),
+                            vboxPassword.getText()));
+        }
         return new Scan.Options(Duration.ofSeconds(seconds), staticOnly.isSelected(), null,
                 hideVm.isSelected() && run, serverMode.isSelected() && run, folder(template), folder(library));
+    }
+
+    /** What the VirtualBox mode still lacks before a scan, in words; null - nothing (or another mode). */
+    String virtualBoxMissing() {
+        if (staticOnly.isSelected() || !virtualBoxMode.isSelected()) {
+            return null;
+        }
+        if (vboxVm.getText().isBlank()) {
+            return "Укажите машину VirtualBox, в клоне которой запускать jar";
+        }
+        if (vboxUser.getText().isBlank()) {
+            return "Укажите пользователя гостя VirtualBox";
+        }
+        if (vboxPassword.getText().contains("\n") || vboxPassword.getText().contains("\r")) {
+            return "Пароль гостя не может содержать перевод строки";
+        }
+        return null;
     }
 
     private static Path folder(TextField field) {
@@ -89,13 +119,14 @@ final class HomeView extends ScrollPane {
 
     /** Stage 17: the mod runs inside a copy of the user's loader server instead of java -jar. */
     private VBox modeCard() {
-        HBox segmented = new HBox(2, ordinaryMode, serverMode, dockerMode);
+        HBox segmented = new HBox(2, ordinaryMode, serverMode, dockerMode, virtualBoxMode);
         segmented.getStyleClass().add("segmented");
         segmented.setMinWidth(Region.USE_PREF_SIZE);
         segmented.setMaxWidth(Region.USE_PREF_SIZE);
         ordinaryMode.setToggleGroup(modes);
         serverMode.setToggleGroup(modes);
         dockerMode.setToggleGroup(modes);
+        virtualBoxMode.setToggleGroup(modes);
         ordinaryMode.setSelected(true);
         modes.selectedToggleProperty().addListener((obs, old, now) -> {
             if (now == null) {
@@ -111,7 +142,7 @@ final class HomeView extends ScrollPane {
                     .ifPresent(toggle -> toggle.setSelected(true));
         });
         Label title = Ui.label("Режим запуска", "option-title");
-        // Three modes do not fit next to the title in a narrow window: they go under it.
+        // The modes do not fit next to the title in a narrow window: they go under it.
         VBox head = new VBox(8, title, segmented);
         head.setAlignment(Pos.CENTER_LEFT);
 
@@ -161,11 +192,51 @@ final class HomeView extends ScrollPane {
         docker.visibleProperty().bind(dockerMode.selectedProperty());
         docker.managedProperty().bind(docker.visibleProperty());
 
-        VBox card = new VBox(12, head, server, docker);
+        VBox card = new VBox(12, head, server, docker, virtualBoxPane());
         card.getStyleClass().addAll("card", "options");
         // Without a run there is no mode to choose.
         card.disableProperty().bind(staticOnly.selectedProperty());
         return card;
+    }
+
+    /** Stage 19: a throwaway clone of the user's VirtualBox machine. */
+    private VBox virtualBoxPane() {
+        inputField(vboxVm, "Имя или UUID машины");
+        inputField(vboxSnapshot, "Не задан — текущий снимок машины");
+        inputField(vboxUser, "Пользователь гостя");
+        inputField(vboxPassword, "Пароль (может быть пустым)");
+        HBox machineRow = new HBox(10, labelled("Машина", vboxVm), labelled("Снимок (необязательно)", vboxSnapshot));
+        HBox userRow = new HBox(10, labelled("Пользователь", vboxUser), labelled("Пароль", vboxPassword));
+
+        Label hint = Ui.wrapped("Jar запускается не на этой машине, а в одноразовом связанном клоне снимка вашей "
+                + "машины VirtualBox: у клона отключены все сетевые адаптеры, общие папки, буфер обмена, "
+                + "перетаскивание, USB и порты, это перепроверяется до запуска; клон работает без окна и удаляется "
+                + "после прогона, ваша машина и снимок не меняются. Нужен VirtualBox 7 и машина с Guest Additions, "
+                + "Java 17+ в системном PATH, пользователем и снимком чистого состояния. JarProbe ничего не "
+                + "скачивает; если VirtualBox или машина недоступны, jar не запускается вовсе. Пароль не попадает "
+                + "ни в командную строку, ни в отчёт.", "option-hint");
+        Label caution = Ui.wrapped("Не держите в этой машине настоящих учётных записей и данных. Машина VirtualBox "
+                + "узнаваема изнутри — код, проверяющий окружение, может затаиться. Если JarProbe сам работает в "
+                + "виртуальной машине, для VirtualBox нужна вложенная виртуализация.", "option-warning");
+        caution.setGraphic(Icon.ALERT.node(16));
+        VBox pane = new VBox(8, machineRow, userRow, hint, caution);
+        pane.visibleProperty().bind(virtualBoxMode.selectedProperty());
+        pane.managedProperty().bind(pane.visibleProperty());
+        return pane;
+    }
+
+    private static VBox labelled(String title, TextField field) {
+        VBox box = new VBox(4, Ui.label(title, "option-hint"), field);
+        HBox.setHgrow(box, Priority.ALWAYS);
+        // Equal halves in both rows, whatever the prompt texts.
+        box.setPrefWidth(0);
+        box.setMaxWidth(Double.MAX_VALUE);
+        return box;
+    }
+
+    private static void inputField(TextField field, String prompt) {
+        field.setPromptText(prompt);
+        field.getStyleClass().add("path-field");
     }
 
     private static void pathField(TextField field, String prompt) {
@@ -256,8 +327,9 @@ final class HomeView extends ScrollPane {
         HBox note = new HBox(12, Icon.ALERT.node(20), text);
         note.getStyleClass().add("note-warning");
         note.setAlignment(Pos.CENTER_LEFT);
-        // In the Docker sandbox the jar does not run on this machine.
-        note.visibleProperty().bind(staticOnly.selectedProperty().not().and(dockerMode.selectedProperty().not()));
+        // In a sandbox the jar does not run on this machine.
+        note.visibleProperty().bind(staticOnly.selectedProperty().not().and(dockerMode.selectedProperty().not())
+                .and(virtualBoxMode.selectedProperty().not()));
         note.managedProperty().bind(note.visibleProperty());
         return note;
     }

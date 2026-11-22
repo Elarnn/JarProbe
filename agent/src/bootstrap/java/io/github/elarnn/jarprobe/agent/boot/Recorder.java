@@ -39,7 +39,6 @@ public final class Recorder {
     private static final String SELF_PACKAGE = "io.github.elarnn.jarprobe.agent";
     private static final String AGENT_PACKAGE = SELF_PACKAGE + ".";
     private static final String BOOT_PACKAGE = SELF_PACKAGE + ".boot.";
-    private static final String DUMP_DIR = "jarprobe-dumps";
     private static final String CHILD_SUFFIX = ",child=1";
     private static final int RANDOM_ACCESS_READ_WRITE = 2;
     private static final char[] HEX = "0123456789abcdef".toCharArray();
@@ -82,8 +81,15 @@ public final class Recorder {
     private static volatile String agentMarker;
     private static volatile String ownJar;
     private static volatile String ownMainClass;
+    // Where classes defined at runtime are dumped: relative to the working folder unless the agent was told otherwise.
+    private static volatile String dumpDir = "jarprobe-dumps";
 
     private Recorder() {
+    }
+
+    /** The folder for the dumps of classes defined at runtime (the dumps= agent argument). */
+    public static void setDumpDir(String dir) {
+        dumpDir = dir;
     }
 
     /**
@@ -679,7 +685,7 @@ public final class Recorder {
 
     private static String dump(String name, byte[] bytes) {
         try {
-            Path dir = Path.of(DUMP_DIR);
+            Path dir = Path.of(dumpDir);
             Files.createDirectories(dir);
             Path file = dir.resolve(safeFileName(name) + "-" + DUMP_COUNTER.incrementAndGet() + ".class");
             Files.write(file, bytes);

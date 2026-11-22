@@ -117,12 +117,15 @@ public final class JarProbeApp extends Application {
         window.setY(screen.getMinY() + (screen.getHeight() - window.getHeight()) / 2);
     }
 
-    /** Closing the window during a scan: we stop the launched jar rather than leaving it alive. */
+    /**
+     * Closing the window during a scan: we stop the launched jar rather than leaving it alive. A clone of VirtualBox
+     * takes a while to power off and to be deleted, hence the long wait.
+     */
     @Override
     public void stop() throws InterruptedException {
         if (running != null) {
             running.cancel(true);
-            runningThread.join(10_000);
+            runningThread.join(60_000);
         }
     }
 
@@ -149,6 +152,11 @@ public final class JarProbeApp extends Application {
     }
 
     void startScan(Path jar) {
+        String missing = home.virtualBoxMissing();
+        if (missing != null) {
+            toast(Icon.ALERT, missing, true);
+            return;
+        }
         Scan.Options options = home.options();
         if (wantsServerInstall(options)) {
             // Stage 17c: ask about the missing server BEFORE the scan, not after it - a scan without the server run is useless.

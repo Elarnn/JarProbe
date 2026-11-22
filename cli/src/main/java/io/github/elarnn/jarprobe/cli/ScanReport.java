@@ -110,7 +110,8 @@ public record ScanReport(
      * @param vmHidden the run was made with the option "hide the virtual machine": the program got substituted
      *                 os.name, java.vm.name and java.vm.vendor, so the environment it observed was changed
      * @param server   non-null if the run through a loader server was requested (stage 17): how it went
-     * @param sandbox  non-null if the run in the Docker sandbox was requested (stage 18): how it went
+     * @param sandbox  non-null if the run in a sandbox was requested (Docker - stage 18, VirtualBox - stage 19): how
+     *                 it went
      */
     public record Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
                       long durationMillis, String workDir, boolean vmHidden, ServerMode server, Sandbox sandbox) {
@@ -151,49 +152,90 @@ public record ScanReport(
     }
 
     /**
-     * The run in the Docker sandbox (stage 18): the jar ran in a container without network, with a read-only system,
-     * without privileges and with fake personal data in its home folder. Or it did not run at all: a sandbox that was
-     * asked for and is not there never turns into a run on this machine.
+     * The run in a sandbox: a Docker container without network, with a read-only system and without privileges
+     * (stage 18), or a throwaway clone of a VirtualBox machine without network adapters and shared folders (stage 19).
+     * Either one has fake personal data in its home folder. Or the jar did not run at all: a sandbox that was asked
+     * for and is not there never turns into a run on this machine.
      *
-     * @param image         the image the container was made from: a fixed official one, never one from the input
-     * @param imageId       its id in the local Docker, so it is clear what exactly ran; null - not known
-     * @param dockerVersion the version of the Docker engine; null - Docker was not reached
-     * @param measures      the isolation the container had, in words
+     * @param kind          which sandbox
+     * @param source        what the run was made from: the Docker image (a fixed official one, never one from the
+     *                      input), or the VirtualBox machine of the user and its snapshot
+     * @param sourceId      the id of the Docker image in the local Docker, so it is clear what exactly ran; for
+     *                      VirtualBox the type of the guest system; null - not known
+     * @param version       the version of the Docker engine or of VirtualBox; null - it was not reached
+     * @param measures      the isolation the sandbox had, in words
      * @param refusedReason non-null if the sandbox was not available: then the jar was not started anywhere
+     * @param leftover      VirtualBox: the clone that could not be deleted after the run; null - nothing is left
      */
-    public record Sandbox(String image, String imageId, String dockerVersion, List<String> measures,
-                          String refusedReason) {
+    public record Sandbox(Kind kind, String source, String sourceId, String version, List<String> measures,
+                          String refusedReason, String leftover) {
 
-        public static final String TITLE = "Запуск в песочнице Docker";
-        public static final String REFUSED_TITLE = "Песочница Docker недоступна — jar не запускался";
+        public enum Kind {
+            DOCKER("Запуск в песочнице Docker", "Песочница Docker недоступна — jar не запускался"),
+            VIRTUALBOX("Запуск в виртуальной машине VirtualBox", "Песочница VirtualBox недоступна — jar не запускался");
+
+            private final String title;
+            private final String refusedTitle;
+
+            Kind(String title, String refusedTitle) {
+                this.title = title;
+                this.refusedTitle = refusedTitle;
+            }
+
+            public String title() {
+                return title;
+            }
+
+            public String refusedTitle() {
+                return refusedTitle;
+            }
+        }
+
         public static final String LINUX_NOTE = "Внутри контейнера Linux: поведение, рассчитанное только на Windows "
                 + "(пути %APPDATA%, реестр, .exe), может не проявиться. В домашней папке контейнера лежали фейковые "
                 + "данные (Discord, браузеры, лаунчер Minecraft, SSH) — попытки их прочитать видны в находках.";
+        public static final String VM_NOTE = "Машина VirtualBox узнаваема изнутри (Guest Additions, оборудование "
+                + "VirtualBox): код, который проверяет окружение, мог затаиться.";
 
         public Sandbox {
             measures = measures == null ? List.of() : List.copyOf(measures);
         }
 
-        static Sandbox refused(String image, String dockerVersion, String reason) {
-            return new Sandbox(image, null, dockerVersion, List.of(), reason);
+        static Sandbox refused(Kind kind, String source, String version, String reason) {
+            return new Sandbox(kind, source, null, version, List.of(), reason, null);
         }
 
         public boolean refused() {
             return refusedReason != null;
         }
 
+        Sandbox withLeftover(String leftover) {
+            return new Sandbox(kind, source, sourceId, version, measures, refusedReason, leftover);
+        }
+
         public String heading() {
-            return refused() ? REFUSED_TITLE : TITLE;
+            return refused() ? kind.refusedTitle() : kind.title();
         }
 
         public String text() {
             if (refused()) {
                 return refusedReason + ". Обычный запуск на этой машине не выполнялся: была запрошена песочница, "
-                        + "поэтому без неё jar не запускается. Результат опирается только на статический анализ.";
+                        + "поэтому без неё jar не запускается. Результат опирается только на статический анализ."
+                        + leftoverNote();
             }
-            return "Контейнер из образа " + image + (imageId == null ? "" : " (" + shortId(imageId) + ")")
-                    + (dockerVersion == null ? "" : ", Docker " + dockerVersion) + ". Изоляция: "
+            if (kind == Kind.VIRTUALBOX) {
+                return "Связанный клон машины " + source + (sourceId == null ? "" : ", гость " + sourceId)
+                        + (version == null ? "" : ", VirtualBox " + version) + ". Изоляция: "
+                        + String.join("; ", measures) + ". " + VM_NOTE + leftoverNote();
+            }
+            return "Контейнер из образа " + source + (sourceId == null ? "" : " (" + shortId(sourceId) + ")")
+                    + (version == null ? "" : ", Docker " + version) + ". Изоляция: "
                     + String.join("; ", measures) + ". " + LINUX_NOTE;
+        }
+
+        private String leftoverNote() {
+            return leftover == null ? "" : " ВНИМАНИЕ: клон " + leftover + " удалить не удалось — удалите его сами: "
+                    + "VBoxManage unregistervm " + leftover + " --delete.";
         }
 
         private static String shortId(String id) {

@@ -48,16 +48,29 @@ public final class Scan {
      * @param dockerSandbox   stage 18: run the jar in a Docker container instead of on this machine; when Docker is
      *                        not available the jar is not run at all
      * @param dockerPullAllowed the user allowed Docker to download the official image when it is missing
+     * @param virtualBox      stage 19: run the jar in a throwaway clone of this VirtualBox machine instead of on this
+     *                        machine; null - not asked for. When VirtualBox is not available the jar is not run at all
      */
     public record Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
                           boolean viaServer, Path serverTemplate, Path serverTemplates,
                           boolean installServer, boolean minecraftEulaAccepted,
-                          boolean dockerSandbox, boolean dockerPullAllowed) {
+                          boolean dockerSandbox, boolean dockerPullAllowed, VirtualBoxSandbox.Machine virtualBox) {
 
         public Options {
-            if (dockerSandbox && viaServer) {
-                throw new IllegalArgumentException("Песочница Docker и запуск через сервер загрузчика не сочетаются");
+            int modes = (viaServer ? 1 : 0) + (dockerSandbox ? 1 : 0) + (virtualBox != null ? 1 : 0);
+            if (modes > 1) {
+                throw new IllegalArgumentException("Запуск через сервер загрузчика, песочница Docker и песочница "
+                        + "VirtualBox не сочетаются: выберите что-то одно");
             }
+        }
+
+        /** Without the VirtualBox sandbox. */
+        public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
+                       boolean viaServer, Path serverTemplate, Path serverTemplates,
+                       boolean installServer, boolean minecraftEulaAccepted,
+                       boolean dockerSandbox, boolean dockerPullAllowed) {
+            this(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, serverTemplates,
+                    installServer, minecraftEulaAccepted, dockerSandbox, dockerPullAllowed, null);
         }
 
         /** Without the Docker sandbox. */
@@ -73,10 +86,20 @@ public final class Scan {
             return new Options(timeout, false, workRoot, hideVm, false, null, null, false, false, true, pullAllowed);
         }
 
+        /** The run in a clone of the VirtualBox machine of the user (stage 19). */
+        public static Options virtualBox(Duration timeout, Path workRoot, boolean hideVm,
+                                         VirtualBoxSandbox.Machine machine) {
+            if (machine == null) {
+                throw new IllegalArgumentException("не задана машина VirtualBox");
+            }
+            return new Options(timeout, false, workRoot, hideVm, false, null, null, false, false, false, false,
+                    machine);
+        }
+
         /** The same options with the download of the Docker image allowed: the dialog of the window asked the user. */
         public Options withDockerPull(boolean allowed) {
             return new Options(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, serverTemplates,
-                    installServer, minecraftEulaAccepted, dockerSandbox, allowed);
+                    installServer, minecraftEulaAccepted, dockerSandbox, allowed, virtualBox);
         }
 
         /** The server run from a prepared library, without the automatic install. */
@@ -155,6 +178,13 @@ public final class Scan {
     /** @param docker the Docker of the sandbox; the tests pass a fake docker command */
     static ScanReport run(Path target, Options options, Consumer<Phase> progress, Consumer<String> detail,
                           ServerInstaller installer, DockerSandbox docker) throws IOException, InterruptedException {
+        return run(target, options, progress, detail, installer, docker, VirtualBoxSandbox.system(options.workRoot()));
+    }
+
+    /** @param virtualBox the VirtualBox of the sandbox; the tests pass a fake VBoxManage */
+    static ScanReport run(Path target, Options options, Consumer<Phase> progress, Consumer<String> detail,
+                          ServerInstaller installer, DockerSandbox docker, VirtualBoxSandbox virtualBox)
+            throws IOException, InterruptedException {
         progress.accept(Phase.STATIC_ANALYSIS);
         JarScanner scanner = JarScanner.withDefaultRules();
         List<Finding> staticFindings = new ArrayList<>(scanner.scan(target));
@@ -172,6 +202,17 @@ public final class Scan {
                 progress.accept(Phase.DYNAMIC_RUN);
                 DockerSandbox.Outcome outcome = docker.run(target, options.timeout(), options.hideVm(),
                         options.dockerPullAllowed(), detail);
+                result = outcome.result();
+                sandbox = outcome.sandbox();
+            }
+        } else if (options.virtualBox() != null) {
+            // The same as with Docker: no VirtualBox, no machine, no guest - no run at all.
+            if (!DynamicRunner.hasMainClass(target)) {
+                result = DynamicRunner.Result.skipped(DynamicRunner.NO_MAIN_CLASS);
+            } else {
+                progress.accept(Phase.DYNAMIC_RUN);
+                VirtualBoxSandbox.Outcome outcome = virtualBox.run(target, options.timeout(), options.hideVm(),
+                        options.virtualBox(), detail);
                 result = outcome.result();
                 sandbox = outcome.sandbox();
             }

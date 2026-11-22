@@ -72,6 +72,9 @@ public final class JarProbeAgent {
             Recorder.openOutput(options.output);
             System.err.println("[jarprobe] output=" + options.output.toAbsolutePath());
         }
+        if (options.dumps != null) {
+            Recorder.setDumpDir(options.dumps.toString());
+        }
 
         // "Hide the virtual machine" (stage 13) is set before PropertyTransformer is installed, like the time shift.
         EnvironmentProbe.setHideVm(options.hideVm);
@@ -103,8 +106,11 @@ public final class JarProbeAgent {
         retransformAlreadyLoaded(instrumentation);
     }
 
-    /** Parsed agent arguments; child means a child JVM launched by the code under inspection. */
-    record Options(Path output, long timeShiftMillis, String trigger, boolean child, boolean hideVm) {
+    /**
+     * Parsed agent arguments; child means a child JVM launched by the code under inspection, dumps is the folder for
+     * classes defined at runtime (null - jarprobe-dumps in the working folder).
+     */
+    record Options(Path output, long timeShiftMillis, String trigger, boolean child, boolean hideVm, Path dumps) {
     }
 
     /** Path to the agent.jar the agent was started from; null if it could not be determined. */
@@ -133,12 +139,13 @@ public final class JarProbeAgent {
 
     /**
      * Agent arguments: key=value pairs separated by commas, for example
-     * output=&lt;path to the findings file&gt;,timeShift=&lt;time shift in ms&gt;,trigger=&lt;label&gt;,hideVm=1,child=1.
+     * output=&lt;path to the findings file&gt;,timeShift=&lt;time shift in ms&gt;,trigger=&lt;label&gt;,hideVm=1,child=1,
+     * dumps=&lt;folder for the classes defined at runtime&gt;.
      * The agent adds child=1 to child JVMs itself. Paths containing commas are not supported (they do not occur in practice).
      */
     static Options parseOptions(String agentArgs) {
         if (agentArgs == null || agentArgs.isBlank()) {
-            return new Options(null, 0, null, false, false);
+            return new Options(null, 0, null, false, false, null);
         }
         Map<String, String> values = new LinkedHashMap<>();
         for (String token : agentArgs.split(",")) {
@@ -157,6 +164,7 @@ public final class JarProbeAgent {
         String trigger = null;
         boolean child = false;
         boolean hideVm = false;
+        Path dumps = null;
         for (Map.Entry<String, String> entry : values.entrySet()) {
             switch (entry.getKey()) {
                 case "output" -> output = Path.of(entry.getValue());
@@ -164,10 +172,11 @@ public final class JarProbeAgent {
                 case "trigger" -> trigger = entry.getValue();
                 case "child" -> child = isEnabled(entry.getValue());
                 case "hideVm" -> hideVm = isEnabled(entry.getValue());
+                case "dumps" -> dumps = Path.of(entry.getValue());
                 default -> throw new IllegalArgumentException("Неизвестный аргумент агента: " + entry.getKey());
             }
         }
-        return new Options(output, timeShiftMillis, trigger, child, hideVm);
+        return new Options(output, timeShiftMillis, trigger, child, hideVm, dumps);
     }
 
     private static boolean isEnabled(String value) {
