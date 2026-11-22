@@ -1,5 +1,7 @@
 package io.github.elarnn.jarprobe.gui;
 
+import io.github.elarnn.jarprobe.core.Lang;
+
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -33,10 +35,10 @@ final class Paged {
             return;
         }
         int rest = total - to;
-        Button more = Ui.button("Показать ещё " + Math.min(PAGE, rest), Icon.CHEVRON_DOWN, false);
+        Button more = Ui.button(Lang.t("Show " + Math.min(PAGE, rest) + " more", "Показать ещё " + Math.min(PAGE, rest)), Icon.CHEVRON_DOWN, false);
         HBox row = new HBox(10, more);
         if (rest > PAGE) {
-            Button all = Ui.button("Показать все (" + rest + ")", Icon.CHEVRON_DOWN, false);
+            Button all = Ui.button(Lang.t("Show all (", "Показать все (") + rest + ")", Icon.CHEVRON_DOWN, false);
             all.setOnAction(e -> {
                 target.getChildren().remove(row);
                 addPortion(target, total, to, rest, item);

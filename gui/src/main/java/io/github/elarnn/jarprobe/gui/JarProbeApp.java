@@ -9,6 +9,7 @@ import io.github.elarnn.jarprobe.cli.loader.ModRequirements;
 import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
 import io.github.elarnn.jarprobe.cli.loader.install.InstallPlan;
 import io.github.elarnn.jarprobe.cli.loader.install.ServerInstaller;
+import io.github.elarnn.jarprobe.core.Lang;
 import javafx.animation.FadeTransition;
 import javafx.animation.PauseTransition;
 import javafx.animation.SequentialTransition;
@@ -21,6 +22,8 @@ import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
@@ -34,6 +37,7 @@ import javafx.util.Duration;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -54,9 +58,13 @@ public final class JarProbeApp extends Application {
 
     private final StackPane content = new StackPane();
     private final StackPane toastLayer = new StackPane();
-    private final Button newScan = Ui.button("Новая проверка", Icon.REFRESH, false);
-    private final Button export = Ui.button("Экспорт HTML", Icon.DOWNLOAD, true);
-    private final Button exportJson = Ui.button("Экспорт JSON", Icon.DOWNLOAD, false);
+    // The texts come in relabel(): the saved language is known only in start().
+    private final Button newScan = Ui.button("", Icon.REFRESH, false);
+    private final Button export = Ui.button("", Icon.DOWNLOAD, true);
+    private final Button exportJson = Ui.button("", Icon.DOWNLOAD, false);
+    private final Label tagline = Ui.label("", "brand-tagline");
+    private final ToggleGroup languages = new ToggleGroup();
+    private final HBox languageSwitch = new HBox(2);
 
     private Stage stage;
     private HomeView home;
@@ -72,8 +80,10 @@ public final class JarProbeApp extends Application {
     @Override
     public void start(Stage primaryStage) {
         Fonts.load();
+        Settings.language(Settings.file()).ifPresent(Lang::set);
         stage = primaryStage;
         home = new HomeView(this::startScan);
+        relabel();
 
         newScan.setOnAction(e -> showHome());
         export.setOnAction(e -> exportHtml());
@@ -93,7 +103,7 @@ public final class JarProbeApp extends Application {
         Scene scene = new Scene(root, Math.min(PREFERRED_WIDTH, screen.getWidth() - SCREEN_MARGIN),
                 Math.min(PREFERRED_HEIGHT, screen.getHeight() - SCREEN_MARGIN));
         scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource(STYLESHEET),
-                "нет таблицы стилей " + STYLESHEET).toExternalForm());
+                "no stylesheet " + STYLESHEET).toExternalForm());
         stage.setTitle("JarProbe");
         stage.getIcons().addAll(Logo.image(32), Logo.image(64), Logo.image(256));
         stage.setMinWidth(Math.min(MIN_WIDTH, screen.getWidth()));
@@ -127,16 +137,71 @@ public final class JarProbeApp extends Application {
 
     private Node topBar() {
         Label name = Ui.label("JarProbe", "brand-name");
-        Label tagline = Ui.label("сканер вредоносного кода в jar", "brand-tagline");
         VBox brand = new VBox(0, name, tagline);
-        HBox bar = new HBox(14, Logo.create(38), brand, Ui.hSpacer(), newScan, exportJson, export);
+        HBox bar = new HBox(14, Logo.create(38), brand, Ui.hSpacer(), languageSwitch(), newScan, exportJson, export);
         bar.getStyleClass().add("topbar");
         bar.setAlignment(Pos.CENTER_LEFT);
         return bar;
     }
 
+    /**
+     * EN / RU in the top bar. Only on the home screen: a scan in progress and a report keep the language they were
+     * started in, so one screen never mixes two languages.
+     */
+    private Node languageSwitch() {
+        languageSwitch.getStyleClass().add("segmented");
+        languageSwitch.setMinWidth(Region.USE_PREF_SIZE);
+        languageSwitch.managedProperty().bind(languageSwitch.visibleProperty());
+        for (Lang lang : Lang.values()) {
+            ToggleButton button = new ToggleButton(lang.code().toUpperCase(Locale.ROOT));
+            button.setUserData(lang);
+            button.setToggleGroup(languages);
+            button.setSelected(lang == Lang.current());
+            languageSwitch.getChildren().add(button);
+        }
+        languages.selectedToggleProperty().addListener((obs, old, now) -> {
+            if (now == null) {
+                old.setSelected(true);
+                return;
+            }
+            switchLanguage((Lang) now.getUserData());
+        });
+        return languageSwitch;
+    }
+
+    /** The home screen is built anew in the chosen language; the choice is remembered for the next start. */
+    void switchLanguage(Lang lang) {
+        if (lang == Lang.current()) {
+            return;
+        }
+        Lang.set(lang);
+        // Selecting one toggle deselects the other; deselecting first would leave the group empty for a moment,
+        // and the listener would put the old language back.
+        languages.getToggles().stream()
+                .filter(toggle -> toggle.getUserData() == lang)
+                .findFirst()
+                .ifPresent(toggle -> toggle.setSelected(true));
+        home = new HomeView(this::startScan);
+        relabel();
+        showHome();
+        try {
+            Settings.saveLanguage(Settings.file(), lang);
+        } catch (IOException e) {
+            toast(Icon.ALERT, Lang.t("Could not save the language: ", "Не удалось сохранить язык: ") + e.getMessage(),
+                    true);
+        }
+    }
+
+    private void relabel() {
+        newScan.setText(Lang.t("New check", "Новая проверка"));
+        export.setText(Lang.t("Export HTML", "Экспорт HTML"));
+        exportJson.setText(Lang.t("Export JSON", "Экспорт JSON"));
+        tagline.setText(Lang.t("a scanner for malicious code in jars", "сканер вредоносного кода в jar"));
+    }
+
     private void show(Node view, boolean reportScreen) {
         content.getChildren().setAll(view);
+        languageSwitch.setVisible(view == home);
         newScan.setVisible(reportScreen);
         export.setVisible(reportScreen);
         exportJson.setVisible(reportScreen);
@@ -246,11 +311,12 @@ public final class JarProbeApp extends Application {
         });
         task.setOnFailed(e -> {
             planning = false;
-            toast(Icon.ALERT, "Не удалось узнать версии сервера: " + message(task.getException()), true);
+            toast(Icon.ALERT, Lang.t("Could not get the server versions: ", "Не удалось узнать версии сервера: ")
+                    + message(task.getException()), true);
             startScan(jar, options);
         });
         planning = true;
-        toast(Icon.GLOBE, "Проверяю, есть ли в библиотеке сервер под этот мод…", false);
+        toast(Icon.GLOBE, Lang.t("Checking whether the library has a server for this mod…", "Проверяю, есть ли в библиотеке сервер под этот мод…"), false);
         Thread thread = new Thread(task, "jarprobe-install-plan");
         thread.setDaemon(true);
         thread.start();
@@ -279,8 +345,9 @@ public final class JarProbeApp extends Application {
             protected InstallPlan call() throws Exception {
                 InstallPlan plan = missingServerPlan(jar, options);
                 if (plan == null) {
-                    throw new IOException("в официальных списках версий нет сервера под требования мода "
-                            + "и Java этой машины");
+                    throw new IOException(Lang.t("the official version lists have no server for the requirements "
+                            + "of the mod and the Java of this machine", "в официальных списках версий нет сервера под "
+                            + "требования мода и Java этой машины"));
                 }
                 return plan;
             }
@@ -291,8 +358,9 @@ public final class JarProbeApp extends Application {
             }
         });
         task.setOnFailed(e -> toast(Icon.ALERT,
-                "Не удалось узнать версии сервера: " + message(task.getException()), true));
-        toast(Icon.GLOBE, "Смотрю официальные списки версий загрузчика…", false);
+                Lang.t("Could not get the server versions: ", "Не удалось узнать версии сервера: ")
+                        + message(task.getException()), true));
+        toast(Icon.GLOBE, Lang.t("Looking at the official version lists of the loader…", "Смотрю официальные списки версий загрузчика…"), false);
         Thread thread = new Thread(task, "jarprobe-install-plan");
         thread.setDaemon(true);
         thread.start();
@@ -300,12 +368,12 @@ public final class JarProbeApp extends Application {
 
     private void showError(Path jar, Throwable error) {
         String message = message(error);
-        Button back = Ui.button("Выбрать другой файл", Icon.FOLDER, true);
+        Button back = Ui.button(Lang.t("Choose another file", "Выбрать другой файл"), Icon.FOLDER, true);
         back.setOnAction(e -> showHome());
 
         VBox card = new VBox(16,
                 Ui.iconTile(Icon.SHIELD_X, 64, 32, "error-icon"),
-                Ui.label("Не удалось проверить файл", "title-lg"),
+                Ui.label(Lang.t("Could not check the file", "Не удалось проверить файл"), "title-lg"),
                 Ui.label(jar.getFileName().toString(), "file-name"),
                 Ui.wrapped(message, "error-text"),
                 back);
@@ -317,11 +385,13 @@ public final class JarProbeApp extends Application {
     }
 
     private void exportHtml() {
-        export("Сохранить HTML-отчёт", "-report.html", "HTML-отчёт (*.html)", "*.html", HtmlReport::write);
+        export(Lang.t("Save the HTML report", "Сохранить HTML-отчёт"), "-report.html",
+                Lang.t("HTML report (*.html)", "HTML-отчёт (*.html)"), "*.html", HtmlReport::write);
     }
 
     private void exportJson() {
-        export("Сохранить JSON-отчёт", "-report.json", "JSON-отчёт (*.json)", "*.json", JsonReport::write);
+        export(Lang.t("Save the JSON report", "Сохранить JSON-отчёт"), "-report.json",
+                Lang.t("JSON report (*.json)", "JSON-отчёт (*.json)"), "*.json", JsonReport::write);
     }
 
     private interface ReportWriter {
@@ -347,9 +417,9 @@ public final class JarProbeApp extends Application {
         lastExportDirectory = file.getParentFile();
         try {
             writer.write(report, file.toPath());
-            toast(Icon.CHECK_CIRCLE, "Отчёт сохранён: " + file.getAbsolutePath(), false);
+            toast(Icon.CHECK_CIRCLE, Lang.t("Report saved: ", "Отчёт сохранён: ") + file.getAbsolutePath(), false);
         } catch (IOException e) {
-            toast(Icon.ALERT, "Не удалось сохранить отчёт: " + e.getMessage(), true);
+            toast(Icon.ALERT, Lang.t("Could not save the report: ", "Не удалось сохранить отчёт: ") + e.getMessage(), true);
         }
     }
 

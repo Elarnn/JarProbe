@@ -1,5 +1,7 @@
 package io.github.elarnn.jarprobe.gui;
 
+import io.github.elarnn.jarprobe.core.Lang;
+
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -33,10 +35,10 @@ final class DropZone extends VBox {
         setAlignment(Pos.CENTER);
 
         StackPane icon = Ui.iconTile(Icon.UPLOAD, 84, 38, "drop-icon");
-        title = Ui.label("Перетащите jar-файл сюда", "drop-title");
-        Label hint = Ui.label("Моды Fabric, Forge и NeoForge, плагины и обычные Java-приложения", "drop-hint");
-        Label or = Ui.label("или", "drop-or");
-        Button choose = Ui.button("Выбрать файл", Icon.FOLDER, true);
+        title = Ui.label(dropTitle(), "drop-title");
+        Label hint = Ui.label(Lang.t("Fabric, Forge and NeoForge mods, plugins and ordinary Java applications", "Моды Fabric, Forge и NeoForge, плагины и обычные Java-приложения"), "drop-hint");
+        Label or = Ui.label(Lang.t("or", "или"), "drop-or");
+        Button choose = Ui.button(Lang.t("Choose a file", "Выбрать файл"), Icon.FOLDER, true);
         choose.setOnAction(e -> choose());
 
         getChildren().addAll(icon, title, hint, or, choose);
@@ -51,7 +53,8 @@ final class DropZone extends VBox {
         boolean jar = JarFiles.pick(e.getDragboard().getFiles()).isPresent();
         pseudoClassStateChanged(DRAG_OVER, jar);
         pseudoClassStateChanged(DRAG_REJECT, !jar);
-        title.setText(jar ? "Отпустите, чтобы начать проверку" : "Нужен файл с расширением .jar");
+        title.setText(jar ? Lang.t("Release to start the check", "Отпустите, чтобы начать проверку")
+                : Lang.t("A file with the .jar extension is needed", "Нужен файл с расширением .jar"));
         e.consume();
     }
 
@@ -73,13 +76,13 @@ final class DropZone extends VBox {
     private void resetDrag() {
         pseudoClassStateChanged(DRAG_OVER, false);
         pseudoClassStateChanged(DRAG_REJECT, false);
-        title.setText("Перетащите jar-файл сюда");
+        title.setText(dropTitle());
     }
 
     private void choose() {
         FileChooser chooser = new FileChooser();
-        chooser.setTitle("Выберите jar для проверки");
-        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Jar-файлы (*.jar)", "*.jar"));
+        chooser.setTitle(Lang.t("Choose a jar to check", "Выберите jar для проверки"));
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(Lang.t("Jar files (*.jar)", "Jar-файлы (*.jar)"), "*.jar"));
         if (lastDirectory != null && lastDirectory.isDirectory()) {
             chooser.setInitialDirectory(lastDirectory);
         }
@@ -88,5 +91,9 @@ final class DropZone extends VBox {
             lastDirectory = file.getParentFile();
             onJar.accept(file.toPath());
         }
+    }
+
+    private static String dropTitle() {
+        return Lang.t("Drop a jar file here", "Перетащите jar-файл сюда");
     }
 }

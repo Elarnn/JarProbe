@@ -5,6 +5,7 @@ import io.github.elarnn.jarprobe.cli.ScanReport;
 import io.github.elarnn.jarprobe.cli.Verdict;
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 
 import java.time.Instant;
@@ -17,6 +18,11 @@ import java.util.Locale;
 final class Format {
 
     private static final Locale RU = Locale.forLanguageTag("ru");
+    /** Russian numbers have a decimal comma, English ones a point. */
+    private static Locale numbers() {
+        return Lang.russian() ? RU : Locale.ROOT;
+    }
+
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
 
     private Format() {
@@ -24,20 +30,20 @@ final class Format {
 
     static String fileSize(long bytes) {
         if (bytes < 1024) {
-            return bytes + " Б";
+            return bytes + Lang.t(" B", " Б");
         }
         if (bytes < 1024 * 1024) {
-            return String.format(RU, "%.1f КБ", bytes / 1024.0);
+            return String.format(numbers(), "%.1f", bytes / 1024.0) + Lang.t(" KB", " КБ");
         }
-        return String.format(RU, "%.1f МБ", bytes / (1024.0 * 1024));
+        return String.format(numbers(), "%.1f", bytes / (1024.0 * 1024)) + Lang.t(" MB", " МБ");
     }
 
     static String duration(long millis) {
         if (millis < 60_000) {
-            return String.format(RU, "%.1f с", millis / 1000.0);
+            return String.format(numbers(), "%.1f", millis / 1000.0) + Lang.t(" s", " с");
         }
         long seconds = millis / 1000;
-        return seconds / 60 + " мин " + seconds % 60 + " с";
+        return seconds / 60 + Lang.t(" min ", " мин ") + seconds % 60 + Lang.t(" s", " с");
     }
 
     /** The instant from evidence time= in the time zone zone; an unparsed string is returned as is. */
@@ -51,11 +57,11 @@ final class Format {
 
     static String riskLabel(RiskLevel risk) {
         return switch (risk) {
-            case CRITICAL -> "Критический";
-            case HIGH -> "Высокий";
-            case MEDIUM -> "Средний";
-            case LOW -> "Низкий";
-            case INFO -> "Инфо";
+            case CRITICAL -> Lang.t("Critical", "Критический");
+            case HIGH -> Lang.t("High", "Высокий");
+            case MEDIUM -> Lang.t("Medium", "Средний");
+            case LOW -> Lang.t("Low", "Низкий");
+            case INFO -> Lang.t("Info", "Инфо");
         };
     }
 
@@ -66,14 +72,14 @@ final class Format {
 
     static String categoryLabel(Category category) {
         return switch (category) {
-            case NETWORK -> "Сеть";
-            case FILE -> "Файлы";
-            case PROCESS -> "Процессы";
-            case CLASS_LOADING -> "Загрузка классов";
-            case REFLECTION -> "Рефлексия";
-            case OBFUSCATION -> "Обфускация";
-            case ANALYSIS_EVASION -> "Уклонение от анализа";
-            case METADATA -> "Метаданные";
+            case NETWORK -> Lang.t("Network", "Сеть");
+            case FILE -> Lang.t("Files", "Файлы");
+            case PROCESS -> Lang.t("Processes", "Процессы");
+            case CLASS_LOADING -> Lang.t("Class loading", "Загрузка классов");
+            case REFLECTION -> Lang.t("Reflection", "Рефлексия");
+            case OBFUSCATION -> Lang.t("Obfuscation", "Обфускация");
+            case ANALYSIS_EVASION -> Lang.t("Analysis evasion", "Уклонение от анализа");
+            case METADATA -> Lang.t("Metadata", "Метаданные");
         };
     }
 
@@ -115,7 +121,7 @@ final class Format {
         }
         String line = ReportSections.evidence(finding, "line=");
         if (line != null) {
-            out.append("  ·  строка ").append(line);
+            out.append(Lang.t("  ·  line ", "  ·  строка ")).append(line);
         }
         return out.toString();
     }
@@ -127,24 +133,24 @@ final class Format {
             return null;
         }
         return switch (trigger) {
-            case "timeShift" -> "вынужденный: сдвиг времени";
-            case "forced" -> "вынужденный: принудительный вызов";
-            default -> "вынужденный: " + trigger;
+            case "timeShift" -> Lang.t("forced: time shift", "вынужденный: сдвиг времени");
+            case "forced" -> Lang.t("forced: forced call", "вынужденный: принудительный вызов");
+            default -> Lang.t("forced: ", "вынужденный: ") + trigger;
         };
     }
 
     static String runSummary(ScanReport.Run run) {
         if (!run.executed()) {
-            return "Не запускался — " + run.skippedReason();
+            return Lang.t("Not run - ", "Не запускался — ") + run.skippedReason();
         }
         String time = duration(run.durationMillis());
         if (run.timedOut()) {
-            return "Прерван по таймауту через " + time;
+            return Lang.t("Stopped by the timeout after ", "Прерван по таймауту через ") + time;
         }
         if (run.exitCode() == null) {
             // Only the server run ends this way: JarProbe itself stopped the server once it was ready.
-            return "Сервер остановлен после готовности через " + time;
+            return Lang.t("The server was stopped after getting ready, after ", "Сервер остановлен после готовности через ") + time;
         }
-        return "Завершился с кодом " + run.exitCode() + " за " + time;
+        return Lang.t("Exited with code " + run.exitCode() + " after ", "Завершился с кодом " + run.exitCode() + " за ") + time;
     }
 }

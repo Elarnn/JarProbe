@@ -51,4 +51,8 @@ tasks.test {
     inputs.dir(samplesDir)
     systemProperty("jarprobe.samplesDir", samplesDir.absolutePath)
     systemProperty("jarprobe.screenshotsDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
+    // The language switch saves its choice: into the build folder, never into the real ~/.jarprobe.
+    val settings = layout.buildDirectory.file("test-settings/settings.properties").get().asFile
+    systemProperty("jarprobe.settings", settings.absolutePath)
+    doFirst { settings.delete() }
 }

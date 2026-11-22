@@ -1,6 +1,7 @@
 package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.loader.install.InstallPlan;
+import io.github.elarnn.jarprobe.core.Lang;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -26,8 +27,8 @@ import java.util.function.Consumer;
 final class InstallDialog extends VBox {
 
     private final ToggleSwitch accepted = new ToggleSwitch();
-    private final Button install = Ui.button("Установить сервер", Icon.DOWNLOAD, true);
-    private final Button cancel = Ui.button("Отмена", Icon.X, false);
+    private final Button install = Ui.button(Lang.t("Install the server", "Установить сервер"), Icon.DOWNLOAD, true);
+    private final Button cancel = Ui.button(Lang.t("Cancel", "Отмена"), Icon.X, false);
     private boolean confirmed;
     private Runnable onClose = () -> {
     };
@@ -39,22 +40,25 @@ final class InstallDialog extends VBox {
         setMaxWidth(680);
         setMaxHeight(USE_PREF_SIZE);
 
-        getChildren().add(Ui.wrapped("Установить сервер " + plan.title() + "?", "title-lg"));
-        getChildren().add(Ui.wrapped("Подходящего шаблона в библиотеке нет. JarProbe может установить сервер сам — "
-                + "это единственный случай, когда он что-то скачивает, и только с вашего согласия.", "option-hint"));
+        getChildren().add(Ui.wrapped(Lang.t("Install the server ", "Установить сервер ") + plan.title() + "?", "title-lg"));
+        getChildren().add(Ui.wrapped(Lang.t("The library has no fitting template. JarProbe can install the server "
+                + "itself - the only case when it downloads anything, and only with your consent.",
+                "Подходящего шаблона в библиотеке нет. JarProbe может установить сервер сам — "
+                + "это единственный случай, когда он что-то скачивает, и только с вашего согласия."), "option-hint"));
         VBox lines = new VBox(6);
         for (String line : plan.lines()) {
             lines.getChildren().add(Ui.wrapped(line, "step-detail"));
         }
         getChildren().add(lines);
 
-        Button eula = Ui.button("Открыть текст лицензии Minecraft", Icon.LINK, false);
+        Button eula = Ui.button(Lang.t("Open the text of the Minecraft licence", "Открыть текст лицензии Minecraft"), Icon.LINK, false);
         eula.getStyleClass().setAll("link-button");
         eula.setOnAction(e -> openLink.accept(plan.eula().toString()));
         getChildren().add(eula);
 
-        Label text = Ui.wrapped("Я принимаю лицензию Minecraft (EULA). Пока переключатель "
-                + "выключен, JarProbe ничего не скачивает и не создаёт eula.txt.", "option-warning");
+        Label text = Ui.wrapped(Lang.t("I accept the Minecraft licence (EULA). While the switch is off, JarProbe "
+                + "downloads nothing and creates no eula.txt.", "Я принимаю лицензию Minecraft (EULA). Пока "
+                + "переключатель выключен, JarProbe ничего не скачивает и не создаёт eula.txt."), "option-warning");
         text.setGraphic(Icon.ALERT.node(16));
         text.setOnMouseClicked(e -> accepted.toggle());
         HBox.setHgrow(text, Priority.ALWAYS);
@@ -95,7 +99,7 @@ final class InstallDialog extends VBox {
         scene.getStylesheets().add(Objects.requireNonNull(
                 InstallDialog.class.getResource(JarProbeApp.STYLESHEET)).toExternalForm());
         Stage window = new Stage();
-        window.setTitle("Установка сервера");
+        window.setTitle(Lang.t("Server install", "Установка сервера"));
         window.initOwner(owner);
         window.initModality(Modality.APPLICATION_MODAL);
         window.setScene(scene);

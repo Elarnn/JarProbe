@@ -1,6 +1,7 @@
 package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.Scan;
+import io.github.elarnn.jarprobe.core.Lang;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -31,14 +32,14 @@ final class ProgressView extends StackPane {
     enum StepState { PENDING, ACTIVE, DONE, SKIPPED }
 
     private final Map<Scan.Phase, Step> steps = new EnumMap<>(Scan.Phase.class);
-    private final Label elapsed = Ui.label("Прошло 0 с", "elapsed");
+    private final Label elapsed = Ui.label(Lang.t("Elapsed 0 s", "Прошло 0 с"), "elapsed");
     private final long startNanos = System.nanoTime();
     private final Timeline ticker;
 
     ProgressView(Path jar, Scan.Options options, Runnable onCancel) {
         getStyleClass().add("progress-screen");
 
-        Label title = Ui.label("Идёт проверка", "title-lg");
+        Label title = Ui.label(Lang.t("Checking", "Идёт проверка"), "title-lg");
         HBox file = fileRow(jar);
 
         ProgressBar bar = new ProgressBar(ProgressIndicator.INDETERMINATE_PROGRESS);
@@ -54,14 +55,14 @@ final class ProgressView extends StackPane {
             }
         }
         if (options.staticOnly()) {
-            steps.get(Scan.Phase.DYNAMIC_RUN).set(StepState.SKIPPED, "отключено — только статический анализ");
-            steps.get(Scan.Phase.DUMPS_ANALYSIS).set(StepState.SKIPPED, "нет запуска — нет классов из рантайма");
+            steps.get(Scan.Phase.DYNAMIC_RUN).set(StepState.SKIPPED, Lang.t("off - static analysis only", "отключено — только статический анализ"));
+            steps.get(Scan.Phase.DUMPS_ANALYSIS).set(StepState.SKIPPED, Lang.t("no run - no classes from the runtime", "нет запуска — нет классов из рантайма"));
         }
 
-        Button cancel = Ui.button("Отменить", Icon.X, false);
+        Button cancel = Ui.button(Lang.t("Cancel", "Отменить"), Icon.X, false);
         cancel.setOnAction(e -> {
             cancel.setDisable(true);
-            cancel.setText("Останавливаем…");
+            cancel.setText(Lang.t("Stopping…", "Останавливаем…"));
             onCancel.run();
         });
         HBox footer = new HBox(12, elapsed, Ui.hSpacer(), cancel);
@@ -74,7 +75,8 @@ final class ProgressView extends StackPane {
         getChildren().add(card);
 
         ticker = new Timeline(new KeyFrame(Duration.seconds(1), e -> elapsed.setText(
-                "Прошло " + Format.duration((System.nanoTime() - startNanos) / 1_000_000).replace(",0 с", " с"))));
+                Lang.t("Elapsed ", "Прошло ")
+                        + Format.duration((System.nanoTime() - startNanos) / 1_000_000).replaceFirst("[.,]0 ", " "))));
         ticker.setCycleCount(Animation.INDEFINITE);
         ticker.play();
     }
@@ -89,7 +91,7 @@ final class ProgressView extends StackPane {
             if (step.state == StepState.ACTIVE) {
                 step.set(StepState.DONE, null);
             } else if (step.state == StepState.PENDING) {
-                step.set(StepState.SKIPPED, "пропущено");
+                step.set(StepState.SKIPPED, Lang.t("skipped", "пропущено"));
             }
         }
         steps.get(phase).set(StepState.ACTIVE, null);
@@ -120,7 +122,7 @@ final class ProgressView extends StackPane {
         try {
             size = Format.fileSize(Files.size(jar));
         } catch (IOException e) {
-            size = "размер неизвестен";
+            size = Lang.t("size unknown", "размер неизвестен");
         }
         Label name = Ui.label(jar.getFileName().toString(), "file-name");
         Label path = Ui.label(size + "  ·  " + jar.toAbsolutePath(), "file-meta");
@@ -135,21 +137,22 @@ final class ProgressView extends StackPane {
 
     private static String title(Scan.Phase phase) {
         return switch (phase) {
-            case STATIC_ANALYSIS -> "Статический анализ";
-            case SERVER_INSTALL -> "Установка сервера";
-            case DYNAMIC_RUN -> "Запуск под агентом";
-            case DUMPS_ANALYSIS -> "Классы из рантайма";
-            case REPORT -> "Корреляция и вердикт";
+            case STATIC_ANALYSIS -> Lang.t("Static analysis", "Статический анализ");
+            case SERVER_INSTALL -> Lang.t("Server install", "Установка сервера");
+            case DYNAMIC_RUN -> Lang.t("Run under the agent", "Запуск под агентом");
+            case DUMPS_ANALYSIS -> Lang.t("Classes from the runtime", "Классы из рантайма");
+            case REPORT -> Lang.t("Correlation and verdict", "Корреляция и вердикт");
         };
     }
 
     private static String detail(Scan.Phase phase, Scan.Options options) {
         return switch (phase) {
-            case STATIC_ANALYSIS -> "байткод, строки, вложенные jar, метаданные мода";
-            case SERVER_INSTALL -> "официальный установщик загрузчика — если подходящего шаблона нет";
-            case DYNAMIC_RUN -> "отдельная JVM, таймаут " + options.timeout().toSeconds() + " с: сеть, файлы, процессы";
-            case DUMPS_ANALYSIS -> "статический анализ классов, определённых на лету";
-            case REPORT -> "связь находок по классу и методу";
+            case STATIC_ANALYSIS -> Lang.t("bytecode, strings, nested jars, mod metadata", "байткод, строки, вложенные jar, метаданные мода");
+            case SERVER_INSTALL -> Lang.t("the official installer of the loader - when there is no fitting template", "официальный установщик загрузчика — если подходящего шаблона нет");
+            case DYNAMIC_RUN -> Lang.t("a separate JVM, timeout " + options.timeout().toSeconds() + " s: network, files, processes",
+                    "отдельная JVM, таймаут " + options.timeout().toSeconds() + " с: сеть, файлы, процессы");
+            case DUMPS_ANALYSIS -> Lang.t("static analysis of the classes defined on the fly", "статический анализ классов, определённых на лету");
+            case REPORT -> Lang.t("linking findings by class and method", "связь находок по классу и методу");
         };
     }
 

@@ -9,6 +9,7 @@ import io.github.elarnn.jarprobe.cli.ScanReport;
 import io.github.elarnn.jarprobe.cli.Verdict;
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.core.Source;
 import javafx.application.Platform;
@@ -265,6 +266,50 @@ class WindowFlowTest {
         pause(300);
         assertTrue(find(".drop-zone").isPresent(), "«Новая проверка» не вернула на стартовый экран");
         assertFalse(buttonVisible("Экспорт HTML"));
+    }
+
+    @Test
+    void theLanguageSwitchRebuildsTheWindowInEnglishAndIsOnlyOnTheHomeScreen() throws Exception {
+        assertTrue(toggleVisible("EN"), "no language switch on the home screen");
+        try {
+            fx(() -> {
+                toggle("EN").fire();
+                return null;
+            });
+            pause(300);
+            assertEquals(Lang.EN, Lang.current());
+            assertEquals(Optional.of(Lang.EN), Settings.language(Settings.file()), "the choice is not remembered");
+            assertTrue(buttonVisible("Choose a file"), "the home screen is not rebuilt in English");
+            assertTrue(texts(".title-xl").contains("Check a jar before installing it"), texts(".title-xl").toString());
+            shot("7-home-english", scene());
+
+            fx(() -> {
+                app.startScan(SAMPLES_DIR.resolve("loader-sample.jar"));
+                return null;
+            });
+            await(() -> lookup(".report").isPresent(), 120);
+            pause(700);
+            shot("8-report-english", scene());
+            assertEquals("Dangerous", texts(".hero-title").get(0));
+            assertTrue(texts(".section-title").contains("Static findings"), texts(".section-title").toString());
+            assertTrue(buttonVisible("Export HTML"));
+            assertFalse(toggleVisible("EN"), "the language must not change on a report");
+
+            fx(() -> {
+                button("New check").fire();
+                return null;
+            });
+            pause(300);
+            assertTrue(toggleVisible("EN"));
+        } finally {
+            fx(() -> {
+                app.switchLanguage(Lang.RU);
+                return null;
+            });
+        }
+        pause(300);
+        assertTrue(buttonVisible("Выбрать файл"), "the window did not come back to Russian");
+        assertEquals(Optional.of(Lang.RU), Settings.language(Settings.file()));
     }
 
     @Test
@@ -577,6 +622,26 @@ class WindowFlowTest {
             for (Node node : stage.getScene().getRoot().lookupAll(".button")) {
                 if (node instanceof Button button && text.equals(button.getText())) {
                     return button.isVisible() && isShowing(button);
+                }
+            }
+            return false;
+        });
+    }
+
+    private static ToggleButton toggle(String text) {
+        for (Node node : stage.getScene().getRoot().lookupAll(".toggle-button")) {
+            if (node instanceof ToggleButton button && text.equals(button.getText())) {
+                return button;
+            }
+        }
+        throw new AssertionError("no toggle \"" + text + "\"");
+    }
+
+    private static boolean toggleVisible(String text) throws Exception {
+        return fx(() -> {
+            for (Node node : stage.getScene().getRoot().lookupAll(".toggle-button")) {
+                if (node instanceof ToggleButton button && text.equals(button.getText())) {
+                    return isShowing(button);
                 }
             }
             return false;

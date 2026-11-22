@@ -4,6 +4,7 @@ import io.github.elarnn.jarprobe.cli.ReportSections;
 import io.github.elarnn.jarprobe.cli.ScanReport;
 import io.github.elarnn.jarprobe.cli.ScanReport.MethodCorrelation;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -102,7 +103,7 @@ final class ReportView extends ScrollPane {
         Label file = Ui.label(Path.of(target.path()).getFileName().toString(), "hero-file");
         file.setGraphic(Icon.PACKAGE.node(16));
         VBox text = new VBox(4,
-                Ui.label("ВЕРДИКТ", "caption"),
+                Ui.label(Lang.t("VERDICT", "ВЕРДИКТ"), "caption"),
                 Ui.label(report.verdict().title(), "hero-title"),
                 file,
                 Ui.wrapped(Format.fileSize(target.sizeBytes()) + "  ·  SHA-256 " + target.sha256(), "hero-meta", "mono"));
@@ -144,9 +145,9 @@ final class ReportView extends ScrollPane {
 
     private static Node stats(ScanReport report, int dynamicCount, int staticCount) {
         return new HBox(14,
-                stat(Icon.LINK, report.confirmed().size(), "подтверждено запуском"),
-                stat(Icon.ACTIVITY, dynamicCount, "динамических событий"),
-                stat(Icon.SEARCH, staticCount, "статических находок"),
+                stat(Icon.LINK, report.confirmed().size(), Lang.t("confirmed by the run", "подтверждено запуском")),
+                stat(Icon.ACTIVITY, dynamicCount, Lang.t("run events", "динамических событий")),
+                stat(Icon.SEARCH, staticCount, Lang.t("static findings", "статических находок")),
                 riskTile(report.totals()));
     }
 
@@ -193,9 +194,9 @@ final class ReportView extends ScrollPane {
             legend.getChildren().add(chip);
         }
 
-        VBox tile = new VBox(12, Ui.label("Находки по уровню риска", "stat-label"));
+        VBox tile = new VBox(12, Ui.label(Lang.t("Findings by risk level", "Находки по уровню риска"), "stat-label"));
         if (total == 0) {
-            tile.getChildren().add(Ui.label("Находок нет", "stat-value"));
+            tile.getChildren().add(Ui.label(Lang.t("No findings", "Находок нет"), "stat-value"));
         } else {
             tile.getChildren().addAll(bar, legend);
         }
@@ -209,25 +210,25 @@ final class ReportView extends ScrollPane {
 
     private static Node runCard(ScanReport.Run run, Consumer<String> openLink, Runnable onInstallServer) {
         Icon icon = !run.executed() ? Icon.INFO : run.timedOut() ? Icon.CLOCK : Icon.PLAY;
-        VBox text = new VBox(6, Ui.label("Запуск", "card-title"), Ui.wrapped(Format.runSummary(run), "run-summary"));
+        VBox text = new VBox(6, Ui.label(Lang.t("Run", "Запуск"), "card-title"), Ui.wrapped(Format.runSummary(run), "run-summary"));
         text.setMinWidth(0);
         HBox.setHgrow(text, Priority.ALWAYS);
         if (run.server() != null) {
             // The server run is always visible: either the mod's code really ran here, or it did not run at all.
-            Label server = Ui.wrapped(run.server().heading() + " — " + run.server().text(), "option-warning");
+            Label server = Ui.wrapped(run.server().heading() + Lang.t(" - ", " — ") + run.server().text(), "option-warning");
             server.setGraphic(Icon.ALERT.node(16));
             text.getChildren().add(server);
             String site = run.server().officialSite();
             HBox actions = new HBox(10);
             if (site != null) {
                 // A fixed address of the loader, never one from the jar: the user downloads the installer themselves.
-                Button open = Ui.button("Открыть сайт загрузчика", Icon.LINK, false);
+                Button open = Ui.button(Lang.t("Open the loader site", "Открыть сайт загрузчика"), Icon.LINK, false);
                 open.setOnAction(e -> openLink.accept(site));
                 actions.getChildren().add(open);
             }
             if (onInstallServer != null) {
                 // Stage 17c: JarProbe can install the server itself - the dialog asks first and shows what for.
-                Button install = Ui.button("Установить сервер автоматически", Icon.DOWNLOAD, true);
+                Button install = Ui.button(Lang.t("Install the server automatically", "Установить сервер автоматически"), Icon.DOWNLOAD, true);
                 install.setOnAction(e -> onInstallServer.run());
                 actions.getChildren().add(install);
             }
@@ -237,7 +238,7 @@ final class ReportView extends ScrollPane {
         }
         if (run.vmHidden()) {
             // Enabling the option is always visible in the report: the program observed a changed environment.
-            Label hidden = Ui.wrapped(ScanReport.Run.vmHiddenTitle() + " — " + ScanReport.Run.vmHiddenNote(),
+            Label hidden = Ui.wrapped(ScanReport.Run.vmHiddenTitle() + Lang.t(" - ", " — ") + ScanReport.Run.vmHiddenNote(),
                     "option-warning");
             hidden.setGraphic(Icon.ALERT.node(16));
             text.getChildren().add(hidden);
@@ -256,8 +257,10 @@ final class ReportView extends ScrollPane {
     }
 
     private static Node correlations(List<MethodCorrelation> correlations) {
-        VBox section = section(Icon.LINK, "Статика нашла — динамика подтвердила", correlations.size(),
-                "Подозрительное место в коде и реальное поведение при запуске в одном и том же методе.");
+        VBox section = section(Icon.LINK, Lang.t("Found by static analysis, confirmed by the run",
+                        "Статика нашла — динамика подтвердила"), correlations.size(),
+                Lang.t("A suspicious place in the code and real behavior in the run, in one and the same method.",
+                        "Подозрительное место в коде и реальное поведение при запуске в одном и том же методе."));
         for (MethodCorrelation c : correlations) {
             Label method = Ui.wrapped(c.className() + "." + c.methodName(), "corr-method", "mono");
             HBox.setHgrow(method, Priority.ALWAYS);
@@ -272,8 +275,8 @@ final class ReportView extends ScrollPane {
                 half.setPercentWidth(50);
                 columns.getColumnConstraints().add(half);
             }
-            columns.add(column("СТАТИКА НАШЛА", Icon.SEARCH, "caption-static", c.staticFindings(), false), 0, 0);
-            columns.add(column("ДИНАМИКА ПОДТВЕРДИЛА", Icon.ACTIVITY, "caption-dynamic", c.dynamicFindings(), true), 1, 0);
+            columns.add(column(Lang.t("STATIC ANALYSIS FOUND", "СТАТИКА НАШЛА"), Icon.SEARCH, "caption-static", c.staticFindings(), false), 0, 0);
+            columns.add(column(Lang.t("THE RUN CONFIRMED", "ДИНАМИКА ПОДТВЕРДИЛА"), Icon.ACTIVITY, "caption-dynamic", c.dynamicFindings(), true), 1, 0);
 
             VBox card = new VBox(16, head, columns);
             card.getStyleClass().addAll("card", "corr");
@@ -291,12 +294,13 @@ final class ReportView extends ScrollPane {
     }
 
     private static Node timeline(List<ReportSections.ProcessGroup> groups, int count, ScanReport.Run run) {
-        VBox section = section(Icon.CLOCK, "Таймлайн динамических событий", count,
-                "Что делал код при запуске — по порядку, с местом в коде и стеком вызовов.");
+        VBox section = section(Icon.CLOCK, Lang.t("Timeline of the run events", "Таймлайн динамических событий"),
+                count, Lang.t("What the code did in the run - in order, with the place in the code and the call stack.",
+                        "Что делал код при запуске — по порядку, с местом в коде и стеком вызовов."));
         if (count == 0) {
             section.getChildren().add(empty(run.executed()
-                    ? "Во время запуска агент не зафиксировал опасных действий."
-                    : "Jar не запускался — " + run.skippedReason()));
+                    ? Lang.t("The agent recorded no dangerous actions during the run.", "Во время запуска агент не зафиксировал опасных действий.")
+                    : Lang.t("The jar was not run - ", "Jar не запускался — ") + run.skippedReason()));
             return section;
         }
         ZoneId zone = ZoneId.systemDefault();
@@ -341,10 +345,11 @@ final class ReportView extends ScrollPane {
     }
 
     private static Node statics(List<Finding> findings) {
-        VBox section = section(Icon.SEARCH, "Статические находки", findings.size(),
-                "Подозрительные места в байткоде — от самых опасных.");
+        VBox section = section(Icon.SEARCH, Lang.t("Static findings", "Статические находки"), findings.size(),
+                Lang.t("Suspicious places in the bytecode - the most dangerous first.",
+                        "Подозрительные места в байткоде — от самых опасных."));
         if (findings.isEmpty()) {
-            section.getChildren().add(empty("Статических находок нет."));
+            section.getChildren().add(empty(Lang.t("No static findings.", "Статических находок нет.")));
             return section;
         }
         // The order is the one the report was built with: by risk, and defineClass and exec first.
@@ -354,9 +359,12 @@ final class ReportView extends ScrollPane {
 
     /** Collapsed noise from library packages: one card per library with a counter. */
     private static Node libraries(List<ScanReport.LibraryGroup> groups) {
-        VBox section = section(Icon.PACKAGE, "Свёрнуто: находки в библиотечных пакетах", groups.size(),
-                "Код чужих библиотек внутри jar. Находки риска MEDIUM и ниже собраны в группы, "
-                        + "чтобы не прятать за ними код самого мода; на вердикт это не влияет.");
+        VBox section = section(Icon.PACKAGE, Lang.t("Folded: findings in library packages",
+                        "Свёрнуто: находки в библиотечных пакетах"), groups.size(),
+                Lang.t("The code of other libraries inside the jar. Findings of risk MEDIUM and lower are grouped so "
+                        + "that they do not hide the code of the mod itself; this does not affect the verdict.",
+                        "Код чужих библиотек внутри jar. Находки риска MEDIUM и ниже собраны в группы, "
+                        + "чтобы не прятать за ними код самого мода; на вердикт это не влияет."));
         for (ScanReport.LibraryGroup group : groups) {
             HBox head = new HBox(10, FindingCard.riskBadge(group.maxRisk()),
                     Ui.label(group.library(), "card-title"), Ui.label(String.valueOf(group.count()), "count-pill"));
@@ -375,7 +383,7 @@ final class ReportView extends ScrollPane {
     private static Node serverActivity(ScanReport.ServerActivity activity) {
         VBox section = section(Icon.PACKAGE, ScanReport.ServerActivity.title(), 1, activity.text());
         HBox head = new HBox(10, FindingCard.riskBadge(activity.maxRisk()),
-                Ui.label("Сервер и загрузчик", "card-title"), Ui.label(String.valueOf(activity.events()), "count-pill"));
+                Ui.label(Lang.t("The server and the loader", "Сервер и загрузчик"), "card-title"), Ui.label(String.valueOf(activity.events()), "count-pill"));
         head.setAlignment(Pos.CENTER_LEFT);
         VBox card = new VBox(8, head);
         for (String example : activity.examples()) {
@@ -387,7 +395,7 @@ final class ReportView extends ScrollPane {
     }
 
     private static Node metadata(List<Finding> metadata) {
-        VBox section = section(Icon.TAG, "Сведения о моде", metadata.size(), null);
+        VBox section = section(Icon.TAG, Lang.t("About the mod", "Сведения о моде"), metadata.size(), null);
         for (Finding finding : metadata) {
             FlowPane chips = new FlowPane(8, 8);
             for (String evidence : finding.evidence()) {

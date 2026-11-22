@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.ReportSections;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import javafx.geometry.Pos;
 import javafx.geometry.VPos;
@@ -50,8 +51,8 @@ final class FindingCard {
         if (where != null) {
             body.getChildren().add(Ui.wrapped(where, "finding-where", "mono"));
         }
-        path(body, "дамп: ", ReportSections.evidence(finding, "dump="));
-        path(body, "файл: ", ReportSections.evidence(finding, "location="));
+        path(body, Lang.t("dump: ", "дамп: "), ReportSections.evidence(finding, "dump="));
+        path(body, Lang.t("file: ", "файл: "), ReportSections.evidence(finding, "location="));
         List<String> frames = ReportSections.stackFrames(finding);
         if (!frames.isEmpty()) {
             body.getChildren().add(stack(frames));
@@ -69,7 +70,7 @@ final class FindingCard {
     private static Label triggerBadge(Finding finding) {
         String trigger = Format.triggerLabel(finding);
         if (trigger == null) {
-            return Ui.label("обычный запуск", "badge", "badge-natural");
+            return Ui.label(Lang.t("natural run", "обычный запуск"), "badge", "badge-natural");
         }
         Label badge = Ui.label(trigger, "badge", "badge-forced");
         badge.setGraphic(Icon.ZAP.node(12));
@@ -95,7 +96,7 @@ final class FindingCard {
         list.setVisible(false);
         list.managedProperty().bind(list.visibleProperty());
 
-        Button toggle = new Button("Стек вызовов · " + frames.size(), Icon.CHEVRON_RIGHT.node(14));
+        Button toggle = new Button(Lang.t("Call stack · ", "Стек вызовов · ") + frames.size(), Icon.CHEVRON_RIGHT.node(14));
         toggle.getStyleClass().add("link-button");
         toggle.setOnAction(e -> {
             boolean open = !list.isVisible();

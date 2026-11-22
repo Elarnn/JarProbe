@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.Scan;
 import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
+import io.github.elarnn.jarprobe.core.Lang;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -34,17 +35,18 @@ final class HomeView extends ScrollPane {
     private final ToggleSwitch hideVm = new ToggleSwitch();
     private final ToggleGroup timeouts = new ToggleGroup();
     private final ToggleGroup modes = new ToggleGroup();
-    private final ToggleButton ordinaryMode = new ToggleButton("Статика + динамика");
-    private final ToggleButton serverMode = new ToggleButton("Через сервер загрузчика");
+    private final ToggleButton ordinaryMode = new ToggleButton(Lang.t("Static + run", "Статика + динамика"));
+    private final ToggleButton serverMode = new ToggleButton(Lang.t("Through the loader server", "Через сервер загрузчика"));
     private final TextField library = new TextField(TemplateLibrary.defaultDir().toString());
     private final TextField template = new TextField();
 
     HomeView(Consumer<Path> onJar) {
         getStyleClass().add("home");
 
-        Label title = Ui.label("Проверьте jar до установки", "title-xl");
-        Label subtitle = Ui.wrapped("Статический анализ байткода и запуск под наблюдением агента: "
-                + "что нашлось в коде и что код сделал на самом деле.", "subtitle");
+        Label title = Ui.label(Lang.t("Check a jar before installing it", "Проверьте jar до установки"), "title-xl");
+        Label subtitle = Ui.wrapped(Lang.t("Static analysis of the bytecode and a run watched by an agent: what is "
+                + "in the code and what the code really did.", "Статический анализ байткода и запуск под наблюдением "
+                + "агента: что нашлось в коде и что код сделал на самом деле."), "subtitle");
         subtitle.setAlignment(Pos.CENTER);
         subtitle.setTextAlignment(TextAlignment.CENTER);
         VBox hero = new VBox(8, title, subtitle);
@@ -103,43 +105,52 @@ final class HomeView extends ScrollPane {
                     .findFirst()
                     .ifPresent(toggle -> toggle.setSelected(true));
         });
-        Label title = Ui.label("Режим запуска", "option-title");
+        Label title = Ui.label(Lang.t("Run mode", "Режим запуска"), "option-title");
         Region spacer = Ui.hSpacer();
         HBox head = new HBox(14, title, spacer, segmented);
         head.setAlignment(Pos.CENTER_LEFT);
 
-        pathField(library, "Папка библиотеки шаблонов");
-        Button chooseLibrary = Ui.button("Выбрать папку", Icon.FOLDER, false);
+        pathField(library, Lang.t("Template library folder", "Папка библиотеки шаблонов"));
+        Button chooseLibrary = Ui.button(Lang.t("Choose a folder", "Выбрать папку"), Icon.FOLDER, false);
         chooseLibrary.setMinWidth(Region.USE_PREF_SIZE);
-        chooseLibrary.setOnAction(e -> chooseFolder(library, "Библиотека шаблонов серверов"));
+        chooseLibrary.setOnAction(e -> chooseFolder(library, Lang.t("Server template library", "Библиотека шаблонов серверов")));
         HBox libraryRow = new HBox(10, library, chooseLibrary);
         libraryRow.setAlignment(Pos.CENTER_LEFT);
 
-        pathField(template, "Не задан — шаблон выбирается из библиотеки");
-        Button chooseTemplate = Ui.button("Выбрать шаблон", Icon.FOLDER, false);
+        pathField(template, Lang.t("Not set - the template is chosen from the library", "Не задан — шаблон выбирается из библиотеки"));
+        Button chooseTemplate = Ui.button(Lang.t("Choose a template", "Выбрать шаблон"), Icon.FOLDER, false);
         chooseTemplate.setMinWidth(Region.USE_PREF_SIZE);
-        chooseTemplate.setOnAction(e -> chooseFolder(template, "Папка подготовленного сервера"));
-        Button reset = Ui.button("Сбросить", Icon.X, false);
+        chooseTemplate.setOnAction(e -> chooseFolder(template, Lang.t("Folder of a prepared server", "Папка подготовленного сервера")));
+        Button reset = Ui.button(Lang.t("Reset", "Сбросить"), Icon.X, false);
         reset.setMinWidth(Region.USE_PREF_SIZE);
         reset.setOnAction(e -> template.clear());
         reset.disableProperty().bind(template.textProperty().isEmpty());
         HBox templateRow = new HBox(10, template, chooseTemplate, reset);
         templateRow.setAlignment(Pos.CENTER_LEFT);
 
-        Label modsOnly = Ui.wrapped("Только для модов Minecraft — Fabric, Forge и NeoForge: мод запускается внутри "
-                + "настоящего сервера своего загрузчика. Плагины и обычные Java-программы так не проверяются — для них "
-                + "режим «Статика + динамика».", "option-title");
-        Label hint = Ui.wrapped("Библиотека — папка с подготовленными серверами в подпапках вида "
+        Label modsOnly = Ui.wrapped(Lang.t("Minecraft mods only - Fabric, Forge and NeoForge: the mod runs inside a "
+                + "real server of its loader. Plugins and ordinary Java programs are not checked this way - for them "
+                + "there is the \"Static + run\" mode.", "Только для модов Minecraft — Fabric, Forge и NeoForge: мод "
+                + "запускается внутри настоящего сервера своего загрузчика. Плагины и обычные Java-программы так не "
+                + "проверяются — для них режим «Статика + динамика»."), "option-title");
+        Label hint = Ui.wrapped(Lang.t("The library is a folder with prepared servers in subfolders named "
+                + "<loader>-<Minecraft version>-<loader version>, for example fabric-1.20.1-0.15.11. The mod gets "
+                + "the newest template that fits its requirements, and the Java this Minecraft needs. If none fits, "
+                + "JarProbe offers to install a server from the official site - only with your consent. The template "
+                + "is not changed and not run - the mod runs in a copy of it, and the copy is deleted after the run. "
+                + "The loader of the mod must match the loader of the template.",
+                "Библиотека — папка с подготовленными серверами в подпапках вида "
                 + "<загрузчик>-<версия Minecraft>-<версия загрузчика>, например fabric-1.20.1-0.15.11. Для мода "
                 + "берётся самый новый шаблон, подходящий по его требованиям, и нужная этому Minecraft Java. "
                 + "Если подходящего нет, JarProbe предложит установить сервер с официального сайта — только с "
                 + "вашего согласия. Шаблон не меняется и не запускается — мод запускается в его копии, копия "
-                + "удаляется после прогона. Загрузчик мода должен совпадать с загрузчиком шаблона.", "option-hint");
-        Label caution = Ui.wrapped("Код мода реально выполнится на этой машине с правами пользователя: "
-                + "делайте такие проверки в виртуальной машине.", "option-warning");
+                + "удаляется после прогона. Загрузчик мода должен совпадать с загрузчиком шаблона."), "option-hint");
+        Label caution = Ui.wrapped(Lang.t("The mod code really runs on this machine with the user's rights: do such "
+                + "checks in a virtual machine.", "Код мода реально выполнится на этой машине с правами "
+                + "пользователя: делайте такие проверки в виртуальной машине."), "option-warning");
         caution.setGraphic(Icon.ALERT.node(16));
-        VBox server = new VBox(8, modsOnly, Ui.label("Библиотека шаблонов", "option-hint"), libraryRow,
-                Ui.label("Отдельный шаблон (необязательно)", "option-hint"), templateRow, hint, caution);
+        VBox server = new VBox(8, modsOnly, Ui.label(Lang.t("Template library", "Библиотека шаблонов"), "option-hint"), libraryRow,
+                Ui.label(Lang.t("A separate template (optional)", "Отдельный шаблон (необязательно)"), "option-hint"), templateRow, hint, caution);
         server.visibleProperty().bind(serverMode.selectedProperty());
         server.managedProperty().bind(server.visibleProperty());
 
@@ -172,8 +183,8 @@ final class HomeView extends ScrollPane {
     }
 
     private HBox optionsCard() {
-        Label staticTitle = Ui.label("Только статический анализ", "option-title");
-        Label staticHint = Ui.wrapped("jar не запускается — безопасный режим для подозрительных файлов", "option-hint");
+        Label staticTitle = Ui.label(Lang.t("Static analysis only", "Только статический анализ"), "option-title");
+        Label staticHint = Ui.wrapped(Lang.t("the jar is not run - the safe mode for suspicious files", "jar не запускается — безопасный режим для подозрительных файлов"), "option-hint");
         VBox staticText = new VBox(2, staticTitle, staticHint);
         staticText.setOnMouseClicked(e -> staticOnly.toggle());
         HBox.setHgrow(staticText, Priority.ALWAYS);
@@ -185,7 +196,7 @@ final class HomeView extends ScrollPane {
         segmented.getStyleClass().add("segmented");
         long defaultSeconds = Scan.DEFAULT_TIMEOUT.toSeconds();
         for (int seconds : TIMEOUTS) {
-            ToggleButton button = new ToggleButton(seconds < 60 ? seconds + " с" : seconds / 60 + " мин");
+            ToggleButton button = new ToggleButton(seconds < 60 ? seconds + Lang.t(" s", " с") : seconds / 60 + Lang.t(" min", " мин"));
             button.setUserData(seconds);
             button.setToggleGroup(timeouts);
             button.setSelected(seconds == defaultSeconds);
@@ -197,7 +208,7 @@ final class HomeView extends ScrollPane {
                 old.setSelected(true);
             }
         });
-        Label timeoutTitle = Ui.label("Таймаут запуска", "option-hint");
+        Label timeoutTitle = Ui.label(Lang.t("Run timeout", "Таймаут запуска"), "option-hint");
         VBox timeoutBox = new VBox(6, timeoutTitle, segmented);
         timeoutBox.setAlignment(Pos.CENTER_RIGHT);
         // Without this a narrow window squeezes the buttons down to "...".
@@ -212,11 +223,15 @@ final class HomeView extends ScrollPane {
     }
 
     private HBox hideVmCard() {
-        Label title = Ui.label("Скрыть виртуальную машину", "option-title");
-        Label hint = Ui.wrapped("Агент подставит нейтральные os.name, java.vm.name и java.vm.vendor, чтобы проверка "
-                + "виртуалки не остановила программу. По умолчанию выключено.", "option-hint");
-        Label caution = Ui.wrapped("Опция меняет наблюдаемое окружение: программа может вести себя не так, как на обычной "
-                + "машине. Включение будет отмечено в отчёте.", "option-warning");
+        Label title = Ui.label(Lang.t("Hide the virtual machine", "Скрыть виртуальную машину"), "option-title");
+        Label hint = Ui.wrapped(Lang.t("The agent substitutes neutral os.name, java.vm.name and java.vm.vendor so that "
+                + "a virtual machine check does not stop the program. Off by default.", "Агент подставит нейтральные "
+                + "os.name, java.vm.name и java.vm.vendor, чтобы проверка виртуалки не остановила программу. "
+                + "По умолчанию выключено."), "option-hint");
+        Label caution = Ui.wrapped(Lang.t("The option changes the observed environment: the program may behave "
+                + "differently than on an ordinary machine. Turning it on is noted in the report.", "Опция меняет "
+                + "наблюдаемое окружение: программа может вести себя не так, как на обычной машине. Включение будет "
+                + "отмечено в отчёте."), "option-warning");
         caution.setGraphic(Icon.ALERT.node(16));
         VBox text = new VBox(4, title, hint, caution);
         text.setOnMouseClicked(e -> hideVm.toggle());
@@ -231,9 +246,11 @@ final class HomeView extends ScrollPane {
     }
 
     private HBox warning() {
-        Label text = Ui.wrapped("Динамический анализ запускает jar на этом компьютере. Агент только наблюдает "
+        Label text = Ui.wrapped(Lang.t("Dynamic analysis runs the jar on this computer. The agent only watches and "
+                + "blocks nothing - check suspicious files in a virtual machine or in the \"Static analysis only\" "
+                + "mode.", "Динамический анализ запускает jar на этом компьютере. Агент только наблюдает "
                 + "и ничего не блокирует — подозрительные файлы проверяйте в виртуальной машине "
-                + "или в режиме «Только статический анализ».", "note-text");
+                + "или в режиме «Только статический анализ»."), "note-text");
         HBox.setHgrow(text, Priority.ALWAYS);
         HBox note = new HBox(12, Icon.ALERT.node(20), text);
         note.getStyleClass().add("note-warning");

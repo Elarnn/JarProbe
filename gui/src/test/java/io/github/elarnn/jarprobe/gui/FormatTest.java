@@ -3,12 +3,18 @@ package io.github.elarnn.jarprobe.gui;
 import io.github.elarnn.jarprobe.cli.ScanReport;
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.core.Source;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -59,5 +65,38 @@ class FormatTest {
         assertEquals("Не запускался — причина", Format.runSummary(new ScanReport.Run(false, "причина", null, false, 0, null)));
         assertTrue(Format.runSummary(new ScanReport.Run(true, null, 0, false, 1200, "w")).startsWith("Завершился с кодом 0"));
         assertTrue(Format.runSummary(new ScanReport.Run(true, null, null, true, 2000, "w")).startsWith("Прерван по таймауту"));
+    }
+
+    @Test
+    void englishUsesEnglishUnitsAndADecimalPoint() {
+        Lang before = Lang.current();
+        Lang.set(Lang.EN);
+        try {
+            assertEquals("512 B", Format.fileSize(512));
+            assertEquals("2.0 KB", Format.fileSize(2048));
+            assertEquals("1.5 s", Format.duration(1500));
+            assertEquals("2 min 5 s", Format.duration(125_000));
+            assertEquals("High", Format.riskLabel(RiskLevel.HIGH));
+            assertEquals("a.Mod.send  ·  line 10", Format.location(finding("a.Mod", "send", "line=10")));
+            assertEquals("Exited with code 0 after 1.2 s",
+                    Format.runSummary(new ScanReport.Run(true, null, 0, false, 1200, "w")));
+        } finally {
+            Lang.set(before);
+        }
+    }
+
+    @Test
+    void theLanguageIsSavedAndReadBack(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("nested").resolve("settings.properties");
+        assertEquals(Optional.empty(), Settings.language(file));
+
+        Settings.saveLanguage(file, Lang.RU);
+        assertEquals(Optional.of(Lang.RU), Settings.language(file));
+        Settings.saveLanguage(file, Lang.EN);
+        assertEquals(Optional.of(Lang.EN), Settings.language(file));
+
+        // A broken value is ignored: the window starts in the default language.
+        Files.writeString(file, "language=klingon\n");
+        assertEquals(Optional.empty(), Settings.language(file));
     }
 }

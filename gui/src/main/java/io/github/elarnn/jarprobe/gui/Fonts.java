@@ -26,10 +26,10 @@ final class Fonts {
         for (String file : new String[] {"Monocraft.ttf", "Monocraft-Bold.ttf"}) {
             try (InputStream in = Fonts.class.getResourceAsStream(DIR + file)) {
                 if (in == null || Font.loadFont(in, 13.5) == null) {
-                    System.err.println("JarProbe: не удалось загрузить шрифт " + file + ", будет шрифт по умолчанию");
+                    System.err.println("JarProbe: could not load the font " + file + ", the default font is used");
                 }
             } catch (IOException e) {
-                System.err.println("JarProbe: не удалось прочитать шрифт " + file + ": " + e.getMessage());
+                System.err.println("JarProbe: could not read the font " + file + ": " + e.getMessage());
             }
         }
         loaded = true;
