@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.staticanalysis.rules;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.staticanalysis.BrokenClassEntry;
 import io.github.elarnn.jarprobe.staticanalysis.ClassEntry;
@@ -75,7 +76,8 @@ public final class SuspiciousStringRule implements StaticRule {
 
     private Hit hit(String value) {
         if (DISCORD_WEBHOOK.matcher(value).find()) {
-            return new Hit(RiskLevel.HIGH, "Discord webhook в коде — частый канал отправки украденных данных");
+            return new Hit(RiskLevel.HIGH, Lang.t("A Discord webhook in the code - a common channel for sending stolen data",
+                    "Discord webhook в коде — частый канал отправки украденных данных"));
         }
         Matcher url = URL.matcher(value);
         if (!url.find()) {
@@ -85,9 +87,9 @@ public final class SuspiciousStringRule implements StaticRule {
         // Only a whole URL: a bare host is indistinguishable from a package name in a string.
         HostPattern deadDrop = DeadDropHosts.inUrl(address, deadDropHosts);
         if (deadDrop != null) {
-            return new Hit(deadDrop.riskOf(address), "Адрес, откуда обычно берут следующую стадию (" + deadDrop.description()
-                    + "): " + address);
+            return new Hit(deadDrop.riskOf(address), Lang.t("An address the next stage is usually taken from (",
+                    "Адрес, откуда обычно берут следующую стадию (") + deadDrop.description() + "): " + address);
         }
-        return new Hit(RiskLevel.LOW, "URL в коде: " + address);
+        return new Hit(RiskLevel.LOW, Lang.t("A URL in the code: ", "URL в коде: ") + address);
     }
 }

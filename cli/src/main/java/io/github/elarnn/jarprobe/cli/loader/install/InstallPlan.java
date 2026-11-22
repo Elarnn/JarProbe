@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.cli.loader.install;
 
 import io.github.elarnn.jarprobe.cli.loader.LoaderType;
 import io.github.elarnn.jarprobe.cli.loader.Version;
+import io.github.elarnn.jarprobe.core.Lang;
 
 import java.net.URI;
 import java.nio.file.Path;
@@ -50,22 +51,46 @@ public record InstallPlan(LoaderType loader, Version minecraft, Version loaderVe
 
     /** «Fabric 0.16.9 для Minecraft 1.21.1». */
     public String title() {
-        return loader.title() + " " + loaderVersion + " для Minecraft " + minecraft;
+        return loader.title() + " " + loaderVersion + Lang.t(" for Minecraft ", " для Minecraft ") + minecraft;
     }
 
     /** «2,4 МБ» or «размер не указан». */
     public String size() {
         if (installerBytes < 0) {
-            return "размер не указан";
+            return Lang.t("size not given", "размер не указан");
         }
         if (installerBytes < 1024 * 1024) {
-            return Math.max(1, installerBytes / 1024) + " КБ";
+            return Math.max(1, installerBytes / 1024) + Lang.t(" KB", " КБ");
         }
-        return String.format(Locale.of("ru"), "%.1f МБ", installerBytes / (1024.0 * 1024.0));
+        return megabytes(installerBytes);
+    }
+
+    /** «2,4 МБ» in Russian, "2.4 MB" in English. */
+    static String megabytes(long bytes) {
+        return Lang.russian() ? String.format(Locale.of("ru"), "%.1f МБ", bytes / (1024.0 * 1024.0))
+                : String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
     }
 
     /** What the dialog and the console show before the download starts. */
     public List<String> lines() {
+        if (!Lang.russian()) {
+            List<String> lines = new ArrayList<>(List.of(
+                    "Loader: " + title(),
+                    "Installer: " + installer + " (" + size() + ", host " + host() + ", https only)",
+                    "The installer is official and runs by itself: it downloads the Minecraft server and the loader "
+                            + "libraries - usually another 100-300 MB.",
+                    "Where: " + target().toAbsolutePath()));
+            if (javaDownload != null) {
+                lines.add("This computer has no fitting Java, so JarProbe's own is downloaded first: "
+                        + javaDownload.line());
+            } else {
+                lines.add("The server will run on Java " + javaMajor + " (" + javaHome.toAbsolutePath() + ")");
+            }
+            lines.add("The Minecraft server jar belongs to Mojang: it stays only in your template library, "
+                    + "JarProbe sends it nowhere and hands it to no one.");
+            lines.add("Minecraft licence (EULA): " + eula + " - eula.txt is created only after you agree.");
+            return lines;
+        }
         List<String> lines = new ArrayList<>(List.of(
                 "Загрузчик: " + title(),
                 "Установщик: " + installer + " (" + size() + ", хост " + host() + ", только https)",
@@ -86,6 +111,13 @@ public record InstallPlan(LoaderType loader, Version minecraft, Version loaderVe
 
     /** One line for the report: how the template that was used appeared. */
     public String describe() {
+        if (!Lang.russian()) {
+            return "The template was installed automatically with the user's consent: " + title() + ", the installer "
+                    + "was downloaded from " + host() + ", the server was installed into " + target().toAbsolutePath()
+                    + " and stays in the template library"
+                    + (javaDownload == null ? "" : "; Java " + javaMajor + " (Eclipse Temurin) was downloaded from "
+                    + javaDownload.host() + " into " + javaDownload.target().toAbsolutePath());
+        }
         return "Шаблон установлен автоматически по согласию пользователя: " + title() + ", установщик скачан с "
                 + host() + ", сервер установлен в " + target().toAbsolutePath()
                 + " и остаётся в библиотеке шаблонов"

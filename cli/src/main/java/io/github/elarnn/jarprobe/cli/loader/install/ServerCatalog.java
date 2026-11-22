@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.elarnn.jarprobe.cli.loader.LoaderType;
 import io.github.elarnn.jarprobe.cli.loader.ServerTemplate;
 import io.github.elarnn.jarprobe.cli.loader.Version;
+import io.github.elarnn.jarprobe.core.Lang;
 import org.w3c.dom.Document;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
@@ -182,8 +183,9 @@ public final class ServerCatalog {
                 }
             }
             if (fabricInstaller == null) {
-                throw new IOException("В списке " + sources.fabricInstallers()
-                        + " нет стабильного установщика Fabric");
+                throw new IOException(Lang.t("The list " + sources.fabricInstallers()
+                        + " has no stable Fabric installer", "В списке " + sources.fabricInstallers()
+                        + " нет стабильного установщика Fabric"));
             }
         }
         return fabricInstaller;
@@ -231,7 +233,8 @@ public final class ServerCatalog {
             }
             return values;
         } catch (ParserConfigurationException | SAXException e) {
-            throw new IOException("Список версий не похож на maven-metadata.xml: " + e.getMessage(), e);
+            throw new IOException(Lang.t("The version list does not look like maven-metadata.xml: ",
+                    "Список версий не похож на maven-metadata.xml: ") + e.getMessage(), e);
         }
     }
 }

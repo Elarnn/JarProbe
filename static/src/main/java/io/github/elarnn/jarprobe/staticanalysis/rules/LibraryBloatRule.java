@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.staticanalysis.rules;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.Libraries;
 import io.github.elarnn.jarprobe.core.Libraries.Library;
 import io.github.elarnn.jarprobe.core.RiskLevel;
@@ -81,19 +82,24 @@ public final class LibraryBloatRule implements StaticRule {
             return List.of();
         }
         List<String> evidence = new ArrayList<>();
-        evidence.add("bloat=библиотечные классы");
+        evidence.add("bloat=" + Lang.t("library classes", "библиотечные классы"));
         evidence.add("libraryClasses=" + libraryClasses);
         evidence.add("totalClasses=" + counted);
         top.forEach(entry -> evidence.add("library=" + entry.getKey() + ": " + entry.getValue()));
         if (self != null) {
             evidence.add("self=" + self);
             return List.of(new Finding(Source.STATIC, Category.OBFUSCATION, RiskLevel.INFO, null, null,
-                    "Jar целиком состоит из пакета «" + self + "» (" + counted + " классов): это сам «" + self
-                            + "», а не чужая библиотека внутри мода — его находки не сворачиваются", evidence));
+                    Lang.t("The whole jar is the package \"" + self + "\" (" + counted + " classes): this is \""
+                                    + self + "\" itself, not someone else's library inside a mod - its findings are not folded",
+                            "Jar целиком состоит из пакета «" + self + "» (" + counted + " классов): это сам «" + self
+                                    + "», а не чужая библиотека внутри мода — его находки не сворачиваются"), evidence));
         }
         return List.of(new Finding(Source.STATIC, Category.OBFUSCATION, RiskLevel.INFO, null, null,
-                "Из " + counted + " классов jar " + libraryClasses + " принадлежат известным библиотекам — "
-                        + "своего кода в архиве мало, и среди чужих классов легко потерять несколько своих",
+                Lang.t(libraryClasses + " of the " + counted + " classes of the jar belong to known libraries - "
+                                + "there is little own code in the archive, and a few own classes are easy to lose among "
+                                + "the others",
+                        "Из " + counted + " классов jar " + libraryClasses + " принадлежат известным библиотекам — "
+                                + "своего кода в архиве мало, и среди чужих классов легко потерять несколько своих"),
                 evidence));
     }
 }

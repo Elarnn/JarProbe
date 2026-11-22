@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.cli.ScanReport.MethodCorrelation;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 
 import java.io.IOException;
@@ -32,7 +33,7 @@ public final class HtmlReport {
     static String render(ScanReport report) {
         String fileName = Path.of(report.target().path()).getFileName().toString();
         StringBuilder html = new StringBuilder(8192);
-        html.append("<!DOCTYPE html>\n<html lang=\"ru\">\n<head>\n<meta charset=\"UTF-8\">\n")
+        html.append("<!DOCTYPE html>\n<html lang=\"" + Lang.current().code() + "\">\n<head>\n<meta charset=\"UTF-8\">\n")
                 .append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
                 .append("<title>JarProbe: ").append(escape(fileName)).append("</title>\n")
                 .append("<style>\n").append(CSS).append("</style>\n</head>\n<body>\n");
@@ -59,7 +60,7 @@ public final class HtmlReport {
                 .append("</div>\n");
         html.append("<h1>").append(escape(fileName)).append("</h1>\n");
         html.append("<div class=\"meta\">SHA-256: ").append(escape(report.target().sha256()))
-                .append(" &middot; ").append(report.target().sizeBytes()).append(" байт</div>\n");
+                .append(" &middot; ").append(report.target().sizeBytes()).append(Lang.t(" bytes</div>\n", " байт</div>\n"));
         if (!report.reasons().isEmpty()) {
             html.append("<ul class=\"reasons\">\n");
             for (String reason : report.reasons()) {
@@ -93,10 +94,13 @@ public final class HtmlReport {
         if (groups.isEmpty()) {
             return;
         }
-        html.append("<section><h2>Свёрнуто: находки в библиотечных пакетах</h2>\n")
-                .append("<p class=\"hint\">Это код чужих библиотек внутри jar. Находки риска MEDIUM и ниже ")
-                .append("собраны в группы, чтобы не прятать за ними код самого мода; на вердикт они влияют ")
-                .append("так же, как раньше.</p>\n");
+        html.append("<section><h2>").append(escape(TextReport.librariesTitle())).append("</h2>\n")
+                .append("<p class=\"hint\">").append(Lang.t("This is the code of other libraries inside the jar. "
+                        + "Findings of risk MEDIUM and lower are grouped so that they do not hide the code of the mod "
+                        + "itself; they affect the verdict the same as before.",
+                        "Это код чужих библиотек внутри jar. Находки риска MEDIUM и ниже собраны в группы, чтобы не "
+                        + "прятать за ними код самого мода; на вердикт они влияют так же, как раньше."))
+                .append("</p>\n");
         for (ScanReport.LibraryGroup group : groups) {
             html.append("<div class=\"card lib\">\n<div class=\"card-head\">").append(riskBadge(group.maxRisk()))
                     .append(" <strong>").append(escape(group.library())).append("</strong> ")
@@ -115,10 +119,10 @@ public final class HtmlReport {
         if (activity == null) {
             return;
         }
-        html.append("<section><h2>").append(escape(ScanReport.ServerActivity.TITLE)).append("</h2>\n")
+        html.append("<section><h2>").append(escape(ScanReport.ServerActivity.title())).append("</h2>\n")
                 .append("<p class=\"hint\">").append(escape(activity.text())).append("</p>\n")
                 .append("<div class=\"card lib\">\n<div class=\"card-head\">").append(riskBadge(activity.maxRisk()))
-                .append(" <strong>Сервер и загрузчик</strong> <span class=\"count\">").append(activity.events())
+                .append(" <strong>" + Lang.t("The server and the loader", "Сервер и загрузчик") + "</strong> <span class=\"count\">").append(activity.events())
                 .append("</span></div>\n<ul class=\"evidence\">\n");
         for (String example : activity.examples()) {
             html.append("<li>").append(escape(example)).append("</li>\n");
@@ -127,29 +131,29 @@ public final class HtmlReport {
     }
 
     private static void runInfo(StringBuilder html, ScanReport.Run run) {
-        html.append("<section class=\"run\"><h2>Запуск</h2>\n<p>");
+        html.append("<section class=\"run\"><h2>" + Lang.t("Run", "Запуск") + "</h2>\n<p>");
         if (run.server() != null) {
             html.append("<strong class=\"vm-hidden\">").append(escape(run.server().heading()))
                     .append("</strong> &mdash; ").append(escape(run.server().text()));
             if (run.server().officialSite() != null) {
                 // A fixed address of the loader, never one from the jar.
                 html.append(" <a href=\"").append(escape(run.server().officialSite()))
-                        .append("\" rel=\"noopener noreferrer\">Открыть сайт загрузчика</a>");
+                        .append("\" rel=\"noopener noreferrer\">" + Lang.t("Open the loader site", "Открыть сайт загрузчика") + "</a>");
             }
             html.append("<br>");
         }
         if (!run.executed()) {
-            html.append("Не выполнялся — ").append(escape(run.skippedReason()));
+            html.append(Lang.t("Not performed - ", "Не выполнялся — ")).append(escape(run.skippedReason()));
         } else {
-            String seconds = String.format(Locale.ROOT, "%.1f с", run.durationMillis() / 1000.0);
+            String seconds = TextReport.seconds(run);
             String outcome = TextReport.outcome(run, seconds);
             html.append(Character.toUpperCase(outcome.charAt(0))).append(outcome.substring(1));
             if (run.vmHidden()) {
-                html.append("<br><strong class=\"vm-hidden\">").append(escape(ScanReport.Run.VM_HIDDEN_TITLE))
-                        .append("</strong> &mdash; ").append(escape(ScanReport.Run.VM_HIDDEN_NOTE));
+                html.append("<br><strong class=\"vm-hidden\">").append(escape(ScanReport.Run.vmHiddenTitle()))
+                        .append("</strong> &mdash; ").append(escape(ScanReport.Run.vmHiddenNote()));
             }
             if (run.workDir() != null) {
-                html.append("<br><span class=\"path\">Папка запуска: ").append(escape(run.workDir())).append("</span>");
+                html.append("<br><span class=\"path\">" + Lang.t("Run folder: ", "Папка запуска: ")).append(escape(run.workDir())).append("</span>");
             }
         }
         html.append("</p></section>\n");
@@ -159,19 +163,24 @@ public final class HtmlReport {
         if (correlations.isEmpty()) {
             return;
         }
-        html.append("<section><h2>Статика нашла, динамика подтвердила</h2>\n")
-                .append("<p class=\"hint\">Связь по классу и методу: подозрительное место в коде и реальное поведение при запуске.</p>\n");
+        html.append("<section><h2>").append(Lang.t("Found by static analysis, confirmed by the run",
+                        "Статика нашла, динамика подтвердила")).append("</h2>\n")
+                .append("<p class=\"hint\">").append(Lang.t("Linked by class and method: a suspicious place in the "
+                        + "code and real behavior in the run.", "Связь по классу и методу: подозрительное место в коде "
+                        + "и реальное поведение при запуске.")).append("</p>\n");
         for (MethodCorrelation c : correlations) {
             html.append("<div class=\"corr\">\n");
             html.append("<div class=\"corr-head\">").append(riskBadge(c.risk())).append(' ')
                     .append("<code>").append(escape(c.className())).append('.').append(escape(c.methodName()))
                     .append("</code></div>\n");
             html.append("<div class=\"corr-cols\">\n");
-            html.append("<div class=\"corr-col\"><div class=\"corr-title\">статика нашла</div>\n");
+            html.append("<div class=\"corr-col\"><div class=\"corr-title\">"
+                    + Lang.t("static analysis found", "статика нашла") + "</div>\n");
             for (Finding f : c.staticFindings()) {
                 findingCard(html, f, false);
             }
-            html.append("</div>\n<div class=\"corr-col\"><div class=\"corr-title\">динамика подтвердила</div>\n");
+            html.append("</div>\n<div class=\"corr-col\"><div class=\"corr-title\">"
+                    + Lang.t("the run confirmed", "динамика подтвердила") + "</div>\n");
             for (Finding f : c.dynamicFindings()) {
                 findingCard(html, f, true);
             }
@@ -181,9 +190,9 @@ public final class HtmlReport {
     }
 
     private static void timeline(StringBuilder html, List<ReportSections.ProcessGroup> groups) {
-        html.append("<section><h2>Таймлайн динамических событий</h2>\n");
+        html.append("<section><h2>" + Lang.t("Timeline of the run events", "Таймлайн динамических событий") + "</h2>\n");
         if (groups.stream().allMatch(group -> group.events().isEmpty())) {
-            html.append("<p class=\"hint\">Динамических событий нет.</p>\n</section>\n");
+            html.append("<p class=\"hint\">" + Lang.t("No run events.", "Динамических событий нет.") + "</p>\n</section>\n");
             return;
         }
         for (ReportSections.ProcessGroup group : groups) {
@@ -225,9 +234,9 @@ public final class HtmlReport {
     }
 
     private static void staticFindings(StringBuilder html, List<Finding> findings) {
-        html.append("<section><h2>Статические находки</h2>\n");
+        html.append("<section><h2>" + Lang.t("Static findings", "Статические находки") + "</h2>\n");
         if (findings.isEmpty()) {
-            html.append("<p class=\"hint\">Статических находок нет.</p>\n</section>\n");
+            html.append("<p class=\"hint\">" + Lang.t("No static findings.", "Статических находок нет.") + "</p>\n</section>\n");
             return;
         }
         for (Finding f : findings) {
@@ -240,7 +249,7 @@ public final class HtmlReport {
         if (metadata.isEmpty()) {
             return;
         }
-        html.append("<section><h2>Сведения о моде</h2>\n");
+        html.append("<section><h2>" + Lang.t("About the mod", "Сведения о моде") + "</h2>\n");
         for (Finding f : metadata) {
             html.append("<div class=\"meta-item\"><div class=\"desc\">").append(escape(f.description())).append("</div>\n");
             html.append("<ul class=\"evidence\">\n");
@@ -262,7 +271,7 @@ public final class HtmlReport {
             html.append("<span class=\"t ").append(levels[i].name().toLowerCase(Locale.ROOT)).append("\">")
                     .append(levels[i].name()).append(' ').append(count).append("</span>");
         }
-        html.append("</div>\n<div class=\"gen\">Отчёт JarProbe</div>\n</footer>\n");
+        html.append("</div>\n<div class=\"gen\">" + Lang.t("JarProbe report", "Отчёт JarProbe") + "</div>\n</footer>\n");
     }
 
     private static void findingCard(StringBuilder html, Finding f, boolean dynamic) {
@@ -274,16 +283,16 @@ public final class HtmlReport {
         html.append("</div>\n<div class=\"desc\">").append(escape(f.description()));
         String line = evidence(f, "line=");
         if (line != null) {
-            html.append(" <span class=\"muted\">(строка ").append(escape(line)).append(")</span>");
+            html.append(Lang.t(" <span class=\"muted\">(line ", " <span class=\"muted\">(строка ")).append(escape(line)).append(")</span>");
         }
         html.append("</div>\n");
         String dump = evidence(f, "dump=");
         if (dump != null) {
-            html.append("<div class=\"path\">дамп: ").append(escape(dump)).append("</div>\n");
+            html.append(Lang.t("<div class=\"path\">dump: ", "<div class=\"path\">дамп: ")).append(escape(dump)).append("</div>\n");
         }
         String location = evidence(f, "location=");
         if (location != null) {
-            html.append("<div class=\"path\">файл: ").append(escape(location)).append("</div>\n");
+            html.append(Lang.t("<div class=\"path\">file: ", "<div class=\"path\">файл: ")).append(escape(location)).append("</div>\n");
         }
         stackDetails(html, f);
         html.append("</div>\n");
@@ -295,7 +304,7 @@ public final class HtmlReport {
         if (frames.isEmpty()) {
             return;
         }
-        html.append("<details class=\"stack\"><summary>стек вызовов (").append(frames.size()).append(")</summary>\n<pre>");
+        html.append(Lang.t("<details class=\"stack\"><summary>call stack (", "<details class=\"stack\"><summary>стек вызовов (")).append(frames.size()).append(")</summary>\n<pre>");
         for (String frame : frames) {
             html.append(escape(frame)).append('\n');
         }
@@ -314,9 +323,9 @@ public final class HtmlReport {
     private static String triggerBadge(Finding f) {
         String trigger = evidence(f, "trigger=");
         if (trigger == null) {
-            return "<span class=\"badge trig natural\">обычный</span>";
+            return Lang.t("<span class=\"badge trig natural\">natural</span>", "<span class=\"badge trig natural\">обычный</span>");
         }
-        return "<span class=\"badge trig forced\">вынужденный: " + escape(trigger) + "</span>";
+        return "<span class=\"badge trig forced\">" + Lang.t("forced: ", "вынужденный: ") + escape(trigger) + "</span>";
     }
 
     private static String evidence(Finding finding, String prefix) {

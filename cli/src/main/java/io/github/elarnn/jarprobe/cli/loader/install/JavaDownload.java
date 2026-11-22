@@ -1,5 +1,7 @@
 package io.github.elarnn.jarprobe.cli.loader.install;
 
+import io.github.elarnn.jarprobe.core.Lang;
+
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -26,15 +28,17 @@ public record JavaDownload(int major, URI archive, long bytes, String sha256, St
     /** «49,1 МБ» or «размер не указан». */
     public String size() {
         if (bytes < 0) {
-            return "размер не указан";
+            return Lang.t("size not given", "размер не указан");
         }
-        return String.format(Locale.of("ru"), "%.1f МБ", bytes / (1024.0 * 1024.0));
+        return InstallPlan.megabytes(bytes);
     }
 
     /** What the dialog and the console show before the download starts. */
     public String line() {
-        return "Java " + major + " (Eclipse Temurin " + release + "): " + archive + " (" + size() + ", хост "
+        return "Java " + major + " (Eclipse Temurin " + release + "): " + archive + " (" + size() + Lang.t(", host "
+                + host() + ", https only, the sha256 checksum is checked) - it is unpacked into "
+                + target.toAbsolutePath() + " and stays there for the next checks", ", хост "
                 + host() + ", только https, контрольная сумма sha256 сверяется) — будет распакована в "
-                + target.toAbsolutePath() + " и останется там для следующих проверок";
+                + target.toAbsolutePath() + " и останется там для следующих проверок");
     }
 }

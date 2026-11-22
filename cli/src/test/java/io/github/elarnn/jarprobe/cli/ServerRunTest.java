@@ -78,9 +78,9 @@ class ServerRunTest {
         assertTrue(Files.readString(runDir.resolve("output.log")).contains("Done ("));
 
         String text = TextReport.render(report);
-        assertTrue(text.contains(ScanReport.ServerMode.TITLE), text);
-        assertTrue(text.contains(ScanReport.ServerMode.VM_REMINDER), text);
-        assertTrue(HtmlReport.render(report).contains(ScanReport.ServerMode.TITLE));
+        assertTrue(text.contains(ScanReport.ServerMode.title()), text);
+        assertTrue(text.contains(ScanReport.ServerMode.vmReminder()), text);
+        assertTrue(HtmlReport.render(report).contains(ScanReport.ServerMode.title()));
     }
 
     @Test
@@ -93,9 +93,9 @@ class ServerRunTest {
 
         assertTrue(report.run().server().ready());
         assertNotNull(report.unverified(), "сервер не загрузил мод, а отчёт выглядит проверенным");
-        assertEquals(ScanReport.UnverifiedMod.NOT_LOADED_TITLE, report.unverified().title());
+        assertEquals(ScanReport.UnverifiedMod.notLoadedTitle(), report.unverified().title());
         assertTrue(report.unverified().reason().contains("jarprobe-fabric-sample"), report.unverified().reason());
-        assertTrue(TextReport.render(report).contains(ScanReport.UnverifiedMod.NOT_LOADED_TITLE));
+        assertTrue(TextReport.render(report).contains(ScanReport.UnverifiedMod.notLoadedTitle()));
     }
 
     @Test
@@ -174,8 +174,8 @@ class ServerRunTest {
         assertTrue(server.fellBack());
         assertTrue(server.fallbackReason().contains("Мод для Forge, а шаблон — сервер Fabric"), server.fallbackReason());
         assertFalse(report.run().ranOnServer());
-        assertTrue(report.reasons().get(0).startsWith(ScanReport.ServerMode.FALLBACK_TITLE), report.reasons().toString());
-        assertTrue(TextReport.render(report).contains(ScanReport.ServerMode.FALLBACK_TITLE));
+        assertTrue(report.reasons().get(0).startsWith(ScanReport.ServerMode.fallbackTitle()), report.reasons().toString());
+        assertTrue(TextReport.render(report).contains(ScanReport.ServerMode.fallbackTitle()));
         assertFalse(Files.exists(template.resolve("mods")), "шаблон изменён");
     }
 

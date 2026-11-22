@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.staticanalysis.rules;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.staticanalysis.ClassEntry;
 import io.github.elarnn.jarprobe.staticanalysis.Findings;
@@ -82,14 +83,19 @@ public final class StagedPayloadRule implements StaticRule {
             Call source = tracedDecoder(address.insn(), decoders);
             if (source != null) {
                 return finding(entry, method, RiskLevel.HIGH,
-                        "Адрес запроса собран из base64-строки (" + source.what() + " → " + address.what()
-                                + " → " + requests.get(0).what() + ") — так прячут адрес следующей стадии",
+                        Lang.t("The request address is built from a base64 string (" + source.what() + " → "
+                                        + address.what() + " → " + requests.get(0).what()
+                                        + ") - this is how the address of the next stage is hidden",
+                                "Адрес запроса собран из base64-строки (" + source.what() + " → " + address.what()
+                                        + " → " + requests.get(0).what() + ") — так прячут адрес следующей стадии"),
                         source, address, requests.get(0));
             }
         }
         return finding(entry, method, RiskLevel.MEDIUM,
-                "Base64-декодирование и сетевой запрос в одном методе (" + decoders.get(0).what() + ", "
-                        + requests.get(0).what() + ") — похоже на загрузку следующей стадии",
+                Lang.t("Base64 decoding and a network request in one method (" + decoders.get(0).what() + ", "
+                                + requests.get(0).what() + ") - looks like downloading the next stage",
+                        "Base64-декодирование и сетевой запрос в одном методе (" + decoders.get(0).what() + ", "
+                                + requests.get(0).what() + ") — похоже на загрузку следующей стадии"),
                 decoders.get(0), addresses.isEmpty() ? null : addresses.get(0), requests.get(0));
     }
 

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.staticanalysis.Findings;
 import io.github.elarnn.jarprobe.staticanalysis.ResourceEntry;
@@ -35,7 +36,8 @@ public final class FabricModRule implements StaticRule {
         }
         if (root == null || !root.isObject()) {
             return List.of(Findings.inResource(Category.METADATA, RiskLevel.INFO, entry,
-                    "fabric.mod.json не удалось разобрать как JSON-объект", List.of("loader=fabric")));
+                    Lang.t("fabric.mod.json could not be parsed as a JSON object",
+                            "fabric.mod.json не удалось разобрать как JSON-объект"), List.of("loader=fabric")));
         }
 
         List<String> evidence = new ArrayList<>();
@@ -65,9 +67,9 @@ public final class FabricModRule implements StaticRule {
             addIfPresent(evidence, "nestedJar", jar.path("file").asText(null));
         }
 
-        String title = name != null ? name : id != null ? id : "без id";
+        String title = name != null ? name : id != null ? id : Lang.t("no id", "без id");
         return List.of(Findings.inResource(Category.METADATA, RiskLevel.INFO, entry,
-                "Мод Fabric: " + title + (version != null ? " " + version : ""), evidence));
+                Lang.t("Fabric mod: ", "Мод Fabric: ") + title + (version != null ? " " + version : ""), evidence));
     }
 
     private static void addIfPresent(List<String> evidence, String key, String value) {

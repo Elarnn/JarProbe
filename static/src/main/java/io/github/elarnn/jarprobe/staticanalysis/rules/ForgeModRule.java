@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.staticanalysis.rules;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.staticanalysis.Findings;
 import io.github.elarnn.jarprobe.staticanalysis.ResourceEntry;
@@ -42,17 +43,19 @@ public final class ForgeModRule implements StaticRule {
         List<Map<String, String>> mods = toml.tables("mods");
         if (mods.isEmpty()) {
             return List.of(Findings.inResource(Category.METADATA, RiskLevel.INFO, entry,
-                    "Метаданные Forge без описания мода ([[mods]])", common));
+                    Lang.t("Forge metadata without a mod description ([[mods]])",
+                            "Метаданные Forge без описания мода ([[mods]])"), common));
         }
         List<Finding> findings = new ArrayList<>();
         for (Map<String, String> mod : mods) {
             List<String> evidence = new ArrayList<>(common);
             addIfPresent(evidence, "id", mod.get("modId"));
             addIfPresent(evidence, "version", mod.get("version"));
-            String title = mod.getOrDefault("displayName", mod.getOrDefault("modId", "без id"));
+            String title = mod.getOrDefault("displayName", mod.getOrDefault("modId", Lang.t("no id", "без id")));
             String version = mod.get("version");
             findings.add(Findings.inResource(Category.METADATA, RiskLevel.INFO, entry,
-                    "Мод " + (loader.equals("forge") ? "Forge" : "NeoForge") + ": " + title
+                    Lang.t("", "Мод ") + (loader.equals("forge") ? "Forge" : "NeoForge") + Lang.t(" mod: ", ": ")
+                            + title
                             + (version != null ? " " + version : ""), evidence));
         }
         return findings;

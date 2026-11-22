@@ -60,7 +60,7 @@ public final class ForcedExecutionLauncher {
     private static void forceInvoke(ClassLoader loader, Map<String, Object> instances, String spec) {
         int hash = spec.indexOf('#');
         if (hash <= 0) {
-            System.out.println("forced: пропущен некорректный спецификатор " + spec);
+            System.out.println("forced: skipped an invalid specifier " + spec);
             return;
         }
         String className = spec.substring(0, hash);
@@ -70,7 +70,7 @@ public final class ForcedExecutionLauncher {
         try {
             type = Class.forName(className, false, loader);
         } catch (Throwable e) {
-            System.out.println("forced: не загрузился класс " + className + ": " + e);
+            System.out.println("forced: the class did not load: " + className + ": " + e);
             return;
         }
 
@@ -81,7 +81,7 @@ public final class ForcedExecutionLauncher {
             }
         }
         if (methods.isEmpty()) {
-            System.out.println("forced: нет метода " + spec);
+            System.out.println("forced: no method " + spec);
             return;
         }
         for (Method method : methods) {
@@ -94,14 +94,14 @@ public final class ForcedExecutionLauncher {
             method.setAccessible(true);
             Object target = Modifier.isStatic(method.getModifiers()) ? null : instance(type, instances);
             if (target == null && !Modifier.isStatic(method.getModifiers())) {
-                System.out.println("forced: не удалось создать экземпляр " + type.getName() + " для " + spec);
+                System.out.println("forced: could not create an instance of " + type.getName() + " for " + spec);
                 return;
             }
             method.invoke(target, stubArguments(method.getParameterTypes()));
-            System.out.println("forced: вызван " + spec);
+            System.out.println("forced: called " + spec);
         } catch (Throwable e) {
             // Expected: stub arguments often cause an exception after the side effect has already happened.
-            System.out.println("forced: " + spec + " завершился исключением " + rootCause(e));
+            System.out.println("forced: " + spec + " ended with the exception " + rootCause(e));
         }
     }
 

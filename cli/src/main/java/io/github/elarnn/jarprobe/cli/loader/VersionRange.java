@@ -1,5 +1,7 @@
 package io.github.elarnn.jarprobe.cli.loader;
 
+import io.github.elarnn.jarprobe.core.Lang;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -76,7 +78,7 @@ public final class VersionRange {
                 both.add(left.and(right));
             }
         }
-        return new VersionRange(both, text + " и " + other.text);
+        return new VersionRange(both, text + Lang.t(" and ", " и ") + other.text);
     }
 
     /** The range as the mod wrote it. */
@@ -193,7 +195,7 @@ public final class VersionRange {
             }
             intervals.add(interval.get());
         }
-        String text = specs.size() == 1 ? specs.get(0).strip() : String.join(" или ", specs.stream().map(String::strip).toList());
+        String text = specs.size() == 1 ? specs.get(0).strip() : String.join(Lang.t(" or ", " или "), specs.stream().map(String::strip).toList());
         return Optional.of(new VersionRange(List.copyOf(intervals), text));
     }
 

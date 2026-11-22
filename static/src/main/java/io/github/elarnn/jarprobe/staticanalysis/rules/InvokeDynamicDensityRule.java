@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.staticanalysis.rules;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.staticanalysis.ClassEntry;
 import io.github.elarnn.jarprobe.staticanalysis.Findings;
@@ -68,15 +69,19 @@ public final class InvokeDynamicDensityRule implements StaticRule {
         }
 
         if (custom >= CUSTOM_BOOTSTRAP_LIMIT) {
-            return List.of(finding(entry, RiskLevel.HIGH, "Вызовы спрятаны за invokedynamic с нестандартным "
-                            + "bootstrap-методом (" + custom + " из " + calls + " вызовов) — так работают обфускаторы",
+            return List.of(finding(entry, RiskLevel.HIGH, Lang.t("Calls are hidden behind invokedynamic with a non-standard "
+                                    + "bootstrap method (" + custom + " of " + calls + " calls) - this is how obfuscators work",
+                            "Вызовы спрятаны за invokedynamic с нестандартным "
+                                    + "bootstrap-методом (" + custom + " из " + calls + " вызовов) — так работают обфускаторы"),
                     custom, standard, handles, calls, bootstraps));
         }
         int dynamic = standard + handles;
         // More than half of all calls are linked at runtime, and there are many of them: not an occasional lambda.
         if (dynamic >= STANDARD_LIMIT && dynamic * 2 >= calls) {
-            return List.of(finding(entry, RiskLevel.MEDIUM, "Высокая плотность invokedynamic и MethodHandle ("
-                            + dynamic + " из " + calls + " вызовов) — цели вызовов определяются только в рантайме",
+            return List.of(finding(entry, RiskLevel.MEDIUM, Lang.t("A high density of invokedynamic and MethodHandle ("
+                                    + dynamic + " of " + calls + " calls) - the call targets are known only at runtime",
+                            "Высокая плотность invokedynamic и MethodHandle ("
+                                    + dynamic + " из " + calls + " вызовов) — цели вызовов определяются только в рантайме"),
                     custom, standard, handles, calls, bootstraps));
         }
         return List.of();
@@ -91,7 +96,7 @@ public final class InvokeDynamicDensityRule implements StaticRule {
         evidence.add("calls=" + calls);
         if (!bootstraps.isEmpty()) {
             evidence.add("bootstraps=" + String.join(", ", bootstraps.stream().limit(LISTED_BOOTSTRAPS).toList())
-                    + (bootstraps.size() > LISTED_BOOTSTRAPS ? " и ещё " + (bootstraps.size() - LISTED_BOOTSTRAPS) : ""));
+                    + (bootstraps.size() > LISTED_BOOTSTRAPS ? Lang.t(" and ", " и ещё ") + (bootstraps.size() - LISTED_BOOTSTRAPS) : ""));
         }
         return Findings.inClass(Category.OBFUSCATION, risk, entry, null, description, evidence);
     }

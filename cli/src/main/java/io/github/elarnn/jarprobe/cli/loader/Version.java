@@ -1,5 +1,7 @@
 package io.github.elarnn.jarprobe.cli.loader;
 
+import io.github.elarnn.jarprobe.core.Lang;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -54,7 +56,7 @@ public final class Version implements Comparable<Version> {
 
     /** For text known to be a version: built-in tables and tests. */
     public static Version of(String text) {
-        return parse(text).orElseThrow(() -> new IllegalArgumentException("не версия: " + text));
+        return parse(text).orElseThrow(() -> new IllegalArgumentException(Lang.t("not a version: ", "не версия: ") + text));
     }
 
     /** The numeric part with the given index, 0 if there is none. */

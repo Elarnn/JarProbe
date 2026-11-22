@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.cli.loader;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.staticanalysis.Toml;
 
 import java.io.IOException;
@@ -58,9 +59,9 @@ public record ModRequirements(LoaderType loader, Requirement minecraft, Requirem
         /** For the report: the range, a note that it was not understood, or that there is none. */
         public String describe() {
             if (text == null) {
-                return "не указана";
+                return Lang.t("not given", "не указана");
             }
-            return range == null ? "«" + text + "» (не распознан, не учитывается)" : text;
+            return range == null ? Lang.t("\"" + text + "\" (not understood, ignored)", "«" + text + "» (не распознан, не учитывается)") : text;
         }
 
         Requirement and(Requirement other) {
@@ -71,7 +72,7 @@ public record ModRequirements(LoaderType loader, Requirement minecraft, Requirem
                 return other;
             }
             VersionRange both = range == null ? other.range : other.range == null ? range : range.and(other.range);
-            return new Requirement(text + " и " + other.text, both);
+            return new Requirement(text + Lang.t(" and ", " и ") + other.text, both);
         }
     }
 
@@ -94,10 +95,10 @@ public record ModRequirements(LoaderType loader, Requirement minecraft, Requirem
     public List<String> hints() {
         List<String> hints = new ArrayList<>();
         if (fileMinecraft != null) {
-            hints.add("в имени файла упомянут Minecraft " + fileMinecraft);
+            hints.add(Lang.t("the file name mentions Minecraft ", "в имени файла упомянут Minecraft ") + fileMinecraft);
         }
         if (classJava != null) {
-            hints.add("классы собраны для Java " + classJava);
+            hints.add(Lang.t("the classes are built for Java ", "классы собраны для Java ") + classJava);
         }
         return hints;
     }
@@ -124,7 +125,7 @@ public record ModRequirements(LoaderType loader, Requirement minecraft, Requirem
         } else {
             specs.add(value.asText());
         }
-        return Requirement.of(String.join(" или ", specs), VersionRange.fabric(specs));
+        return Requirement.of(String.join(Lang.t(" or ", " или "), specs), VersionRange.fabric(specs));
     }
 
     private static ModRequirements forge(ZipFile zip, LoaderType loader) throws IOException {

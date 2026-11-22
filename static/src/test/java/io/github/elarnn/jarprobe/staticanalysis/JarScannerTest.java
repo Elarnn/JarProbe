@@ -1,6 +1,7 @@
 package io.github.elarnn.jarprobe.staticanalysis;
 
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.staticanalysis.fixtures.Fixtures;
 import io.github.elarnn.jarprobe.staticanalysis.fixtures.MethodReferences;
@@ -48,6 +49,20 @@ class JarScannerTest {
         // A hidden class is still analyzed by the rules.
         Finding exec = only(findings, "Ссылка на Runtime.exec()");
         assertTrue(exec.evidence().contains("location=hidden.jar!/assets/data.bin"), exec.evidence().toString());
+    }
+
+    @Test
+    void describesFindingsInEnglishWhenTheLanguageIsEnglish() throws IOException {
+        Lang before = Lang.current();
+        Lang.set(Lang.EN);
+        try {
+            List<Finding> findings = scan("hidden.jar", zip("assets/data.bin", Fixtures.bytes(MethodReferences.class)));
+
+            assertEquals(RiskLevel.HIGH, only(findings, "Class bytecode is hidden").risk());
+            only(findings, "A reference to Runtime.exec()");
+        } finally {
+            Lang.set(before);
+        }
     }
 
     @Test

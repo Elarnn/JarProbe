@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.Libraries;
 import io.github.elarnn.jarprobe.core.Libraries.Library;
 import io.github.elarnn.jarprobe.core.RiskLevel;
@@ -70,7 +71,7 @@ final class RiskTuning {
         if (library == null || finding.risk() == RiskLevel.CRITICAL || finding.risk().compareTo(RiskLevel.LOW) <= 0) {
             return finding;
         }
-        return moved(finding, lower(finding.risk()), "код библиотеки " + library.name());
+        return moved(finding, lower(finding.risk()), Lang.t("library code ", "код библиотеки ") + library.name());
     }
 
     /** Where the run actually connected: a loopback or a known mod repository is not an exfiltration channel. */
@@ -81,15 +82,15 @@ final class RiskTuning {
         }
         if (local(host)) {
             return finding.risk().compareTo(RiskLevel.LOW) <= 0
-                    ? finding : moved(finding, RiskLevel.LOW, "адрес локальный: " + host);
+                    ? finding : moved(finding, RiskLevel.LOW, Lang.t("a local address: ", "адрес локальный: ") + host);
         }
         if (KNOWN_HOSTS.contains(host.toLowerCase(Locale.ROOT))) {
             return finding.risk().compareTo(RiskLevel.LOW) <= 0
-                    ? finding : moved(finding, lower(finding.risk()), "известный хост: " + host);
+                    ? finding : moved(finding, lower(finding.risk()), Lang.t("a known host: ", "известный хост: ") + host);
         }
         // An address written as digits has no owner behind it: nobody buys a certificate for it by accident.
         if (publicIp(host) && finding.risk() != RiskLevel.CRITICAL) {
-            return moved(finding, raise(finding.risk()), "адрес задан числовым IP: " + host);
+            return moved(finding, raise(finding.risk()), Lang.t("the address is a numeric IP: ", "адрес задан числовым IP: ") + host);
         }
         return finding;
     }

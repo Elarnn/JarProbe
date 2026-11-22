@@ -1,5 +1,7 @@
 package io.github.elarnn.jarprobe.cli.loader;
 
+import io.github.elarnn.jarprobe.core.Lang;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -160,9 +162,9 @@ public final class JavaRuntimes {
             return new Need(17, Integer.MAX_VALUE, 17, "Java 17");
         }
         if (minecraft.compareTo(Version.of("1.17")) >= 0) {
-            return new Need(16, Integer.MAX_VALUE, 17, "Java 16 или 17");
+            return new Need(16, Integer.MAX_VALUE, 17, Lang.t("Java 16 or 17", "Java 16 или 17"));
         }
-        return new Need(8, 11, 8, "Java 8 или 11");
+        return new Need(8, 11, 8, Lang.t("Java 8 or 11", "Java 8 или 11"));
     }
 
     /**

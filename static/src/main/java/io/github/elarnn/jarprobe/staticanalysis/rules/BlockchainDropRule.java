@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.staticanalysis.rules;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.core.Source;
 import io.github.elarnn.jarprobe.staticanalysis.BrokenClassEntry;
@@ -69,9 +70,12 @@ public final class BlockchainDropRule implements StaticRule {
                 evidence.add("location=" + firstLocation);
             }
             findings.add(new Finding(Source.STATIC, Category.NETWORK, RiskLevel.HIGH, null, null,
-                    "Взаимозаменяемые публичные RPC-узлы Ethereum (" + nodes.size() + ") и вызовы "
-                            + String.join(", ", methods) + " — адрес следующей стадии читают из блокчейна, "
-                            + "такой канал не отключить блокировкой домена", evidence));
+                    Lang.t("Interchangeable public Ethereum RPC nodes (" + nodes.size() + ") and calls to "
+                                    + String.join(", ", methods) + " - the address of the next stage is read from "
+                                    + "the blockchain, such a channel cannot be cut off by blocking a domain",
+                            "Взаимозаменяемые публичные RPC-узлы Ethereum (" + nodes.size() + ") и вызовы "
+                                    + String.join(", ", methods) + " — адрес следующей стадии читают из блокчейна, "
+                                    + "такой канал не отключить блокировкой домена"), evidence));
         }
         nodes.clear();
         methods.clear();

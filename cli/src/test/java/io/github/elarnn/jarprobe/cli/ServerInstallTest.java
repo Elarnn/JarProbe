@@ -143,7 +143,7 @@ class ServerInstallTest {
                 server.fallbackReason());
         assertEquals(List.of(), listing(library));
         // A fallback report never looks clean: the run under the loader did not happen.
-        assertTrue(report.reasons().get(0).startsWith(ScanReport.ServerMode.FALLBACK_TITLE), report.reasons().toString());
+        assertTrue(report.reasons().get(0).startsWith(ScanReport.ServerMode.fallbackTitle()), report.reasons().toString());
     }
 
     @Test
@@ -159,7 +159,7 @@ class ServerInstallTest {
         assertTrue(server.fallbackReason().contains("Автоматическая установка не удалась"), server.fallbackReason());
         assertEquals(LoaderType.FABRIC.officialSite(), server.officialSite());
         assertEquals(List.of("fail-install.txt"), listing(library));
-        assertTrue(TextReport.render(report).contains(ScanReport.ServerMode.FALLBACK_TITLE));
+        assertTrue(TextReport.render(report).contains(ScanReport.ServerMode.fallbackTitle()));
     }
 
     private Scan.Options options(boolean installServer, boolean eulaAccepted) throws IOException {

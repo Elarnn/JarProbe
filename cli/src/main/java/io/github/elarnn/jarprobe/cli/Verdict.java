@@ -1,19 +1,23 @@
 package io.github.elarnn.jarprobe.cli;
 
+import io.github.elarnn.jarprobe.core.Lang;
+
 /** Final verdict for the jar, in ascending order of danger. */
 public enum Verdict {
-    CLEAN("Угроз не найдено"),
-    REVIEW("Есть что проверить"),
-    SUSPICIOUS("Подозрительно"),
-    DANGEROUS("Опасно");
+    CLEAN("No threats found", "Угроз не найдено"),
+    REVIEW("Worth checking", "Есть что проверить"),
+    SUSPICIOUS("Suspicious", "Подозрительно"),
+    DANGEROUS("Dangerous", "Опасно");
 
-    private final String title;
+    private final String english;
+    private final String russian;
 
-    Verdict(String title) {
-        this.title = title;
+    Verdict(String english, String russian) {
+        this.english = english;
+        this.russian = russian;
     }
 
     public String title() {
-        return title;
+        return Lang.t(english, russian);
     }
 }

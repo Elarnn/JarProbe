@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.staticanalysis;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.core.Source;
 import org.objectweb.asm.ClassReader;
@@ -111,7 +112,8 @@ public final class JarScanner {
         byte[] content = in.readNBytes(MAX_ENTRY_BYTES + 1);
         if (content.length > MAX_ENTRY_BYTES) {
             findings.add(diagnostic(RiskLevel.LOW, location,
-                    "Файл больше " + (MAX_ENTRY_BYTES >> 20) + " МБ — не сканировался"));
+                    Lang.t("The file is larger than " + (MAX_ENTRY_BYTES >> 20) + " MB - not scanned",
+                            "Файл больше " + (MAX_ENTRY_BYTES >> 20) + " МБ — не сканировался")));
             return;
         }
 
@@ -119,13 +121,15 @@ public final class JarScanner {
         if (classExtension || startsWith(content, CLASS_MAGIC)) {
             if (!classExtension) {
                 findings.add(diagnostic(RiskLevel.HIGH, location,
-                        "Байткод класса спрятан в файле без расширения .class"));
+                        Lang.t("Class bytecode is hidden in a file without the .class extension",
+                                "Байткод класса спрятан в файле без расширения .class")));
             }
             scanClass(location, content, findings);
         } else if (startsWith(content, ZIP_MAGIC)) {
             if (depth >= MAX_DEPTH) {
                 findings.add(diagnostic(RiskLevel.MEDIUM, location,
-                        "Архивы вложены глубже " + MAX_DEPTH + " уровней — дальше не сканировалось"));
+                        Lang.t("Archives are nested deeper than " + MAX_DEPTH + " levels - the rest was not scanned",
+                                "Архивы вложены глубже " + MAX_DEPTH + " уровней — дальше не сканировалось")));
             } else {
                 scanNested(location, content, depth + 1, findings);
             }
@@ -166,16 +170,21 @@ public final class JarScanner {
         if (pool.majorVersion() > 0) {
             evidence.add("major=" + pool.majorVersion());
         }
-        evidence.add("pool=" + (pool.complete() ? "разобран"
-                : pool.strings().isEmpty() ? "не читается" : "восстановлен частично"));
+        evidence.add("pool=" + (pool.complete() ? Lang.t("parsed", "разобран")
+                : pool.strings().isEmpty() ? Lang.t("unreadable", "не читается")
+                : Lang.t("partly recovered", "восстановлен частично")));
         evidence.add("strings=" + pool.strings().size());
 
         boolean tooNew = isUnsupportedVersion(error);
         findings.add(diagnostic(tooNew ? RiskLevel.MEDIUM : RiskLevel.HIGH, location,
-                tooNew ? "Класс собран более новой версией Java (major=" + pool.majorVersion()
-                        + "), чем поддерживает анализатор — байткод не разобран"
-                        : "Байткод класса испорчен: стандартный разбор не работает (" + error
-                        + "). Прочитан только пул констант — так прячут код от анализаторов",
+                tooNew ? Lang.t("The class was built by a newer Java (major=" + pool.majorVersion()
+                                + ") than the analyzer supports - the bytecode was not parsed",
+                        "Класс собран более новой версией Java (major=" + pool.majorVersion()
+                                + "), чем поддерживает анализатор — байткод не разобран")
+                        : Lang.t("The class bytecode is corrupted: the standard parser fails (" + error
+                                + "). Only the constant pool was read - this is how code is hidden from analyzers",
+                        "Байткод класса испорчен: стандартный разбор не работает (" + error
+                                + "). Прочитан только пул констант — так прячут код от анализаторов"),
                 evidence));
         for (StaticRule rule : rules) {
             findings.addAll(rule.checkBrokenClass(entry));

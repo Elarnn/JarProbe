@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -69,6 +70,7 @@ final class ForcedExecutor {
         if (options.timeShiftMillis() != 0) {
             agentArgs.append(",timeShift=").append(options.timeShiftMillis());
         }
+        agentArgs.append(AgentJar.langArg());
 
         // The agent is passed to child JVMs launched by the code under inspection too (as in DynamicRunner).
         ProcessBuilder builder = new ProcessBuilder(JavaExecutable.path(),
@@ -105,7 +107,8 @@ final class ForcedExecutor {
             return Path.of(ForcedExecutionLauncher.class.getProtectionDomain().getCodeSource().getLocation().toURI())
                     .toString();
         } catch (URISyntaxException | NullPointerException e) {
-            throw new IOException("Не удалось определить расположение ForcedExecutionLauncher", e);
+            throw new IOException(Lang.t("Could not find where ForcedExecutionLauncher lies",
+                    "Не удалось определить расположение ForcedExecutionLauncher"), e);
         }
     }
 }

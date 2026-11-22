@@ -1,5 +1,7 @@
 package io.github.elarnn.jarprobe.cli.loader;
 
+import io.github.elarnn.jarprobe.core.Lang;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -42,13 +44,18 @@ public final class ForgeEnvironment extends AbstractServerEnvironment {
     @Override
     void checkTemplate() throws IOException {
         if (!Files.isRegularFile(runScript())) {
-            throw new IOException("В шаблоне сервера нет " + runScript().getFileName()
-                    + " — поддерживаются только современные Forge/NeoForge (1.17+) с запуском через run-скрипт;"
-                    + " Forge 1.12.2 не поддерживается");
+            throw new IOException(Lang.t("The server template has no " + runScript().getFileName()
+                            + " - only modern Forge/NeoForge (1.17+) started through the run script are supported;"
+                            + " Forge 1.12.2 is not supported",
+                    "В шаблоне сервера нет " + runScript().getFileName()
+                            + " — поддерживаются только современные Forge/NeoForge (1.17+) с запуском через run-скрипт;"
+                            + " Forge 1.12.2 не поддерживается"));
         }
         if (!Files.isRegularFile(workDir.resolve(USER_JVM_ARGS))) {
-            throw new IOException("В шаблоне сервера нет " + USER_JVM_ARGS
-                    + " — поддерживаются только современные Forge/NeoForge (1.17+); Forge 1.12.2 не поддерживается");
+            throw new IOException(Lang.t("The server template has no " + USER_JVM_ARGS
+                            + " - only modern Forge/NeoForge (1.17+) are supported; Forge 1.12.2 is not supported",
+                    "В шаблоне сервера нет " + USER_JVM_ARGS
+                            + " — поддерживаются только современные Forge/NeoForge (1.17+); Forge 1.12.2 не поддерживается"));
         }
     }
 

@@ -172,8 +172,8 @@ class ReportNoiseTest {
         assertEquals(List.of("Фейковая библиотека: 900"), report.bloat().libraries());
         assertTrue(report.staticOnly().isEmpty(), report.staticOnly().toString());
         assertEquals(0L, report.totals().get(RiskLevel.INFO));
-        assertTrue(TextReport.render(report).contains(ScanReport.Bloat.TITLE));
-        assertTrue(HtmlReport.render(report).contains(HtmlReport.escape(ScanReport.Bloat.TITLE)));
+        assertTrue(TextReport.render(report).contains(ScanReport.Bloat.title()));
+        assertTrue(HtmlReport.render(report).contains(HtmlReport.escape(ScanReport.Bloat.title())));
         assertEquals(Verdict.CLEAN, report.verdict());
     }
 

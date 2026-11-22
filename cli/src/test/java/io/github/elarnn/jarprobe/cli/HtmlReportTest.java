@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.core.Source;
 import org.junit.jupiter.api.Test;
@@ -47,14 +48,34 @@ class HtmlReportTest {
     }
 
     @Test
+    void rendersInEnglishWhenTheLanguageIsEnglish() {
+        Lang before = Lang.current();
+        Lang.set(Lang.EN);
+        try {
+            ScanReport report = sampleReport();
+            String html = HtmlReport.render(report);
+            String text = TextReport.render(report);
+
+            assertTrue(html.contains("<html lang=\"en\">"), "the page language is not English");
+            assertTrue(html.contains("Timeline of the run events"), html);
+            assertTrue(html.contains("Found by static analysis, confirmed by the run"), html);
+            assertTrue(text.contains("VERDICT: "), text);
+            assertTrue(text.contains("Run: exited with code 0 after 0.4 s"), text);
+            assertFalse(text.contains("Сведения о моде"), text);
+        } finally {
+            Lang.set(before);
+        }
+    }
+
+    @Test
     void unverifiedBlockAppearsOnlyForUnverifiedMods() {
-        assertFalse(HtmlReport.render(sampleReport()).contains(ScanReport.UnverifiedMod.TITLE));
+        assertFalse(HtmlReport.render(sampleReport()).contains(ScanReport.UnverifiedMod.modTitle()));
 
         ScanReport report = ReportBuilder.build(TARGET, List.of(), RUN, List.of(), ScanReport.UnverifiedMod.of("Fabric"));
         String html = HtmlReport.render(report);
 
         assertTrue(html.contains("class=\"notice\""), "нет блока предупреждения");
-        assertTrue(html.contains(ScanReport.UnverifiedMod.TITLE));
+        assertTrue(html.contains(ScanReport.UnverifiedMod.modTitle()));
         assertTrue(html.contains("Fabric"));
     }
 
@@ -62,7 +83,7 @@ class HtmlReportTest {
     void textReportShowsUnverifiedBlock() {
         ScanReport report = ReportBuilder.build(TARGET, List.of(), RUN, List.of(), ScanReport.UnverifiedMod.of("Forge"));
 
-        assertTrue(TextReport.render(report).contains("ВНИМАНИЕ: " + ScanReport.UnverifiedMod.TITLE));
+        assertTrue(TextReport.render(report).contains("ВНИМАНИЕ: " + ScanReport.UnverifiedMod.modTitle()));
         assertFalse(TextReport.render(sampleReport()).contains("ВНИМАНИЕ"));
     }
 

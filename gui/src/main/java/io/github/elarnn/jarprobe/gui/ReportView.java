@@ -237,7 +237,7 @@ final class ReportView extends ScrollPane {
         }
         if (run.vmHidden()) {
             // Enabling the option is always visible in the report: the program observed a changed environment.
-            Label hidden = Ui.wrapped(ScanReport.Run.VM_HIDDEN_TITLE + " — " + ScanReport.Run.VM_HIDDEN_NOTE,
+            Label hidden = Ui.wrapped(ScanReport.Run.vmHiddenTitle() + " — " + ScanReport.Run.vmHiddenNote(),
                     "option-warning");
             hidden.setGraphic(Icon.ALERT.node(16));
             text.getChildren().add(hidden);
@@ -373,7 +373,7 @@ final class ReportView extends ScrollPane {
 
     /** What the server did by itself: one card with a counter, not thousands of findings. */
     private static Node serverActivity(ScanReport.ServerActivity activity) {
-        VBox section = section(Icon.PACKAGE, ScanReport.ServerActivity.TITLE, 1, activity.text());
+        VBox section = section(Icon.PACKAGE, ScanReport.ServerActivity.title(), 1, activity.text());
         HBox head = new HBox(10, FindingCard.riskBadge(activity.maxRisk()),
                 Ui.label("Сервер и загрузчик", "card-title"), Ui.label(String.valueOf(activity.events()), "count-pill"));
         head.setAlignment(Pos.CENTER_LEFT);

@@ -1,5 +1,7 @@
 package io.github.elarnn.jarprobe.cli.loader.install;
 
+import io.github.elarnn.jarprobe.core.Lang;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -94,10 +96,11 @@ public final class JavaInstaller {
         try {
             boolean zip = java.archive().getPath().endsWith(".zip");
             Path archive = temp.resolve(zip ? "java.zip" : "java.tar.gz");
-            progress.accept("Скачиваю Java " + java.major() + " (Eclipse Temurin) с " + java.host());
+            progress.accept(Lang.t("Downloading Java ", "Скачиваю Java ") + java.major()
+                    + Lang.t(" (Eclipse Temurin) from ", " (Eclipse Temurin) с ") + java.host());
             String sha256 = downloads.downloadSha256(java.archive(), archive, percent(java, progress));
             downloads.verifyHash(java.archive(), sha256, java.sha256());
-            progress.accept("Распаковываю Java " + java.major());
+            progress.accept(Lang.t("Unpacking Java ", "Распаковываю Java ") + java.major());
             Path unpacked = temp.resolve("home");
             if (zip) {
                 unzip(archive, unpacked);
@@ -106,7 +109,8 @@ public final class JavaInstaller {
             }
             ServerInstaller.deleteTree(archive);
             if (!Files.isRegularFile(home(unpacked).resolve("release"))) {
-                throw new IOException("В архиве " + java.archive() + " нет Java (файла release)");
+                throw new IOException(Lang.t("The archive " + java.archive() + " has no Java (no release file)",
+                        "В архиве " + java.archive() + " нет Java (файла release)"));
             }
             ServerInstaller.deleteTree(target);
             move(unpacked, target);
@@ -138,7 +142,8 @@ public final class JavaInstaller {
             long done = java.bytes() > 0 ? bytes * 100 / java.bytes() : bytes / (1024 * 1024);
             if (done != said[0]) {
                 said[0] = done;
-                progress.accept("Скачиваю Java " + java.major() + ": " + done + (java.bytes() > 0 ? "%" : " МБ"));
+                progress.accept(Lang.t("Downloading Java ", "Скачиваю Java ") + java.major() + ": " + done
+                        + (java.bytes() > 0 ? "%" : Lang.t(" MB", " МБ")));
             }
         };
     }
@@ -153,7 +158,8 @@ public final class JavaInstaller {
         }
         Path path = root.resolve(inside).normalize();
         if (!path.startsWith(root)) {
-            throw new IOException("Архив Java содержит путь за пределами папки назначения: " + name);
+            throw new IOException(Lang.t("The Java archive has a path outside the target folder: ",
+                    "Архив Java содержит путь за пределами папки назначения: ") + name);
         }
         return path;
     }
@@ -260,7 +266,7 @@ public final class JavaInstaller {
             for (int read = in.read(buffer); read > 0; read = in.read(buffer)) {
                 written += read;
                 if (written > limit) {
-                    throw new IOException("Архив Java распаковывается в слишком большой объём: установка отменена");
+                    throw new IOException(tooLarge());
                 }
                 out.write(buffer, 0, read);
             }
@@ -270,7 +276,7 @@ public final class JavaInstaller {
 
     private static long copy(InputStream in, Path path, long size, long limit) throws IOException {
         if (size > limit) {
-            throw new IOException("Архив Java распаковывается в слишком большой объём: установка отменена");
+            throw new IOException(tooLarge());
         }
         try (var out = Files.newOutputStream(path)) {
             byte[] buffer = new byte[64 * 1024];
@@ -278,7 +284,8 @@ public final class JavaInstaller {
             while (left > 0) {
                 int read = in.read(buffer, 0, (int) Math.min(buffer.length, left));
                 if (read < 0) {
-                    throw new IOException("Архив Java оборван посередине файла " + path.getFileName());
+                    throw new IOException(Lang.t("The Java archive breaks off in the middle of the file ", "Архив Java оборван посередине файла ")
+                            + path.getFileName());
                 }
                 out.write(buffer, 0, read);
                 left -= read;
@@ -348,5 +355,10 @@ public final class JavaInstaller {
             case "aarch64", "arm64" -> "aarch64";
             default -> null;
         };
+    }
+
+    private static String tooLarge() {
+        return Lang.t("The Java archive unpacks into too large a volume: the install is cancelled",
+                "Архив Java распаковывается в слишком большой объём: установка отменена");
     }
 }

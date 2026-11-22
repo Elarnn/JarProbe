@@ -1,6 +1,7 @@
 package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 
 import java.util.List;
@@ -58,48 +59,74 @@ public record ScanReport(
     /**
      * The run verified nothing: the mod has no java -jar entry point, only the loader calls its code.
      *
-     * @param modKind what kind of mod: «Fabric», «Forge», «NeoForge» or «плагин (plugin.yml)»
+     * @param modKind what kind of mod: «Fabric», «Forge», «NeoForge» or «plugin (plugin.yml)»
      * @param reason  why the run did not work
      * @param advice  how to check the mod
      * @param title   the heading of the notice
      */
     public record UnverifiedMod(String modKind, String reason, String advice, String title) {
 
-        public static final String TITLE = "Запуск ничего не проверил: это мод, а не приложение";
-        public static final String SERVER_TITLE = "Запуск ничего не проверил: сервер не дошёл до готовности";
-        public static final String NOT_LOADED_TITLE = "Запуск ничего не проверил: сервер не загрузил мод";
+        public static String modTitle() {
+            return Lang.t("The run verified nothing: this is a mod, not an application",
+                    "Запуск ничего не проверил: это мод, а не приложение");
+        }
+
+        public static String serverTitle() {
+            return Lang.t("The run verified nothing: the server did not get ready",
+                    "Запуск ничего не проверил: сервер не дошёл до готовности");
+        }
+
+        public static String notLoadedTitle() {
+            return Lang.t("The run verified nothing: the server did not load the mod",
+                    "Запуск ничего не проверил: сервер не загрузил мод");
+        }
 
         public UnverifiedMod(String modKind, String reason, String advice) {
-            this(modKind, reason, advice, TITLE);
+            this(modKind, reason, advice, modTitle());
         }
 
         /** The mod was put into its loader's server, but the server never got ready, so the mod may not have loaded. */
         public static UnverifiedMod serverNotReady(String loader) {
             return new UnverifiedMod(loader,
-                    "Сервер " + loader + " не дошёл до готовности за отведённое время или упал при запуске: мод мог так "
-                            + "и не загрузиться, и отсутствие поведения ничего не доказывает.",
-                    "Откройте output.log в папке запуска: там видно, на чём остановился сервер. Если ему не хватило "
-                            + "времени, увеличьте таймаут.",
-                    SERVER_TITLE);
+                    Lang.t("The " + loader + " server did not get ready in the given time or crashed on start: the mod "
+                                    + "may never have loaded, and the absence of behavior proves nothing.",
+                            "Сервер " + loader + " не дошёл до готовности за отведённое время или упал при запуске: "
+                                    + "мод мог так и не загрузиться, и отсутствие поведения ничего не доказывает."),
+                    Lang.t("Open output.log in the run folder: it shows where the server stopped. If it ran out of "
+                                    + "time, increase the timeout.",
+                            "Откройте output.log в папке запуска: там видно, на чём остановился сервер. Если ему не "
+                                    + "хватило времени, увеличьте таймаут."),
+                    serverTitle());
         }
 
         /** The server got ready, but its log does not list the mod: the loader did not start its code. */
         public static UnverifiedMod notLoaded(String loader, String modId) {
             return new UnverifiedMod(loader,
-                    "Сервер " + loader + " запустился, но в его журнале нет мода «" + modId + "»: загрузчик не подключил "
-                            + "его (например, мод только для клиента или ему не хватает зависимостей). Код мода не "
-                            + "выполнялся, и отсутствие поведения ничего не доказывает.",
-                    "Откройте latest.log в папке запуска и найдите мод в списке загруженных; в метаданных отчёта смотрите "
-                            + "environment и depends. Проверяйте такой мод запуском java -jar или в клиенте на тестовой машине.",
-                    NOT_LOADED_TITLE);
+                    Lang.t("The " + loader + " server started, but its log does not list the mod \"" + modId + "\": "
+                                    + "the loader did not load it (for example, the mod is client-only or lacks "
+                                    + "dependencies). The mod code did not run, and the absence of behavior proves nothing.",
+                            "Сервер " + loader + " запустился, но в его журнале нет мода «" + modId + "»: загрузчик не "
+                                    + "подключил его (например, мод только для клиента или ему не хватает зависимостей). "
+                                    + "Код мода не выполнялся, и отсутствие поведения ничего не доказывает."),
+                    Lang.t("Open latest.log in the run folder and find the mod in the list of loaded ones; in the report "
+                                    + "metadata see environment and depends. Check such a mod with java -jar or in a client "
+                                    + "on a test machine.",
+                            "Откройте latest.log в папке запуска и найдите мод в списке загруженных; в метаданных отчёта "
+                                    + "смотрите environment и depends. Проверяйте такой мод запуском java -jar или в "
+                                    + "клиенте на тестовой машине."),
+                    notLoadedTitle());
         }
 
         public static UnverifiedMod of(String modKind) {
             return new UnverifiedMod(modKind,
-                    "Мод (" + modKind + ") не имеет Main-Class: команда java -jar его не запускает, "
-                            + "код мода вызывает только его загрузчик, поэтому при запуске ничего не выполнилось.",
-                    "Результат опирается только на статический анализ. Чтобы увидеть поведение мода, запустите его "
-                            + "внутри загрузчика на тестовом сервере в виртуальной машине.");
+                    Lang.t("The mod (" + modKind + ") has no Main-Class: java -jar does not start it, only its "
+                                    + "loader calls the mod code, so nothing ran during the run.",
+                            "Мод (" + modKind + ") не имеет Main-Class: команда java -jar его не запускает, "
+                                    + "код мода вызывает только его загрузчик, поэтому при запуске ничего не выполнилось."),
+                    Lang.t("The result rests on static analysis only. To see what the mod does, run it inside its loader "
+                                    + "on a test server in a virtual machine.",
+                            "Результат опирается только на статический анализ. Чтобы увидеть поведение мода, запустите "
+                                    + "его внутри загрузчика на тестовом сервере в виртуальной машине."));
         }
     }
 
@@ -114,9 +141,17 @@ public record ScanReport(
     public record Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
                       long durationMillis, String workDir, boolean vmHidden, ServerMode server) {
 
-        public static final String VM_HIDDEN_TITLE = "Скрытие виртуальной машины: ВКЛЮЧЕНО";
-        public static final String VM_HIDDEN_NOTE = "Агент подменял os.name, java.vm.name и java.vm.vendor для проверяемой "
-                + "программы: наблюдаемое окружение изменено, программа могла повести себя не так, как на обычной машине.";
+        public static String vmHiddenTitle() {
+            return Lang.t("Hiding the virtual machine: ON", "Скрытие виртуальной машины: ВКЛЮЧЕНО");
+        }
+
+        public static String vmHiddenNote() {
+            return Lang.t("The agent substituted os.name, java.vm.name and java.vm.vendor for the checked program: the "
+                            + "observed environment was changed, the program may have behaved differently than on an "
+                            + "ordinary machine.",
+                    "Агент подменял os.name, java.vm.name и java.vm.vendor для проверяемой программы: наблюдаемое "
+                            + "окружение изменено, программа могла повести себя не так, как на обычной машине.");
+        }
 
         public Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
                    long durationMillis, String workDir) {
@@ -159,10 +194,20 @@ public record ScanReport(
                              String minecraft, String loaderVersion, String java, String choice, String officialSite,
                              String console) {
 
-        public static final String TITLE = "Запуск через сервер загрузчика";
-        public static final String FALLBACK_TITLE = "Запуск через сервер не состоялся";
-        public static final String VM_REMINDER = "Код мода реально выполнялся на этой машине с правами пользователя: "
-                + "такие проверки делайте в виртуальной машине.";
+        public static String title() {
+            return Lang.t("Run through the loader server", "Запуск через сервер загрузчика");
+        }
+
+        public static String fallbackTitle() {
+            return Lang.t("The run through the server did not happen", "Запуск через сервер не состоялся");
+        }
+
+        public static String vmReminder() {
+            return Lang.t("The mod code really ran on this machine with the user's rights: make such checks in a "
+                            + "virtual machine.",
+                    "Код мода реально выполнялся на этой машине с правами пользователя: такие проверки делайте в "
+                            + "виртуальной машине.");
+        }
 
         public ServerMode(String loader, String template, boolean ready, String fallbackReason,
                           String minecraft, String loaderVersion, String java, String choice, String officialSite) {
@@ -182,26 +227,33 @@ public record ScanReport(
         }
 
         public String heading() {
-            return fellBack() ? FALLBACK_TITLE : TITLE;
+            return fellBack() ? fallbackTitle() : title();
         }
 
         public String text() {
             if (fellBack()) {
                 // A mod without Main-Class did not run at all then: the "verified nothing" notice says so separately.
-                return fallbackReason + ". Вместо этого jar запускался как обычно (java -jar), "
-                        + "загрузчик мода его код не вызывал."
-                        + (officialSite == null ? "" : " Установщик сервера: " + officialSite
-                        + " (открывается в браузере).");
+                return fallbackReason + Lang.t(". Instead the jar was run as usual (java -jar), the mod loader did "
+                        + "not call its code.", ". Вместо этого jar запускался как обычно (java -jar), "
+                        + "загрузчик мода его код не вызывал.")
+                        + (officialSite == null ? "" : Lang.t(" Server installer: ", " Установщик сервера: ")
+                        + officialSite + Lang.t(" (opens in the browser).", " (открывается в браузере)."));
             }
             String server = loader + (loaderVersion == null ? "" : " " + loaderVersion)
-                    + (minecraft == null ? "" : " для Minecraft " + minecraft);
-            return "Сервер " + server + " запускался из копии шаблона " + template
-                    + (java == null ? "" : " на " + java) + (ready
-                    ? ": сервер дошёл до готовности, моды загружены. "
-                    : ": сервер НЕ дошёл до готовности, мод мог так и не загрузиться (смотрите вывод сервера ниже и output.log). ")
+                    + (minecraft == null ? "" : Lang.t(" for Minecraft ", " для Minecraft ") + minecraft);
+            return Lang.t("The " + server + " server ran from a copy of the template ",
+                    "Сервер " + server + " запускался из копии шаблона ") + template
+                    + (java == null ? "" : Lang.t(" on ", " на ") + java) + (ready
+                    ? Lang.t(": the server got ready, the mods are loaded. ",
+                            ": сервер дошёл до готовности, моды загружены. ")
+                    : Lang.t(": the server did NOT get ready, the mod may never have loaded (see the server output "
+                                    + "below and output.log). ",
+                            ": сервер НЕ дошёл до готовности, мод мог так и не загрузиться (смотрите вывод сервера "
+                                    + "ниже и output.log). "))
                     + (choice == null ? "" : choice + ". ")
-                    + VM_REMINDER
-                    + (ready || console == null ? "" : "\n\nЧто сказал сервер перед остановкой:\n" + console);
+                    + vmReminder()
+                    + (ready || console == null ? "" : Lang.t("\n\nWhat the server said before stopping:\n",
+                    "\n\nЧто сказал сервер перед остановкой:\n") + console);
         }
     }
 
@@ -229,9 +281,19 @@ public record ScanReport(
      */
     public record ServerActivity(int events, int classes, RiskLevel maxRisk, List<String> examples) {
 
-        public static final String TITLE = "Свёрнуто: работа самого сервера";
+        public static String title() {
+            return Lang.t("Folded: the server's own work", "Свёрнуто: работа самого сервера");
+        }
 
         public String text() {
+            if (!Lang.russian()) {
+                return "None of these events has a stack frame from the classes of the checked jar: the server and the "
+                        + "loader ran them, not the mod. Events: " + events
+                        + (classes > 0 ? ", findings in the server's classes: " + classes : "")
+                        + ", highest risk: " + maxRisk + ". They do not affect the verdict; if the mod code turns up on "
+                        + "the stack of such an event, it goes straight into the ordinary lists. The full journal is "
+                        + "events.jsonl in the run folder.";
+            }
             return "В этих событиях нет ни одного кадра стека из классов проверяемого jar: их выполнял сам сервер и "
                     + "загрузчик, а не мод. Событий: " + events
                     + (classes > 0 ? ", находок в классах сервера: " + classes : "")
@@ -246,7 +308,9 @@ public record ScanReport(
      */
     public record Bloat(int libraryClasses, int totalClasses, List<String> libraries, String self) {
 
-        public static final String TITLE = "В jar необычно много библиотечных классов";
+        public static String title() {
+            return Lang.t("The jar has unusually many library classes", "В jar необычно много библиотечных классов");
+        }
 
         public Bloat(int libraryClasses, int totalClasses, List<String> libraries) {
             this(libraryClasses, totalClasses, libraries, null);
@@ -254,15 +318,28 @@ public record ScanReport(
 
         /** The title of the note; when the jar is the library itself it is not about padding at all. */
         public String heading() {
-            return self == null ? TITLE : "Jar целиком состоит из пакета «" + self + "»";
+            return self == null ? title()
+                    : Lang.t("The whole jar is the package \"" + self + "\"", "Jar целиком состоит из пакета «" + self + "»");
         }
 
         public String text() {
+            if (self != null && !Lang.russian()) {
+                return "All " + totalClasses + " classes (" + libraryClasses + " of them by package name) belong to \""
+                        + self + "\". This is \"" + self + "\" itself, not someone else's library inside a mod, so its "
+                        + "findings are shown as they are: no risk discount, no folding. A package name can be faked, "
+                        + "check the mod against the author's site.";
+            }
             if (self != null) {
                 return "Все " + totalClasses + " классов (" + libraryClasses + " из них по имени пакета) относятся к «"
                         + self + "». Это сам «" + self + "», а не чужая библиотека внутри мода, поэтому его находки "
                         + "показаны как есть: ни скидки на риск, ни сворачивания. Имя пакета можно подделать, "
                         + "сверяйте мод с сайтом автора.";
+            }
+            if (!Lang.russian()) {
+                return libraryClasses + " of the " + totalClasses + " classes belong to known libraries ("
+                        + String.join(", ", libraries) + "). This is how a few own classes are hidden among others: "
+                        + "the share of suspicious code in such an archive means nothing, look at the findings, "
+                        + "not at their share.";
             }
             return "Из " + totalClasses + " классов " + libraryClasses + " принадлежат известным библиотекам ("
                     + String.join(", ", libraries) + "). Так прячут несколько своих классов среди чужих: "

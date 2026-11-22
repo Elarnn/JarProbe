@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.staticanalysis.rules;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.staticanalysis.ClassEntry;
 import io.github.elarnn.jarprobe.staticanalysis.Findings;
@@ -64,8 +65,10 @@ public final class RuntimeStringRule implements StaticRule {
                 evidence.add("nameSource=" + source);
                 Findings.addLine(evidence, insn);
                 findings.add(Findings.inClass(Category.OBFUSCATION, RiskLevel.MEDIUM, entry, method,
-                        "Имя для " + api + " собирается в рантайме (" + source
-                                + ") — так скрывают, какой класс или метод вызывается", evidence));
+                        Lang.t("The name for " + api + " is built at runtime (" + source
+                                        + ") - this is how the called class or method is hidden",
+                                "Имя для " + api + " собирается в рантайме (" + source
+                                        + ") — так скрывают, какой класс или метод вызывается"), evidence));
             }
         }
         return findings;
@@ -102,17 +105,17 @@ public final class RuntimeStringRule implements StaticRule {
         }
         if (origin instanceof InvokeDynamicInsnNode indy) {
             return "java/lang/invoke/StringConcatFactory".equals(indy.bsm.getOwner())
-                    ? "конкатенация строк" : "invokedynamic " + indy.name;
+                    ? Lang.t("string concatenation", "конкатенация строк") : "invokedynamic " + indy.name;
         }
         if (origin instanceof MethodInsnNode call && call.desc.endsWith(")" + STRING)) {
-            return "результат " + Findings.shortName(call.owner) + "." + call.name + "()";
+            return Lang.t("the result of ", "результат ") + Findings.shortName(call.owner) + "." + call.name + "()";
         }
         if (origin instanceof TypeInsnNode type && type.getOpcode() == Opcodes.NEW
                 && "java/lang/String".equals(type.desc)) {
             return "new String(…)";
         }
         if (origin.getOpcode() == Opcodes.AALOAD) {
-            return "элемент массива строк";
+            return Lang.t("an element of a string array", "элемент массива строк");
         }
         return null;
     }

@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.core.Source;
 import io.github.elarnn.jarprobe.staticanalysis.rules.DeadDropHosts;
@@ -55,7 +56,8 @@ final class BehaviorRules {
                 if (match != null) {
                     derived.add(new Finding(Source.DYNAMIC, Category.NETWORK, match.risk(),
                             finding.className(), finding.methodName(),
-                            "При запуске код соединился с адресом, откуда обычно берут следующую стадию ("
+                            Lang.t("In the run the code connected to an address the next stage is usually taken from (",
+                                    "При запуске код соединился с адресом, откуда обычно берут следующую стадию (")
                                     + match.description() + "): " + host,
                             List.of("host=" + host, "pattern=" + match.pattern().pattern(),
                                     "derived=DEAD_DROP_CONNECT")));
@@ -67,8 +69,10 @@ final class BehaviorRules {
             if (program != null && foreignLaunches.add(program)) {
                 derived.add(new Finding(Source.DYNAMIC, Category.PROCESS, RiskLevel.CRITICAL,
                         finding.className(), finding.methodName(),
-                        "Запуск постороннего интерпретатора или программы из каталога пользователя: " + program
-                                + " — так запускают принесённый с собой код вне JVM",
+                        Lang.t("Start of a foreign interpreter or a program from the user's folder: " + program
+                                        + " - this is how code brought along is run outside the JVM",
+                                "Запуск постороннего интерпретатора или программы из каталога пользователя: " + program
+                                        + " — так запускают принесённый с собой код вне JVM"),
                         List.of("program=" + program, "command=" + command, "derived=FOREIGN_PROGRAM_FROM_USER_PLACE")));
             }
             if ("SELF_RELAUNCH".equals(ReportSections.evidence(finding, "event="))) {
@@ -84,8 +88,11 @@ final class BehaviorRules {
             evidence.add("derived=CONNECTIVITY_CHECK_BEFORE_RELAUNCH");
             derived.add(new Finding(Source.DYNAMIC, Category.PROCESS, RiskLevel.HIGH,
                     relaunch.className(), relaunch.methodName(),
-                    "Проверка связи с публичным DNS (" + String.join(", ", probedResolvers)
-                            + ") и самоперезапуск в новой JVM — так готовят запуск следующей стадии", evidence));
+                    Lang.t("A connectivity check against public DNS (" + String.join(", ", probedResolvers)
+                                    + ") and a self-relaunch in a new JVM - this is how the start of the next stage is "
+                                    + "prepared",
+                            "Проверка связи с публичным DNS (" + String.join(", ", probedResolvers)
+                                    + ") и самоперезапуск в новой JVM — так готовят запуск следующей стадии"), evidence));
         }
         return derived;
     }

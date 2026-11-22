@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.staticanalysis.rules;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.staticanalysis.ClassEntry;
 import io.github.elarnn.jarprobe.staticanalysis.ClassStrings;
@@ -51,17 +52,17 @@ public final class Base64BlobRule implements StaticRule {
         RiskLevel risk;
         String text = asText(decoded);
         if (startsWith(decoded, 0xCA, 0xFE, 0xBA, 0xBE)) {
-            content = "класс Java";
+            content = Lang.t("a Java class", "класс Java");
             risk = RiskLevel.HIGH;
         } else if (startsWith(decoded, 'P', 'K', 3, 4)) {
-            content = "zip/jar-архив";
+            content = Lang.t("a zip/jar archive", "zip/jar-архив");
             risk = RiskLevel.HIGH;
         } else if (text != null) {
             boolean hasUrl = URL.matcher(text).find();
-            content = hasUrl ? "текст со ссылкой" : "текст";
+            content = hasUrl ? Lang.t("text with a link", "текст со ссылкой") : Lang.t("text", "текст");
             risk = hasUrl ? RiskLevel.HIGH : RiskLevel.MEDIUM;
         } else {
-            content = "двоичные данные";
+            content = Lang.t("binary data", "двоичные данные");
             risk = RiskLevel.MEDIUM;
         }
 
@@ -76,7 +77,9 @@ public final class Base64BlobRule implements StaticRule {
             Findings.addLine(evidence, constant.insn());
         }
         return Findings.inClass(Category.OBFUSCATION, risk, entry, constant.method(),
-                "Длинная base64-строка (" + constant.value().length() + " символов), внутри — " + content, evidence);
+                Lang.t("A long base64 string (" + constant.value().length() + " characters), inside: " + content,
+                        "Длинная base64-строка (" + constant.value().length() + " символов), внутри — " + content),
+                evidence);
     }
 
     private static byte[] decode(String value) {

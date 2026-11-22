@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.staticanalysis.rules;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.staticanalysis.ClassEntry;
 import io.github.elarnn.jarprobe.staticanalysis.Findings;
@@ -47,8 +48,10 @@ public final class LocalServerSocketRule implements StaticRule {
                 evidence.add("address=" + loopback);
                 Findings.addLine(evidence, listen);
                 findings.add(Findings.inClass(Category.NETWORK, RiskLevel.LOW, entry, method,
-                        "Слушающий сокет на localhost (" + loopback + ") — так программа не даёт запустить "
-                                + "себя второй раз", evidence));
+                        Lang.t("A listening socket on localhost (" + loopback + ") - this is how a program keeps "
+                                        + "itself from being started a second time",
+                                "Слушающий сокет на localhost (" + loopback + ") — так программа не даёт запустить "
+                                        + "себя второй раз"), evidence));
             }
         }
         return findings;

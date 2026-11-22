@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.cli.ScanReport.MethodCorrelation;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -71,7 +72,7 @@ public final class ReportSections {
         labels.values().forEach(label -> byLabel.put(label, new ArrayList<>()));
         for (Finding event : events) {
             String label = labels.get(evidence(event, "pid="));
-            byLabel.computeIfAbsent(label == null ? "неизвестный процесс" : label, key -> new ArrayList<>()).add(event);
+            byLabel.computeIfAbsent(label == null ? Lang.t("unknown process", "неизвестный процесс") : label, key -> new ArrayList<>()).add(event);
         }
         List<ProcessGroup> groups = new ArrayList<>();
         byLabel.forEach((label, group) -> {
@@ -100,13 +101,13 @@ public final class ReportSections {
         Map<String, String> labels = new LinkedHashMap<>();
         roles.forEach((pid, role) -> {
             if (!"child".equals(role)) {
-                labels.put(pid, "основной процесс (pid " + pid + ")");
+                labels.put(pid, Lang.t("main process (pid ", "основной процесс (pid ") + pid + ")");
             }
         });
         int number = 0;
         for (Map.Entry<String, String> role : roles.entrySet()) {
             if ("child".equals(role.getValue())) {
-                labels.put(role.getKey(), "дочерний процесс " + ++number + " (pid " + role.getKey() + ")");
+                labels.put(role.getKey(), Lang.t("child process ", "дочерний процесс ") + ++number + " (pid " + role.getKey() + ")");
             }
         }
         return labels;

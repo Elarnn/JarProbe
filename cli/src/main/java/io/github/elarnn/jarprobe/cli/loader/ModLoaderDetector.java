@@ -1,5 +1,6 @@
 package io.github.elarnn.jarprobe.cli.loader;
 
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.staticanalysis.Toml;
 
 import java.io.IOException;
@@ -58,7 +59,7 @@ public final class ModLoaderDetector {
             return Optional.of(loader.get().title());
         }
         try (ZipFile zip = new ZipFile(jar.toFile())) {
-            return zip.getEntry("plugin.yml") != null ? Optional.of("плагин (plugin.yml)") : Optional.empty();
+            return zip.getEntry("plugin.yml") != null ? Optional.of(Lang.t("plugin (plugin.yml)", "плагин (plugin.yml)")) : Optional.empty();
         }
     }
 }

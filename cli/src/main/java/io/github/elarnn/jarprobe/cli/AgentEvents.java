@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.core.Finding;
 import io.github.elarnn.jarprobe.core.FindingJson;
+import io.github.elarnn.jarprobe.core.Lang;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -48,7 +49,7 @@ final class AgentEvents {
                 findings.add(FindingJson.fromJson(lines.get(i)));
             } catch (IOException e) {
                 if (i < lines.size() - 1) {
-                    throw new IOException(events + ":" + (i + 1) + ": некорректная находка агента", e);
+                    throw new IOException(events + ":" + (i + 1) + Lang.t(": invalid agent finding", ": некорректная находка агента"), e);
                 }
             }
         }

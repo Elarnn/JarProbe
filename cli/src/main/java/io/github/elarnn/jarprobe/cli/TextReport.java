@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.cli.ScanReport.MethodCorrelation;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 
 import java.nio.file.Path;
@@ -25,29 +26,29 @@ final class TextReport {
         line(out, RULE);
         line(out, "JarProbe: " + Path.of(report.target().path()).getFileName());
         line(out, RULE);
-        line(out, "Файл:    " + report.target().path());
+        line(out, Lang.t("File:    ", "Файл:    ") + report.target().path());
         line(out, "SHA-256: " + report.target().sha256());
         line(out, "");
-        line(out, "ВЕРДИКТ: " + report.verdict().title().toUpperCase(Locale.ROOT));
+        line(out, Lang.t("VERDICT: ", "ВЕРДИКТ: ") + report.verdict().title().toUpperCase(Locale.ROOT));
         for (String reason : report.reasons()) {
             line(out, "  - " + reason);
         }
         line(out, "");
         if (report.unverified() != null) {
-            line(out, "ВНИМАНИЕ: " + report.unverified().title());
+            line(out, Lang.t("WARNING: ", "ВНИМАНИЕ: ") + report.unverified().title());
             line(out, "  " + report.unverified().reason());
             line(out, "  " + report.unverified().advice());
             line(out, "");
         }
         if (report.bloat() != null) {
-            line(out, "ВНИМАНИЕ: " + report.bloat().heading());
+            line(out, Lang.t("WARNING: ", "ВНИМАНИЕ: ") + report.bloat().heading());
             line(out, "  " + report.bloat().text());
             line(out, "");
         }
         run(out, report.run());
 
         if (!report.metadata().isEmpty()) {
-            section(out, "Сведения о моде");
+            section(out, Lang.t("About the mod", "Сведения о моде"));
             for (Finding finding : report.metadata()) {
                 line(out, finding.description());
                 for (String evidence : finding.evidence()) {
@@ -59,21 +60,21 @@ final class TextReport {
             }
         }
         if (!report.confirmed().isEmpty()) {
-            section(out, "Статика нашла, динамика подтвердила");
+            section(out, Lang.t("Found by static analysis, confirmed by the run", "Статика нашла, динамика подтвердила"));
             for (MethodCorrelation correlation : report.confirmed()) {
                 line(out, "[" + correlation.risk() + "] " + correlation.className() + "." + correlation.methodName());
-                line(out, "  статика нашла:");
+                line(out, Lang.t("  static analysis found:", "  статика нашла:"));
                 findings(out, correlation.staticFindings(), processes);
-                line(out, "  динамика подтвердила:");
+                line(out, Lang.t("  the run confirmed:", "  динамика подтвердила:"));
                 findings(out, correlation.dynamicFindings(), processes);
             }
         }
-        standalone(out, "Только статика (при запуске не проявилось)", report.staticOnly(), processes);
-        standalone(out, "Только динамика (не связано со статическими находками)", report.dynamicOnly(), processes);
+        standalone(out, Lang.t("Static analysis only (did not show up in the run)", "Только статика (при запуске не проявилось)"), report.staticOnly(), processes);
+        standalone(out, Lang.t("Run only (not linked to static findings)", "Только динамика (не связано со статическими находками)"), report.dynamicOnly(), processes);
         libraries(out, report.libraries());
         serverActivity(out, report.serverActivity());
 
-        StringJoiner totals = new StringJoiner(", ", "Всего находок по исходному уровню риска: ", "");
+        StringJoiner totals = new StringJoiner(", ", Lang.t("All findings by original risk level: ", "Всего находок по исходному уровню риска: "), "");
         for (int i = RiskLevel.values().length - 1; i >= 0; i--) {
             RiskLevel level = RiskLevel.values()[i];
             totals.add(level + " " + report.totals().getOrDefault(level, 0L));
@@ -88,29 +89,42 @@ final class TextReport {
             line(out, run.server().heading() + " — " + run.server().text());
         }
         if (!run.executed()) {
-            line(out, "Запуск: не выполнялся — " + run.skippedReason());
+            line(out, Lang.t("Run: not performed - ", "Запуск: не выполнялся — ") + run.skippedReason());
             return;
         }
-        String seconds = String.format(Locale.ROOT, "%.1f с", run.durationMillis() / 1000.0);
-        line(out, "Запуск: " + outcome(run, seconds));
-        line(out, "Папка запуска: " + run.workDir());
+        String seconds = seconds(run);
+        line(out, Lang.t("Run: ", "Запуск: ") + outcome(run, seconds));
+        line(out, Lang.t("Run folder: ", "Папка запуска: ") + run.workDir());
         if (run.vmHidden()) {
-            line(out, ScanReport.Run.VM_HIDDEN_TITLE + " — " + ScanReport.Run.VM_HIDDEN_NOTE);
+            line(out, ScanReport.Run.vmHiddenTitle() + " — " + ScanReport.Run.vmHiddenNote());
         }
-        line(out, "  вывод программы — output.log, находки агента — events.jsonl, дампы классов — "
+        line(out, Lang.t("  program output - output.log, agent findings - events.jsonl, class dumps - ",
+                "  вывод программы — output.log, находки агента — events.jsonl, дампы классов — ")
                 + (run.ranOnServer() ? "jarprobe-dumps" : "cwd/jarprobe-dumps"));
     }
 
-    /** How the run ended, in lower case: "прерван по таймауту через 20.0 с". */
+    /** The heading of the folded findings of library packages: the text, HTML and the window say the same. */
+    static String librariesTitle() {
+        return Lang.t("Folded: findings in library packages", "Свёрнуто: находки в библиотечных пакетах");
+    }
+
+    /** The duration of the run: "20.0 s". */
+    static String seconds(ScanReport.Run run) {
+        return String.format(Locale.ROOT, "%.1f", run.durationMillis() / 1000.0) + Lang.t(" s", " с");
+    }
+
+    /** How the run ended, in lower case: "stopped by the timeout after 20.0 s". */
     static String outcome(ScanReport.Run run, String time) {
         if (run.timedOut()) {
-            return "прерван по таймауту через " + time;
+            return Lang.t("stopped by the timeout after ", "прерван по таймауту через ") + time;
         }
         if (run.exitCode() == null) {
             // Only the server run ends this way: JarProbe itself stopped the server once it was ready.
-            return "сервер остановлен после готовности через " + time;
+            return Lang.t("the server was stopped after getting ready, after ",
+                    "сервер остановлен после готовности через ") + time;
         }
-        return "завершился с кодом " + run.exitCode() + " за " + time;
+        return Lang.t("exited with code " + run.exitCode() + " after ",
+                "завершился с кодом " + run.exitCode() + " за ") + time;
     }
 
     private static void standalone(StringBuilder out, String title, List<Finding> findings,
@@ -123,9 +137,9 @@ final class TextReport {
             Finding finding = repeated.finding();
             finding(out, finding, "", repeated.count(), processes);
             if (finding.methodName() != null) {
-                line(out, "      метод: " + finding.className() + "." + finding.methodName());
+                line(out, Lang.t("      method: ", "      метод: ") + finding.className() + "." + finding.methodName());
             } else if (finding.className() != null) {
-                line(out, "      класс: " + finding.className());
+                line(out, Lang.t("      class: ", "      класс: ") + finding.className());
             }
         }
     }
@@ -135,10 +149,10 @@ final class TextReport {
         if (groups.isEmpty()) {
             return;
         }
-        section(out, "Свёрнуто: находки в библиотечных пакетах");
+        section(out, librariesTitle());
         for (ScanReport.LibraryGroup group : groups) {
-            line(out, group.library() + " — находок: " + group.count()
-                    + ", максимальный риск: " + group.maxRisk());
+            line(out, group.library() + Lang.t(" - findings: ", " — находок: ") + group.count()
+                    + Lang.t(", highest risk: ", ", максимальный риск: ") + group.maxRisk());
             for (String example : group.examples()) {
                 line(out, "      " + example);
             }
@@ -150,7 +164,7 @@ final class TextReport {
         if (activity == null) {
             return;
         }
-        section(out, ScanReport.ServerActivity.TITLE);
+        section(out, ScanReport.ServerActivity.title());
         line(out, activity.text());
         for (String example : activity.examples()) {
             line(out, "      " + example);
@@ -169,17 +183,17 @@ final class TextReport {
                                 Map<String, String> processes) {
         String sourceLine = evidence(finding, "line=");
         line(out, indent + "[" + finding.risk() + "] " + finding.description()
-                + (sourceLine != null ? " (строка " + sourceLine + ")" : "")
+                + (sourceLine != null ? Lang.t(" (line ", " (строка ") + sourceLine + ")" : "")
                 + (repeats > 1 ? " (x" + repeats + ")" : "")
                 + processSuffix(finding, processes));
         String dump = evidence(finding, "dump=");
         if (dump != null) {
-            line(out, indent + "      дамп: " + dump);
+            line(out, indent + Lang.t("      dump: ", "      дамп: ") + dump);
         }
         // The file is shown when there is no class (a resource) or the class lies in a nested jar.
         String location = evidence(finding, "location=");
         if (location != null && (finding.className() == null || location.indexOf("!/") != location.lastIndexOf("!/"))) {
-            line(out, indent + "      файл: " + location);
+            line(out, indent + Lang.t("      file: ", "      файл: ") + location);
         }
     }
 

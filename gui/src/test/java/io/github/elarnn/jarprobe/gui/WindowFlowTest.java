@@ -221,7 +221,7 @@ class WindowFlowTest {
                 "одинаковые события должны стать одной карточкой");
         assertTrue(labels.contains("× 50"), labels.toString());
         assertTrue(labels.contains("Kotlin") && labels.contains("412"), labels.toString());
-        assertTrue(labels.contains(ScanReport.Bloat.TITLE), labels.toString());
+        assertTrue(labels.contains(ScanReport.Bloat.title()), labels.toString());
         shotNode("6-noise-collapsed", view);
     }
 
@@ -469,7 +469,7 @@ class WindowFlowTest {
         await(() -> lookup(".report").isPresent(), 60);
         pause(500);
 
-        assertTrue(texts(".option-title").contains(ScanReport.UnverifiedMod.TITLE), texts(".option-title").toString());
+        assertTrue(texts(".option-title").contains(ScanReport.UnverifiedMod.modTitle()), texts(".option-title").toString());
         assertEquals(1, fx(() -> stage.getScene().getRoot().lookupAll(".note-warning").size()));
         ReportView view = (ReportView) find(".report").orElseThrow();
         // The block sits right under the verdict.

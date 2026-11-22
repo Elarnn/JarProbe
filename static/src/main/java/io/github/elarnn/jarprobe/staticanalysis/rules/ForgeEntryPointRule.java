@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.staticanalysis.rules;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.staticanalysis.ClassEntry;
 import io.github.elarnn.jarprobe.staticanalysis.Findings;
@@ -40,20 +41,25 @@ public final class ForgeEntryPointRule implements StaticRule {
 
         annotation(classNode.visibleAnnotations, MOD_CLASS).ifPresent(descriptor -> findings.add(
                 Findings.inClass(Category.METADATA, RiskLevel.INFO, entry, null,
-                        "Главный класс мода Forge/NeoForge (@Mod) — точка входа при загрузке",
+                        Lang.t("The main class of a Forge/NeoForge mod (@Mod) - the entry point on loading",
+                                "Главный класс мода Forge/NeoForge (@Mod) — точка входа при загрузке"),
                         List.of("annotation=" + descriptor))));
 
         annotation(classNode.visibleAnnotations, EVENT_BUS_SUBSCRIBER_CLASS).ifPresent(descriptor -> findings.add(
                 Findings.inClass(Category.METADATA, RiskLevel.INFO, entry, null,
-                        "Класс подписан на шину событий целиком (@Mod.EventBusSubscriber) —"
-                                + " его статические обработчики выполняются при загрузке класса",
+                        Lang.t("The whole class is subscribed to the event bus (@Mod.EventBusSubscriber) -"
+                                        + " its static handlers run when the class is loaded",
+                                "Класс подписан на шину событий целиком (@Mod.EventBusSubscriber) —"
+                                        + " его статические обработчики выполняются при загрузке класса"),
                         List.of("annotation=" + descriptor))));
 
         for (MethodNode method : classNode.methods) {
             annotation(method.visibleAnnotations, SUBSCRIBE_EVENT_METHOD).ifPresent(descriptor -> findings.add(
                     Findings.inClass(Category.METADATA, RiskLevel.INFO, entry, method,
-                            "Метод-обработчик события (@SubscribeEvent) — точка входа,"
-                                    + " вызывается шиной событий без явного вызова из кода мода",
+                            Lang.t("An event handler method (@SubscribeEvent) - an entry point,"
+                                            + " called by the event bus without an explicit call from the mod code",
+                                    "Метод-обработчик события (@SubscribeEvent) — точка входа,"
+                                            + " вызывается шиной событий без явного вызова из кода мода"),
                             List.of("annotation=" + descriptor))));
         }
         return findings;

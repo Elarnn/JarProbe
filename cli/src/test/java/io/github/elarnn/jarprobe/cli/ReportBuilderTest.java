@@ -96,7 +96,7 @@ class ReportBuilderTest {
         ScanReport report = ReportBuilder.build(TARGET, findings, RUN, List.of(), unverified);
 
         assertEquals(Verdict.REVIEW, report.verdict());
-        assertTrue(report.reasons().get(0).startsWith(ScanReport.UnverifiedMod.TITLE), report.reasons().toString());
+        assertTrue(report.reasons().get(0).startsWith(ScanReport.UnverifiedMod.modTitle()), report.reasons().toString());
         assertEquals(unverified, report.unverified());
         // Without the mark the same set of findings stays "clean".
         assertEquals(Verdict.CLEAN, build(findings, List.of()).verdict());

@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.staticanalysis.rules;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.staticanalysis.ClassEntry;
 import io.github.elarnn.jarprobe.staticanalysis.Findings;
@@ -49,13 +50,16 @@ public final class ObfuscatedNamesRule implements StaticRule {
 
         if (!impossible.isEmpty()) {
             return List.of(finding(entry, RiskLevel.MEDIUM,
-                    "Имена, которые не может выдать компилятор Java (" + impossible.size() + ") — признак обфускатора",
+                    Lang.t("Names the Java compiler cannot produce (" + impossible.size() + ") - a sign of an obfuscator",
+                            "Имена, которые не может выдать компилятор Java (" + impossible.size() + ") — признак обфускатора"),
                     impossible, names.size()));
         }
         if (shortNames.size() >= MIN_SHORT_NAMES && shortNames.size() * 2 >= names.size()) {
             return List.of(finding(entry, RiskLevel.LOW,
-                    "Большинство имён короткие и бессмысленные (" + shortNames.size() + " из " + names.size()
-                            + ") — похоже на обфускацию", shortNames, names.size()));
+                    Lang.t("Most names are short and meaningless (" + shortNames.size() + " of " + names.size()
+                                    + ") - looks like obfuscation",
+                            "Большинство имён короткие и бессмысленные (" + shortNames.size() + " из " + names.size()
+                                    + ") — похоже на обфускацию"), shortNames, names.size()));
         }
         return List.of();
     }

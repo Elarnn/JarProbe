@@ -6,6 +6,7 @@ import io.github.elarnn.jarprobe.cli.loader.ModRequirements;
 import io.github.elarnn.jarprobe.cli.loader.ServerTemplate;
 import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
 import io.github.elarnn.jarprobe.cli.loader.Version;
+import io.github.elarnn.jarprobe.core.Lang;
 
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -186,13 +187,16 @@ public final class ServerInstaller {
     public ServerTemplate.Info install(InstallPlan plan, boolean minecraftEulaAccepted, Consumer<String> progress)
             throws IOException, InterruptedException {
         if (!minecraftEulaAccepted) {
-            throw new IllegalStateException("Лицензия Minecraft (EULA, " + plan.eula() + ") не принята: "
-                    + "JarProbe ничего не скачивает и не создаёт eula.txt без согласия пользователя");
+            throw new IllegalStateException(Lang.t("The Minecraft licence (EULA, " + plan.eula() + ") is not "
+                    + "accepted: JarProbe downloads nothing and creates no eula.txt without the user's consent",
+                    "Лицензия Minecraft (EULA, " + plan.eula() + ") не принята: "
+                    + "JarProbe ничего не скачивает и не создаёт eula.txt без согласия пользователя"));
         }
         Path target = plan.target();
         if (Files.exists(target)) {
-            throw new IOException("Папка " + target.toAbsolutePath() + " уже есть: удалите её или выберите "
-                    + "другую библиотеку шаблонов");
+            throw new IOException(Lang.t("The folder " + target.toAbsolutePath() + " already exists: delete it or "
+                    + "choose another template library", "Папка " + target.toAbsolutePath() + " уже есть: удалите "
+                    + "её или выберите другую библиотеку шаблонов"));
         }
         Path javaHome = plan.javaHome();
         if (plan.javaDownload() != null) {
@@ -207,20 +211,24 @@ public final class ServerInstaller {
         Files.createDirectories(temp);
         try {
             Path installer = temp.resolve(INSTALLER_JAR);
-            progress.accept("Скачиваю установщик " + plan.loader().title() + " (" + plan.size() + ") с "
-                    + plan.host());
+            progress.accept(Lang.t("Downloading the installer of ", "Скачиваю установщик ") + plan.loader().title()
+                    + " (" + plan.size() + Lang.t(") from ", ") с ") + plan.host());
             String sha1 = downloads.download(plan.installer(), installer, percent(plan, progress));
             downloads.verify(plan.installer(), sha1, downloads.publishedSha1(plan.installer()));
-            progress.accept("Запускаю официальный установщик " + plan.title() + ": он скачает Minecraft и библиотеки");
+            progress.accept(Lang.t("Running the official installer " + plan.title()
+                    + ": it downloads Minecraft and the libraries", "Запускаю официальный установщик " + plan.title()
+                    + ": он скачает Minecraft и библиотеки"));
             run(plan, javaHome, temp, installer, progress);
             // Someone else's installer is not kept and not copied into the runs. Right after it has run the
             // system may still hold the jar it was started from, so the deletion is a patient one.
             deleteTree(installer);
-            ServerTemplate.describe(temp).orElseThrow(() -> new IOException("Установщик " + plan.title()
-                    + " закончил работу, но подготовленного сервера в " + temp.toAbsolutePath() + " нет: "
-                    + "смотрите " + LOG));
+            ServerTemplate.describe(temp).orElseThrow(() -> new IOException(Lang.t("The installer " + plan.title()
+                    + " finished, but there is no prepared server in " + temp.toAbsolutePath() + ": see " + LOG,
+                    "Установщик " + plan.title() + " закончил работу, но подготовленного сервера в "
+                    + temp.toAbsolutePath() + " нет: смотрите " + LOG)));
             acceptEula(temp, plan);
-            progress.accept("Сервер готов, переношу в библиотеку шаблонов: " + target.toAbsolutePath());
+            progress.accept(Lang.t("The server is ready, moving it into the template library: ",
+                    "Сервер готов, переношу в библиотеку шаблонов: ") + target.toAbsolutePath());
             move(temp, target);
         } catch (IOException | InterruptedException | RuntimeException e) {
             try {
@@ -231,8 +239,9 @@ public final class ServerInstaller {
             }
             throw e;
         }
-        return ServerTemplate.describe(target).orElseThrow(() -> new IOException("Установленный сервер "
-                + target.toAbsolutePath() + " не распознан как шаблон"));
+        return ServerTemplate.describe(target).orElseThrow(() -> new IOException(Lang.t("The installed server "
+                + target.toAbsolutePath() + " is not recognized as a template", "Установленный сервер "
+                + target.toAbsolutePath() + " не распознан как шаблон")));
     }
 
     /** Runs the official installer and waits for it, telling what its console says. */
@@ -259,13 +268,14 @@ public final class ServerInstaller {
         try {
             while (!process.waitFor(POLL.toMillis(), TimeUnit.MILLISECONDS)) {
                 if (System.nanoTime() >= deadline) {
-                    throw new IOException("Установщик " + plan.title() + " не закончил за " + TIMEOUT.toMinutes()
-                            + " минут: установка отменена");
+                    throw new IOException(Lang.t("The installer " + plan.title() + " did not finish in "
+                            + TIMEOUT.toMinutes() + " minutes: the install is cancelled", "Установщик " + plan.title()
+                            + " не закончил за " + TIMEOUT.toMinutes() + " минут: установка отменена"));
                 }
                 String line = lastLine(log);
                 if (!line.isEmpty() && !line.equals(said)) {
                     said = line;
-                    progress.accept("Установщик: " + line);
+                    progress.accept(Lang.t("Installer: ", "Установщик: ") + line);
                 }
             }
         } finally {
@@ -275,7 +285,8 @@ public final class ServerInstaller {
             }
         }
         if (process.exitValue() != 0) {
-            throw new IOException("Установщик " + plan.title() + " завершился с кодом " + process.exitValue()
+            throw new IOException(Lang.t("The installer " + plan.title() + " exited with code ",
+                    "Установщик " + plan.title() + " завершился с кодом ") + process.exitValue()
                     + (said.isEmpty() ? "" : " (" + said + ")"));
         }
     }
@@ -283,8 +294,8 @@ public final class ServerInstaller {
     /** eula.txt appears only here - after the user accepted the licence themselves. */
     private static void acceptEula(Path dir, InstallPlan plan) throws IOException {
         Files.writeString(dir.resolve("eula.txt"), String.join(System.lineSeparator(),
-                "# Лицензия Minecraft (EULA): " + plan.eula(),
-                "# Пользователь JarProbe принял её сам в диалоге установки сервера.",
+                "# Minecraft licence (EULA): " + plan.eula(),
+                "# The JarProbe user accepted it themselves in the server install dialog.",
                 "eula=true", ""), StandardCharsets.UTF_8);
     }
 
@@ -297,8 +308,10 @@ public final class ServerInstaller {
             if (done != said[0]) {
                 said[0] = done;
                 progress.accept(total > 0
-                        ? "Скачиваю установщик " + plan.loader().title() + ": " + done + "%"
-                        : "Скачиваю установщик " + plan.loader().title() + ": " + done + " МБ");
+                        ? Lang.t("Downloading the installer of ", "Скачиваю установщик ") + plan.loader().title()
+                        + ": " + done + "%"
+                        : Lang.t("Downloading the installer of ", "Скачиваю установщик ") + plan.loader().title()
+                        + ": " + done + Lang.t(" MB", " МБ"));
             }
         };
     }

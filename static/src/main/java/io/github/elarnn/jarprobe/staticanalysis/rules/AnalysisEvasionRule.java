@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.staticanalysis.rules;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.staticanalysis.ClassEntry;
 import io.github.elarnn.jarprobe.staticanalysis.ClassStrings;
@@ -77,8 +78,11 @@ public final class AnalysisEvasionRule implements StaticRule {
             evidence.add("scope=" + (local ? "method" : "class"));
             Findings.addLine(evidence, contextInsn);
             findings.add(Findings.inClass(Category.ANALYSIS_EVASION, RiskLevel.MEDIUM, entry, method,
-                    "Проверка виртуальной машины или инструментов анализа: " + String.join(", ", markers)
-                            + " рядом с " + context + " — такой код может завершаться, увидев виртуалку или анализатор",
+                    Lang.t("Check for a virtual machine or analysis tools: " + String.join(", ", markers)
+                                    + " next to " + context + " - such code may exit when it sees a VM or an analyzer",
+                            "Проверка виртуальной машины или инструментов анализа: " + String.join(", ", markers)
+                                    + " рядом с " + context
+                                    + " — такой код может завершаться, увидев виртуалку или анализатор"),
                     evidence));
         }
         return findings;

@@ -1,6 +1,7 @@
 package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -55,8 +56,10 @@ final class DynamicRunner {
     Result run(Path target, Duration timeout, long timeShiftMillis, boolean hideVm)
             throws IOException, InterruptedException {
         if (mainClass(target) == null) {
-            return Result.skipped("в манифесте нет Main-Class — jar не запускается командой java -jar "
-                    + "(моды Fabric/Forge запускаются только внутри своего загрузчика)");
+            return Result.skipped(Lang.t("the manifest has no Main-Class - the jar does not start with java -jar "
+                            + "(Fabric/Forge mods run only inside their loader)",
+                    "в манифесте нет Main-Class — jar не запускается командой java -jar "
+                            + "(моды Fabric/Forge запускаются только внутри своего загрузчика)"));
         }
         Path workDir = workRoot == null
                 ? Files.createTempDirectory("jarprobe-run-")
@@ -73,6 +76,7 @@ final class DynamicRunner {
         if (hideVm) {
             agentArgs += ",hideVm=1";
         }
+        agentArgs += AgentJar.langArg();
         long start = System.nanoTime();
         // The agent is attached via JAVA_TOOL_OPTIONS: both the program itself and every JVM
         // it launches (second stage) receive it. If the program clears the environment, the ProcessBuilder.start hook brings the agent back.

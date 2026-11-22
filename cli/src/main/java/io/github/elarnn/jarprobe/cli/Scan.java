@@ -4,6 +4,7 @@ import io.github.elarnn.jarprobe.cli.loader.ModLoaderDetector;
 import io.github.elarnn.jarprobe.cli.loader.install.ServerInstaller;
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.Libraries;
 import io.github.elarnn.jarprobe.staticanalysis.JarScanner;
 
@@ -127,7 +128,7 @@ public final class Scan {
         DynamicRunner.Result result = null;
         ScanReport.ServerMode server = null;
         if (options.staticOnly()) {
-            result = DynamicRunner.Result.skipped("запуск отключён флагом --static-only");
+            result = DynamicRunner.Result.skipped(Lang.t("the run is off with --static-only", "запуск отключён флагом --static-only"));
         } else {
             if (options.viaServer()) {
                 try {
@@ -231,7 +232,7 @@ public final class Scan {
         try {
             digest = MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 есть в любой JVM", e);
+            throw new IllegalStateException("Every JVM has SHA-256", e);
         }
         try (InputStream in = Files.newInputStream(file)) {
             byte[] buffer = new byte[64 * 1024];

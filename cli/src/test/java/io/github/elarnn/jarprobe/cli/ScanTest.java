@@ -238,7 +238,7 @@ class ScanTest {
         assertNotNull(report.unverified());
         assertEquals("Fabric", report.unverified().modKind());
         assertEquals(Verdict.REVIEW, report.verdict());
-        assertTrue(report.reasons().get(0).contains(ScanReport.UnverifiedMod.TITLE), report.reasons().toString());
+        assertTrue(report.reasons().get(0).contains(ScanReport.UnverifiedMod.modTitle()), report.reasons().toString());
     }
 
     @Test
@@ -287,7 +287,7 @@ class ScanTest {
         assertTrue(main.dynamicFindings().stream().anyMatch(f -> f.category() == Category.ANALYSIS_EVASION),
                 main.dynamicFindings().toString());
         assertTrue(main.risk().compareTo(RiskLevel.HIGH) >= 0, main.risk().toString());
-        assertFalse(TextReport.render(report).contains(ScanReport.Run.VM_HIDDEN_TITLE));
+        assertFalse(TextReport.render(report).contains(ScanReport.Run.vmHiddenTitle()));
     }
 
     @Test
@@ -304,7 +304,7 @@ class ScanTest {
         assertTrue(reads.stream().anyMatch(f -> f.evidence().stream().anyMatch(e -> e.startsWith("returned="))),
                 "агент должен был подменить значения: " + reads);
 
-        assertTrue(TextReport.render(report).contains(ScanReport.Run.VM_HIDDEN_TITLE));
+        assertTrue(TextReport.render(report).contains(ScanReport.Run.vmHiddenTitle()));
         assertTrue(HtmlReport.render(report).contains("vm-hidden"));
         Path file = workRoot.resolve("hidden.json");
         JsonReport.write(report, file);

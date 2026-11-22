@@ -1,6 +1,7 @@
 package io.github.elarnn.jarprobe.cli.loader;
 
 import io.github.elarnn.jarprobe.cli.JavaExecutable;
+import io.github.elarnn.jarprobe.core.Lang;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -31,8 +32,10 @@ public final class FabricEnvironment extends AbstractServerEnvironment {
     @Override
     void checkTemplate() throws IOException {
         if (ServerTemplate.fabricLauncher(workDir).isEmpty()) {
-            throw new IOException("В шаблоне сервера нет " + LAUNCHER_JAR
-                    + " — это не подготовленный Fabric-сервер (нужен java -jar fabric-installer.jar server)");
+            throw new IOException(Lang.t("The server template has no " + LAUNCHER_JAR
+                            + " - this is not a prepared Fabric server (java -jar fabric-installer.jar server is needed)",
+                    "В шаблоне сервера нет " + LAUNCHER_JAR
+                            + " — это не подготовленный Fabric-сервер (нужен java -jar fabric-installer.jar server)"));
         }
     }
 

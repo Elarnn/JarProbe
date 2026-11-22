@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.staticanalysis.rules;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.staticanalysis.BrokenClassEntry;
 import io.github.elarnn.jarprobe.staticanalysis.ClassEntry;
@@ -22,26 +23,41 @@ import java.util.regex.Pattern;
 public final class SensitivePathRule implements StaticRule {
 
     /** A regular expression (searched anywhere in the string) and what data lies at such a path. */
-    public record PathPattern(Pattern pattern, String description) {
+    public record PathPattern(Pattern pattern, String english, String russian) {
 
+        /** A pattern with one description for both languages (the tests and a configured list). */
         public static PathPattern of(String regex, String description) {
-            return new PathPattern(Pattern.compile(regex, Pattern.CASE_INSENSITIVE), description);
+            return of(regex, description, description);
+        }
+
+        public static PathPattern of(String regex, String english, String russian) {
+            return new PathPattern(Pattern.compile(regex, Pattern.CASE_INSENSITIVE), english, russian);
+        }
+
+        /** What data lies at such a path, in the current language. */
+        public String description() {
+            return Lang.t(english, russian);
         }
     }
 
     public static final List<PathPattern> DEFAULT_PATTERNS = List.of(
-            PathPattern.of("(discord(canary|ptb)?|lightcord)[\\\\/]+Local Storage", "хранилище токенов Discord"),
-            PathPattern.of("Local Storage[\\\\/]+leveldb", "LevelDB браузера или Discord (токены сессий)"),
-            PathPattern.of("[\\\\/](Login Data|Web Data|Local State)\\b", "данные браузера Chromium (пароли, ключ шифрования)"),
-            PathPattern.of("Network[\\\\/]+Cookies", "куки браузера Chromium"),
-            PathPattern.of("\\b(logins\\.json|key4\\.db|cookies\\.sqlite)\\b", "данные браузера Firefox"),
+            PathPattern.of("(discord(canary|ptb)?|lightcord)[\\\\/]+Local Storage", "the Discord token storage",
+                    "хранилище токенов Discord"),
+            PathPattern.of("Local Storage[\\\\/]+leveldb", "the LevelDB of a browser or Discord (session tokens)",
+                    "LevelDB браузера или Discord (токены сессий)"),
+            PathPattern.of("[\\\\/](Login Data|Web Data|Local State)\\b", "Chromium browser data (passwords, the encryption key)",
+                    "данные браузера Chromium (пароли, ключ шифрования)"),
+            PathPattern.of("Network[\\\\/]+Cookies", "Chromium browser cookies", "куки браузера Chromium"),
+            PathPattern.of("\\b(logins\\.json|key4\\.db|cookies\\.sqlite)\\b", "Firefox browser data",
+                    "данные браузера Firefox"),
             PathPattern.of("\\b(launcher_accounts(_microsoft_store)?|launcher_profiles|microsoft_accounts|TlauncherProfiles)\\.json",
-                    "аккаунты лаунчера Minecraft"),
+                    "Minecraft launcher accounts", "аккаунты лаунчера Minecraft"),
             PathPattern.of("(\\.feather|\\.lunarclient|PrismLauncher|MultiMC|PolyMC)[\\\\/].*accounts\\.json",
-                    "аккаунты стороннего лаунчера Minecraft"),
-            PathPattern.of("\\bwallet\\.dat\\b|Exodus[\\\\/]+exodus\\.wallet|Electrum[\\\\/]+wallets", "криптокошелёк"),
-            PathPattern.of("\\.ssh[\\\\/]+id_(rsa|ed25519|ecdsa|dsa)\\b", "SSH-ключ"),
-            PathPattern.of("config[\\\\/]+loginusers\\.vdf", "сессии Steam")
+                    "accounts of a third-party Minecraft launcher", "аккаунты стороннего лаунчера Minecraft"),
+            PathPattern.of("\\bwallet\\.dat\\b|Exodus[\\\\/]+exodus\\.wallet|Electrum[\\\\/]+wallets", "a crypto wallet",
+                    "криптокошелёк"),
+            PathPattern.of("\\.ssh[\\\\/]+id_(rsa|ed25519|ecdsa|dsa)\\b", "an SSH key", "SSH-ключ"),
+            PathPattern.of("config[\\\\/]+loginusers\\.vdf", "Steam sessions", "сессии Steam")
     );
 
     private final List<PathPattern> patterns;
@@ -97,6 +113,7 @@ public final class SensitivePathRule implements StaticRule {
     }
 
     private static String description(PathPattern pattern) {
-        return "Строка похожа на путь к чувствительным данным: " + pattern.description();
+        return Lang.t("The string looks like a path to sensitive data: ",
+                "Строка похожа на путь к чувствительным данным: ") + pattern.description();
     }
 }

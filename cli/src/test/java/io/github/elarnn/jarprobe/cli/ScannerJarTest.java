@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -42,12 +44,13 @@ class ScannerJarTest {
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         if (!process.waitFor(120, TimeUnit.SECONDS)) {
             process.destroyForcibly();
-            fail("scanner.jar не завершился:\n" + output);
+            fail("scanner.jar did not finish:\n" + output);
         }
 
+        // Without --lang the scanner speaks English.
         assertEquals(0, process.exitValue(), output);
-        assertTrue(output.contains("ВЕРДИКТ: ОПАСНО"), output);
-        assertTrue(output.contains("Статика нашла, динамика подтвердила"), output);
+        assertTrue(output.contains("VERDICT: DANGEROUS"), output);
+        assertTrue(output.contains("Found by static analysis, confirmed by the run"), output);
 
         JsonNode report = new ObjectMapper().readTree(json.toFile());
         assertEquals("DANGEROUS", report.path("verdict").asText());
@@ -56,19 +59,32 @@ class ScannerJarTest {
 
         String htmlText = Files.readString(html, StandardCharsets.UTF_8);
         assertTrue(htmlText.startsWith("<!DOCTYPE html>"), htmlText.substring(0, Math.min(60, htmlText.length())));
-        assertTrue(htmlText.contains("ОПАСНО"), "в HTML нет вердикта");
+        assertTrue(htmlText.contains("<html lang=\"en\">"), htmlText.substring(0, Math.min(60, htmlText.length())));
+        assertTrue(htmlText.contains("DANGEROUS"), "the HTML has no verdict");
     }
 
     @Test
-    void wrongArgumentsPrintUsage() throws IOException, InterruptedException {
+    void wrongArgumentsPrintUsageInEnglish() throws IOException, InterruptedException {
+        String output = runWithoutScan();
+
+        assertTrue(output.contains("Usage:"), output);
+    }
+
+    @Test
+    void langRuSwitchesToRussian() throws IOException, InterruptedException {
+        String output = runWithoutScan("--lang", "ru");
+
+        assertTrue(output.contains("Использование:"), output);
+    }
+
+    private String runWithoutScan(String... args) throws IOException, InterruptedException {
         String java = ProcessHandle.current().info().command().orElseThrow();
-        Process process = new ProcessBuilder(java, "-Dstderr.encoding=UTF-8", "-jar", SCANNER_JAR.toString())
-                .redirectErrorStream(true)
-                .start();
+        List<String> command = new ArrayList<>(List.of(java, "-Dstderr.encoding=UTF-8", "-jar", SCANNER_JAR.toString()));
+        command.addAll(List.of(args));
+        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         process.waitFor(60, TimeUnit.SECONDS);
-
-        assertEquals(1, process.exitValue());
-        assertTrue(output.contains("Использование:"), output);
+        assertEquals(1, process.exitValue(), output);
+        return output;
     }
 }

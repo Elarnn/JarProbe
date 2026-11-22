@@ -4,6 +4,7 @@ import io.github.elarnn.jarprobe.cli.ScanReport.LibraryGroup;
 import io.github.elarnn.jarprobe.cli.ScanReport.MethodCorrelation;
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.Libraries;
 import io.github.elarnn.jarprobe.core.Libraries.Library;
 import io.github.elarnn.jarprobe.core.RiskLevel;
@@ -275,24 +276,28 @@ final class ReportBuilder {
             Finding strongest = correlation.dynamicFindings().stream()
                     .max(Comparator.comparing(Finding::risk)).orElseThrow();
             reasons.add(new Reason(correlation.risk(), shortName(correlation.className()) + "."
-                    + correlation.methodName() + ": подтверждено запуском — " + strongest.description()));
+                    + correlation.methodName() + Lang.t(": confirmed by the run - ", ": подтверждено запуском — ")
+                    + strongest.description()));
         }
         for (Finding finding : staticOnly) {
-            reasons.add(new Reason(finding.risk(), where(finding) + finding.description() + " (при запуске не проявилось)"));
+            reasons.add(new Reason(finding.risk(), where(finding) + finding.description()
+                    + Lang.t(" (did not show up in the run)", " (при запуске не проявилось)")));
         }
         for (Finding finding : dynamicOnly) {
-            reasons.add(new Reason(finding.risk(), where(finding) + finding.description() + " (при запуске)"));
+            reasons.add(new Reason(finding.risk(), where(finding) + finding.description() + Lang.t(" (in the run)", " (при запуске)")));
         }
 
         List<String> result = new ArrayList<>();
         if (run != null && run.server() != null && run.server().fellBack()) {
-            result.add(ScanReport.ServerMode.FALLBACK_TITLE + ": " + run.server().fallbackReason());
+            result.add(ScanReport.ServerMode.fallbackTitle() + ": " + run.server().fallbackReason());
         }
         if (unverified != null) {
-            result.add(unverified.title() + " — вердикт опирается только на статический анализ");
+            result.add(unverified.title() + Lang.t(" - the verdict rests on static analysis only",
+                    " — вердикт опирается только на статический анализ"));
         }
         if (stealer) {
-            result.add("Обращение к чувствительным данным и канал отправки в одном jar — типичная схема стилера");
+            result.add(Lang.t("Access to sensitive data and a sending channel in one jar - the typical scheme of a "
+                    + "stealer", "Обращение к чувствительным данным и канал отправки в одном jar — типичная схема стилера"));
         }
         reasons.stream()
                 .filter(reason -> reason.risk().compareTo(RiskLevel.MEDIUM) >= 0)
@@ -300,7 +305,7 @@ final class ReportBuilder {
                 .limit(MAX_REASONS - result.size())
                 .forEach(reason -> result.add("[" + reason.risk() + "] " + reason.text()));
         if (result.isEmpty()) {
-            result.add("Находок уровня MEDIUM и выше нет");
+            result.add(Lang.t("No findings of level MEDIUM and higher", "Находок уровня MEDIUM и выше нет"));
         }
         return result;
     }

@@ -2,6 +2,7 @@ package io.github.elarnn.jarprobe.staticanalysis.rules;
 
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.staticanalysis.ClassEntry;
 import io.github.elarnn.jarprobe.staticanalysis.Findings;
@@ -25,53 +26,68 @@ import java.util.Map;
  */
 public final class DangerousApiCallRule implements StaticRule {
 
-    private record Api(String owner, String name, Category category, String description) {
+    private record Api(String owner, String name, Category category, String english, String russian) {
+
+        String description() {
+            return Lang.t(english, russian);
+        }
     }
 
     private static final Api DEFINE_CLASS = new Api("java/lang/ClassLoader", "defineClass",
-            Category.CLASS_LOADING, "определение класса из байтов в рантайме");
+            Category.CLASS_LOADING, "defining a class from bytes at runtime",
+            "определение класса из байтов в рантайме");
 
     private static final Map<String, Api> APIS = index(
-            new Api("java/net/Socket", "<init>", Category.NETWORK, "создание сетевого сокета"),
-            new Api("java/net/Socket", "connect", Category.NETWORK, "подключение сокета"),
-            new Api("java/nio/channels/SocketChannel", "open", Category.NETWORK, "открытие сетевого канала"),
-            new Api("java/nio/channels/SocketChannel", "connect", Category.NETWORK, "подключение сетевого канала"),
-            new Api("java/net/URL", "openConnection", Category.NETWORK, "соединение по URL"),
-            new Api("java/net/URL", "openStream", Category.NETWORK, "загрузка данных по URL"),
-            new Api("java/net/http/HttpClient", "send", Category.NETWORK, "HTTP-запрос"),
-            new Api("java/net/http/HttpClient", "sendAsync", Category.NETWORK, "HTTP-запрос"),
-            new Api("java/net/DatagramSocket", "send", Category.NETWORK, "отправка UDP-пакета"),
+            new Api("java/net/Socket", "<init>", Category.NETWORK, "creating a network socket",
+                    "создание сетевого сокета"),
+            new Api("java/net/Socket", "connect", Category.NETWORK, "connecting a socket", "подключение сокета"),
+            new Api("java/nio/channels/SocketChannel", "open", Category.NETWORK, "opening a network channel",
+                    "открытие сетевого канала"),
+            new Api("java/nio/channels/SocketChannel", "connect", Category.NETWORK, "connecting a network channel",
+                    "подключение сетевого канала"),
+            new Api("java/net/URL", "openConnection", Category.NETWORK, "a connection to a URL", "соединение по URL"),
+            new Api("java/net/URL", "openStream", Category.NETWORK, "downloading data from a URL",
+                    "загрузка данных по URL"),
+            new Api("java/net/http/HttpClient", "send", Category.NETWORK, "an HTTP request", "HTTP-запрос"),
+            new Api("java/net/http/HttpClient", "sendAsync", Category.NETWORK, "an HTTP request", "HTTP-запрос"),
+            new Api("java/net/DatagramSocket", "send", Category.NETWORK, "sending a UDP packet", "отправка UDP-пакета"),
 
-            new Api("java/io/FileInputStream", "<init>", Category.FILE, "чтение файла"),
-            new Api("java/io/FileReader", "<init>", Category.FILE, "чтение файла"),
-            new Api("java/io/FileOutputStream", "<init>", Category.FILE, "запись в файл"),
-            new Api("java/io/FileWriter", "<init>", Category.FILE, "запись в файл"),
-            new Api("java/io/RandomAccessFile", "<init>", Category.FILE, "произвольный доступ к файлу"),
-            files("newInputStream", "чтение файла"),
-            files("newBufferedReader", "чтение файла"),
-            files("newByteChannel", "открытие файла"),
-            files("readAllBytes", "чтение файла"),
-            files("readString", "чтение файла"),
-            files("readAllLines", "чтение файла"),
-            files("lines", "чтение файла"),
-            files("newOutputStream", "запись в файл"),
-            files("newBufferedWriter", "запись в файл"),
-            files("write", "запись в файл"),
-            files("writeString", "запись в файл"),
-            files("copy", "копирование файла"),
+            new Api("java/io/FileInputStream", "<init>", Category.FILE, "reading a file", "чтение файла"),
+            new Api("java/io/FileReader", "<init>", Category.FILE, "reading a file", "чтение файла"),
+            new Api("java/io/FileOutputStream", "<init>", Category.FILE, "writing to a file", "запись в файл"),
+            new Api("java/io/FileWriter", "<init>", Category.FILE, "writing to a file", "запись в файл"),
+            new Api("java/io/RandomAccessFile", "<init>", Category.FILE, "random access to a file",
+                    "произвольный доступ к файлу"),
+            files("newInputStream", "reading a file", "чтение файла"),
+            files("newBufferedReader", "reading a file", "чтение файла"),
+            files("newByteChannel", "opening a file", "открытие файла"),
+            files("readAllBytes", "reading a file", "чтение файла"),
+            files("readString", "reading a file", "чтение файла"),
+            files("readAllLines", "reading a file", "чтение файла"),
+            files("lines", "reading a file", "чтение файла"),
+            files("newOutputStream", "writing to a file", "запись в файл"),
+            files("newBufferedWriter", "writing to a file", "запись в файл"),
+            files("write", "writing to a file", "запись в файл"),
+            files("writeString", "writing to a file", "запись в файл"),
+            files("copy", "copying a file", "копирование файла"),
 
-            new Api("java/lang/ProcessBuilder", "start", Category.PROCESS, "запуск процесса"),
-            new Api("java/lang/Runtime", "exec", Category.PROCESS, "запуск процесса"),
+            new Api("java/lang/ProcessBuilder", "start", Category.PROCESS, "starting a process", "запуск процесса"),
+            new Api("java/lang/Runtime", "exec", Category.PROCESS, "starting a process", "запуск процесса"),
 
             new Api("java/lang/invoke/MethodHandles$Lookup", "defineClass", Category.CLASS_LOADING,
-                    "определение класса из байтов в рантайме"),
+                    "defining a class from bytes at runtime", "определение класса из байтов в рантайме"),
             new Api("java/lang/invoke/MethodHandles$Lookup", "defineHiddenClass", Category.CLASS_LOADING,
+                    "defining a hidden class from bytes at runtime",
                     "определение скрытого класса из байтов в рантайме"),
-            new Api("java/net/URLClassLoader", "<init>", Category.CLASS_LOADING, "загрузчик классов по URL"),
-            new Api("java/net/URLClassLoader", "newInstance", Category.CLASS_LOADING, "загрузчик классов по URL"),
+            new Api("java/net/URLClassLoader", "<init>", Category.CLASS_LOADING, "a class loader for URLs",
+                    "загрузчик классов по URL"),
+            new Api("java/net/URLClassLoader", "newInstance", Category.CLASS_LOADING, "a class loader for URLs",
+                    "загрузчик классов по URL"),
 
-            new Api("java/lang/reflect/Method", "invoke", Category.REFLECTION, "вызов метода через рефлексию"),
-            new Api("java/lang/Class", "forName", Category.REFLECTION, "загрузка класса по имени")
+            new Api("java/lang/reflect/Method", "invoke", Category.REFLECTION, "a method call through reflection",
+                    "вызов метода через рефлексию"),
+            new Api("java/lang/Class", "forName", Category.REFLECTION, "loading a class by name",
+                    "загрузка класса по имени")
     );
 
     @Override
@@ -110,7 +126,8 @@ public final class DangerousApiCallRule implements StaticRule {
 
         String simpleOwner = Findings.shortName(api.owner());
         String call = "<init>".equals(api.name()) ? "new " + simpleOwner + "()" : simpleOwner + "." + api.name() + "()";
-        String description = (methodReference ? "Ссылка на " : "Вызов ") + call + " — " + api.description();
+        String description = (methodReference ? Lang.t("A reference to ", "Ссылка на ") : Lang.t("A call to ", "Вызов "))
+                + call + Lang.t(" - ", " — ") + api.description();
         findings.add(Findings.inClass(api.category(), risk(api.category()), entry, method, description, evidence));
     }
 
@@ -134,8 +151,8 @@ public final class DangerousApiCallRule implements StaticRule {
         };
     }
 
-    private static Api files(String name, String description) {
-        return new Api("java/nio/file/Files", name, Category.FILE, description);
+    private static Api files(String name, String english, String russian) {
+        return new Api("java/nio/file/Files", name, Category.FILE, english, russian);
     }
 
     private static Map<String, Api> index(Api... apis) {

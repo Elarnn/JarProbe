@@ -1,5 +1,7 @@
 package io.github.elarnn.jarprobe.cli;
 
+import io.github.elarnn.jarprobe.core.Lang;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -17,11 +19,17 @@ final class AgentJar {
         Path agent = dir.resolve("agent.jar");
         try (InputStream in = AgentJar.class.getResourceAsStream(RESOURCE)) {
             if (in == null) {
-                throw new IOException("Нет встроенного агента " + RESOURCE + " — scanner.jar собран неправильно");
+                throw new IOException(Lang.t("No built-in agent " + RESOURCE + " - scanner.jar was built wrong",
+                        "Нет встроенного агента " + RESOURCE + " — scanner.jar собран неправильно"));
             }
             Files.copy(in, agent);
         }
         return agent;
+    }
+
+    /** ",lang=ru" when the report is in Russian: the agent then writes its event descriptions in Russian too. */
+    static String langArg() {
+        return Lang.russian() ? ",lang=ru" : "";
     }
 
     /**

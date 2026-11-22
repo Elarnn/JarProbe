@@ -1,5 +1,6 @@
 package io.github.elarnn.jarprobe.staticanalysis.rules;
 
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 
 import java.util.List;
@@ -18,15 +19,28 @@ public final class DeadDropHosts {
      * {@code executableRisk} is the risk when the path of a URL points at something executable;
      * it is null for hosts where the path changes nothing.
      */
-    public record HostPattern(Pattern pattern, RiskLevel risk, RiskLevel executableRisk, String description) {
+    public record HostPattern(Pattern pattern, RiskLevel risk, RiskLevel executableRisk, String english,
+                              String russian) {
 
+        /** A pattern with one description for both languages (the tests and a configured list). */
         public static HostPattern of(String regex, RiskLevel risk, String description) {
-            return new HostPattern(Pattern.compile(regex, Pattern.CASE_INSENSITIVE), risk, null, description);
+            return of(regex, risk, description, description);
+        }
+
+        public static HostPattern of(String regex, RiskLevel risk, String english, String russian) {
+            return new HostPattern(Pattern.compile(regex, Pattern.CASE_INSENSITIVE), risk, null, english, russian);
         }
 
         /** A host that serves any file: a data file is a note, an executable one is the next stage. */
-        public static HostPattern ofFiles(String regex, RiskLevel risk, RiskLevel executableRisk, String description) {
-            return new HostPattern(Pattern.compile(regex, Pattern.CASE_INSENSITIVE), risk, executableRisk, description);
+        public static HostPattern ofFiles(String regex, RiskLevel risk, RiskLevel executableRisk, String english,
+                                          String russian) {
+            return new HostPattern(Pattern.compile(regex, Pattern.CASE_INSENSITIVE), risk, executableRisk, english,
+                    russian);
+        }
+
+        /** What lies at such a host, in the current language. */
+        public String description() {
+            return Lang.t(english, russian);
         }
 
         /** The risk of this address: for a host that serves files the extension of the path decides. */
@@ -42,17 +56,21 @@ public final class DeadDropHosts {
 
     public static final List<HostPattern> DEFAULT = List.of(
             // Not a list of names: dpaste, pastebin, paste.ee and pastes.io are all the same thing.
-            HostPattern.of("(^|\\.)d?paste", RiskLevel.HIGH, "паста-сервис"),
-            HostPattern.of("(^|\\.)(hastebin|ghostbin|privatebin|rentry|justpaste)", RiskLevel.HIGH, "паста-сервис"),
+            HostPattern.of("(^|\\.)d?paste", RiskLevel.HIGH, "a paste service", "паста-сервис"),
+            HostPattern.of("(^|\\.)(hastebin|ghostbin|privatebin|rentry|justpaste)", RiskLevel.HIGH, "a paste service",
+                    "паста-сервис"),
             HostPattern.ofFiles("^(raw|gist)\\.githubusercontent\\.com$", RiskLevel.MEDIUM, RiskLevel.HIGH,
+                    "files served from GitHub past the repository page",
                     "раздача файлов с GitHub в обход страницы репозитория"),
             HostPattern.of("(^|\\.)(transfer\\.sh|anonfiles\\.com|file\\.io|tmpfiles\\.org|bashupload\\.com)$",
-                    RiskLevel.HIGH, "анонимная файлопомойка"),
+                    RiskLevel.HIGH, "an anonymous file dump", "анонимная файлопомойка"),
             HostPattern.of("(^|\\.)(ngrok\\.(io|app|dev)|trycloudflare\\.com|loca\\.lt|serveo\\.net)$", RiskLevel.HIGH,
-                    "временный туннель к чужой машине"),
+                    "a temporary tunnel to someone else's machine", "временный туннель к чужой машине"),
             HostPattern.of("(^|\\.)(onrender\\.com|glitch\\.me|repl\\.co|replit\\.dev)$", RiskLevel.MEDIUM,
+                    "free hosting - a common source of the next stage",
                     "бесплатный хостинг — частый источник следующей стадии"),
             HostPattern.of("^cdn\\.discordapp\\.com$", RiskLevel.MEDIUM,
+                    "a Discord attachment - a common way to hand out a file",
                     "вложение Discord — частый способ раздать файл")
     );
 

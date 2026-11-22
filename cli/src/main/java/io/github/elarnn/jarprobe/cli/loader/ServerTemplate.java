@@ -1,5 +1,7 @@
 package io.github.elarnn.jarprobe.cli.loader;
 
+import io.github.elarnn.jarprobe.core.Lang;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -54,7 +56,8 @@ public final class ServerTemplate {
         /** «Fabric 0.15.11 для Minecraft 1.20.1» - as the report names the template. */
         public String title() {
             return loader.title() + (loaderVersion == null ? "" : " " + loaderVersion)
-                    + (minecraft == null ? " (версия Minecraft не определена)" : " для Minecraft " + minecraft);
+                    + (minecraft == null ? Lang.t(" (Minecraft version unknown)", " (версия Minecraft не определена)")
+                    : Lang.t(" for Minecraft ", " для Minecraft ") + minecraft);
         }
     }
 

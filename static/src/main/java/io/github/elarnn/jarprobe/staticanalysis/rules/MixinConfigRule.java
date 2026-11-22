@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
+import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.staticanalysis.Findings;
 import io.github.elarnn.jarprobe.staticanalysis.ResourceEntry;
@@ -60,7 +61,8 @@ public final class MixinConfigRule implements StaticRule {
         }
         String fileName = entry.name().substring(entry.name().lastIndexOf('/') + 1);
         return List.of(Findings.inResource(Category.CLASS_LOADING, RiskLevel.LOW, entry,
-                "Mixin-конфиг " + fileName + " (миксинов: " + count + ") — мод изменяет байткод других классов при загрузке",
+                Lang.t("Mixin config " + fileName + " (mixins: " + count + ") - the mod changes the bytecode of other classes on loading",
+                        "Mixin-конфиг " + fileName + " (миксинов: " + count + ") — мод изменяет байткод других классов при загрузке"),
                 evidence));
     }
 }
