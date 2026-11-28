@@ -1,167 +1,181 @@
 # JarProbe
 
-Сканер вредоносного кода в jar-файлах модов и плагинов Minecraft (и Java-приложений в целом).
-Сочетает два подхода:
+![JarProbe - malware scanner for Minecraft mods and plugins](docs/social-preview.png)
 
-1. **Статический анализ** — разбор байткода через ASM без запуска кода.
-2. **Динамический анализ** — запуск jar под Java-агентом, который перехватывает опасные
-   действия (сеть, файлы, процессы, динамическую загрузку классов) и логирует их.
+A scanner for malicious code in jar files of Minecraft mods and plugins (and of Java applications in general).
+It combines two approaches:
 
-Статика находит подозрительные места, динамика подтверждает реальное поведение,
-итоговый отчёт связывает находки по классу и методу.
+1. **Static analysis** - the bytecode is parsed with ASM, without running the code.
+2. **Dynamic analysis** - the jar runs under a Java agent that intercepts dangerous actions (network, files,
+   processes, dynamic class loading) and logs them.
 
-## Модули
+Static analysis finds suspicious places, dynamic analysis confirms the real behaviour, and the final report links
+the findings by class and method.
 
-- `core` — общая модель находок (`Finding`) и общие типы.
-- `agent` — Java-агент для динамического анализа. ASM внутри `agent.jar` переименован в пакет
-  `jprobe.shaded.asm`: Fabric Loader не запускается, если на classpath две копии `org.objectweb.asm`.
-- `static` — статический анализ байткода на ASM.
-- `cli` — запуск сканирования и формирование отчётов.
-- `gui` — окно на JavaFX поверх того же кода, что и CLI (без своей логики сканирования).
-- `test-samples` — синтетические тестовые jar-образцы (только имитация подозрительного
-  поведения: localhost, фейковые файлы во временной папке, безобидные команды).
+Supported: **Fabric, Forge and NeoForge mods, Bukkit/Spigot/Paper plugins and ordinary Java applications.**
 
-## Требования
+| Home screen | Report |
+|---|---|
+| ![Home screen](docs/home.png) | ![Report](docs/report.png) |
+
+## Download
+
+Ready builds are on the [Releases](https://github.com/Elarnn/JarProbe/releases) page. Java 21 is needed.
+
+- `jarprobe-gui-windows-x64.jar` - the window. Start it with a double click or `java -jar jarprobe-gui-windows-x64.jar`.
+  It carries JavaFX for Windows; on Linux and macOS build the window from source (see [Build](#build)).
+- `jarprobe-<version>.zip` - the command line for any OS: `scanner.jar` and the `jarprobe` / `jarprobe.cmd` launchers.
+
+> **Warning:** dynamic analysis really runs the checked jar on this computer with your rights - the agent only
+> watches and blocks nothing. Check suspicious files in a virtual machine or with `--static-only`.
+
+## Modules
+
+- `core` - the common model of findings (`Finding`) and shared types.
+- `agent` - the Java agent for dynamic analysis. ASM inside `agent.jar` is relocated to the package
+  `jprobe.shaded.asm`: Fabric Loader does not start when the classpath has two copies of `org.objectweb.asm`.
+- `static` - static bytecode analysis on ASM.
+- `cli` - running a scan and building the reports.
+- `gui` - a JavaFX window on top of the same code as the CLI (no scanning logic of its own).
+- `test-samples` - synthetic test jars (they only imitate suspicious behaviour: localhost, fake files in a temporary
+  folder, harmless commands).
+
+## Requirements
 
 - Java 21, Gradle (Kotlin DSL).
 
-## Сборка
+## Build
 
 ```
 ./gradlew build
 ```
 
-## Сканирование
+## Scanning
 
 ```
-java -jar cli/build/libs/scanner.jar scan <файл.jar> [--timeout <секунд>] [--json <файл>] [--html <файл>] [--static-only] [--hide-vm]
-                                         [--server] [--server-templates <папка>] [--server-template <папка>]
-                                         [--lang en|ru]
+java -jar cli/build/libs/scanner.jar scan <file.jar> [--timeout <seconds>] [--json <file>] [--html <file>] [--static-only] [--hide-vm]
+                                         [--server] [--server-templates <folder>] [--server-template <folder>]
+                                         [--install-server --accept-minecraft-eula] [--lang en|ru]
 ```
 
-### Язык
+### Language
 
-По умолчанию JarProbe говорит по-английски: сообщения, описания находок, текстовый, JSON- и HTML-отчёт
-(у HTML-страницы `<html lang="en">`). `--lang ru` включает русский для этого запуска, `jarprobe --lang ru`
-без команды печатает справку на русском. В окне язык переключается кнопками EN/RU в верхней панели
-стартового экрана: экран перестраивается на выбранном языке, а выбор сохраняется в
-`~/.jarprobe/settings.properties` (`language=en|ru`) и действует при следующем запуске. На экранах
-проверки и отчёта переключателя нет — один отчёт не смешивает два языка; чтобы сменить язык, нажмите
-«Новая проверка».
+JarProbe speaks English by default: messages, finding descriptions, the text, JSON and HTML reports (the HTML page
+has `<html lang="en">`). `--lang ru` turns Russian on for this run; `jarprobe --lang ru` without a command prints the
+help in Russian. In the window the language is switched with the EN/RU buttons in the top bar of the home screen:
+the screen is rebuilt in the chosen language, and the choice is saved in `~/.jarprobe/settings.properties`
+(`language=en|ru`) and applies at the next start. The check and report screens have no switch - one report does not
+mix two languages; to change the language, press "New check".
 
-### Команда `jarprobe`
+### The `jarprobe` command
 
-`./gradlew build` кладёт в `build/jarprobe/` готовый набор: `scanner.jar` и два лаунчера, `jarprobe.cmd`
-(Windows) и `jarprobe` (Linux, macOS, Git Bash). Добавьте эту папку в `PATH`, и вместо
-`java -jar cli/build/libs/scanner.jar scan мод.jar` можно писать:
+`./gradlew build` puts a ready set into `build/jarprobe/`: `scanner.jar` and two launchers, `jarprobe.cmd` (Windows)
+and `jarprobe` (Linux, macOS, Git Bash). Add this folder to `PATH`, and instead of
+`java -jar cli/build/libs/scanner.jar scan mod.jar` you can write:
 
 ```
-jarprobe scan мод.jar --html report.html
+jarprobe scan mod.jar --html report.html
 ```
 
-Какая Java запускает сканер: переменная `JARPROBE_JAVA` (путь к `java`), иначе `JAVA_HOME`, иначе
-`java` из `PATH`. Нужна Java 21. Лаунчеры только передают аргументы, их можно копировать вместе с
-`scanner.jar` в любое место.
+Which Java runs the scanner: the `JARPROBE_JAVA` variable (path to `java`), otherwise `JAVA_HOME`, otherwise `java`
+from `PATH`. Java 21 is needed. The launchers only pass the arguments on; they can be copied together with
+`scanner.jar` anywhere.
 
-`scanner.jar` самодостаточный: статический анализ и агент встроены. Сканер разбирает байткод,
-запускает jar в отдельной JVM под агентом (с таймаутом), связывает находки статики и динамики
-по классу и методу и печатает отчёт с вердиктом; `--json` дополнительно сохраняет отчёт в JSON,
-`--html` — самодостаточный HTML-отчёт (один файл со встроенными стилями, без внешних ресурсов:
-вердикт, таймлайн динамических событий, статические находки, связи между ними и раскрывающиеся
-стеки вызовов).
+`scanner.jar` is self-contained: the static analysis and the agent are built in. The scanner parses the bytecode,
+runs the jar in a separate JVM under the agent (with a timeout), links static and dynamic findings by class and
+method and prints a report with a verdict; `--json` also saves the report as JSON, `--html` as a self-contained
+HTML report (one file with built-in styles and no external resources: verdict, timeline of dynamic events, static
+findings, the links between them and collapsible call stacks).
 
-Если jar — мод Fabric/Forge/NeoForge или плагин без `Main-Class`, `java -jar` его кода не выполняет.
-Тогда отчёт (текст, JSON, HTML и окно) содержит блок «Запуск ничего не проверил», а вердикт не бывает
-«Угроз не найдено»: минимум — «Есть что проверить», так как результат опирается только на статику.
+If the jar is a Fabric/Forge/NeoForge mod or a plugin without `Main-Class`, `java -jar` runs none of its code. Then
+the report (text, JSON, HTML and the window) contains the block "The run verified nothing", and the verdict is never
+"No threats found": at least "Worth checking", since the result rests on the static analysis alone.
 
-**Внимание:** динамический анализ запускает проверяемый jar на этом компьютере — агент только
-наблюдает и ничего не блокирует. Подозрительные файлы проверяйте в виртуальной машине или с `--static-only`.
+**Warning:** dynamic analysis runs the checked jar on this computer - the agent only watches and blocks nothing.
+Check suspicious files in a virtual machine or with `--static-only`.
 
-### Запуск из IntelliJ IDEA
+### Running from IntelliJ IDEA
 
-В папке `.run/` лежат готовые конфигурации запуска — IDEA подхватывает их сама, они появляются
-в списке рядом с кнопкой Run:
+The `.run/` folder holds ready run configurations - IDEA picks them up by itself, and they appear in the list next to
+the Run button:
 
-- **JarProbe: сканировать jar** — полный скан (статика + динамика);
-- **JarProbe: только статика** — то же с `--static-only`, jar не запускается.
+- **JarProbe: scan a jar** - a full scan (static + dynamic);
+- **JarProbe: static only** - the same with `--static-only`, the jar is not run.
 
-Перед запуском Gradle собирает `scanner.jar` (`:cli:jar`), затем IDEA спрашивает в диалоге, какой
-jar проверить. Текстовый отчёт печатается в консоль запуска, JSON и HTML сохраняются в
-`build/reports/jarprobe/`.
+Before the run Gradle builds `scanner.jar` (`:cli:jar`), then IDEA asks in a dialog which jar to check. The text
+report is printed to the run console; JSON and HTML are saved to `build/reports/jarprobe/`.
 
-## Окно (GUI)
+## The window (GUI)
 
 ```
 ./gradlew :gui:run
 java -jar gui/build/libs/jarprobe-gui.jar
 ```
 
-Второй вариант — после `./gradlew :gui:jar`. В IDEA есть конфигурация **JarProbe: окно**.
+The second way works after `./gradlew :gui:jar`. IDEA has the configuration **JarProbe: window**.
 
-Перетащите jar в окно (или нажмите «Выбрать файл»), при желании включите «Только статический
-анализ», «Скрыть виртуальную машину» (см. ниже) и выберите таймаут запуска. Окно показывает шаги проверки с кнопкой «Отменить»
-(запущенная программа при отмене завершается), затем отчёт: вердикт, находки, подтверждённые
-запуском, таймлайн динамических событий и статические находки. «Экспорт HTML» и «Экспорт JSON» сохраняют тот же
-отчёт, что и `--html` и `--json`. Динамический режим запускает jar на этом компьютере — см. предупреждение выше.
-Язык окна (по умолчанию английский) переключается кнопками EN/RU — см. «Язык» выше; названия кнопок здесь даны
-по русской версии окна.
+Drop a jar into the window (or press "Choose a file"), optionally turn on "Static analysis only" or "Hide the
+virtual machine" (see below) and choose the run timeout. The window shows the steps of the check with a "Cancel"
+button (a running program is stopped on cancel), then the report: the verdict, findings confirmed by the run, the
+timeline of dynamic events and the static findings. "Export HTML" and "Export JSON" save the same report as `--html`
+and `--json`. The dynamic mode runs the jar on this computer - the yellow warning on the home screen says so while
+the run is on.
 
-JavaFX подтягивается из Maven Central под текущую ОС (Windows, macOS, Linux). При запуске из
-classpath JavaFX может напечатать предупреждение `Unsupported JavaFX configuration` — это
-безвредно.
+JavaFX comes from Maven Central for the current OS (Windows, macOS, Linux), so `jarprobe-gui.jar` works on the OS it
+was built on. When started from the classpath, JavaFX may print the warning `Unsupported JavaFX configuration` - it is
+harmless.
 
-Оформление — в стиле Minecraft (красный, бежевый, коричневый). Пиксельный шрифт
-[Monocraft](https://github.com/IdreesInc/Monocraft) лежит в ресурсах модуля `gui` вместе с лицензией
-SIL OFL 1.1 (`fonts/Monocraft-OFL.txt`); текстура земли сгенерирована.
+The look is in the Minecraft style (red, beige, brown). The pixel font
+[Monocraft](https://github.com/IdreesInc/Monocraft) lies in the resources of the `gui` module together with its
+SIL OFL 1.1 license (`fonts/Monocraft-OFL.txt`); the dirt texture is generated.
 
-## Запуск агента вручную
+## Running the agent by hand
 
 ```
 java -javaagent:agent/build/libs/agent.jar=output=events.jsonl -jar test-samples/build/libs/file-sample.jar
 ```
 
-События печатаются в консоль; с аргументом `output=<путь>` они ещё и пишутся в файл
-в формате JSON Lines — одна находка `Finding` на строку. Байткод классов, определённых
-в рантайме, сохраняется в папку `jarprobe-dumps` в текущей директории.
+Events are printed to the console; with the argument `output=<path>` they are also written to a file in JSON Lines
+format - one `Finding` per line. The bytecode of classes defined at runtime is saved to the `jarprobe-dumps` folder in
+the current directory.
 
-## Моды Fabric/Forge/NeoForge
+## Fabric/Forge/NeoForge mods
 
-Обычный `scan` моды не проверяет: у них нет `Main-Class`, их грузит сервер загрузчика.
-Для этого есть режим «Через сервер загрузчика» (см. ниже), построенный на классе из `cli`: `io.github.elarnn.jarprobe.cli.loader.LoaderEnvironment` (`FabricEnvironment`,
-`ForgeEnvironment`) — копирует готовый сервер во временную папку, подкладывает мод, добавляет
-агента в аргументы JVM, запускает, ждёт срабатывания мода или таймаута и останавливает сервер.
-Тип загрузчика определяется автоматически по `fabric.mod.json` / `META-INF/mods.toml` /
-`META-INF/neoforge.mods.toml` (`ModLoaderDetector`).
+The ordinary `scan` does not check mods: they have no `Main-Class`, the loader's server loads them. For that there is
+the "Through the loader server" mode (see below), built on a class from `cli`:
+`io.github.elarnn.jarprobe.cli.loader.LoaderEnvironment` (`FabricEnvironment`, `ForgeEnvironment`) - it copies a
+prepared server to a temporary folder, puts the mod in, adds the agent to the JVM arguments, starts the server, waits
+for the mod to fire or for the timeout and stops the server. The loader type is detected automatically from
+`fabric.mod.json` / `META-INF/mods.toml` / `META-INF/neoforge.mods.toml` (`ModLoaderDetector`).
 
-JarProbe не скачивает и не устанавливает Minecraft/Fabric/Forge сам. Сервер готовится
-официальными установщиками, с принятым `eula.txt`, — `LoaderEnvironment` только копирует
-готовую папку:
+On its own JarProbe does not download or install Minecraft/Fabric/Forge. The server is prepared with the official
+installers, with an accepted `eula.txt` - `LoaderEnvironment` only copies the ready folder:
 
-- **Fabric** — установщик в режиме `server` должен создать `fabric-server-launch.jar`.
-- **Forge/NeoForge (1.17+)** — установщик в режиме `server` должен создать `run.bat`/`run.sh`
-  и `user_jvm_args.txt` (туда и добавляется агент).
+- **Fabric** - the installer in `server` mode must create `fabric-server-launch.jar`.
+- **Forge/NeoForge (1.17+)** - the installer in `server` mode must create `run.bat`/`run.sh` and `user_jvm_args.txt`
+  (that is where the agent goes).
 
-**Ограничение:** Forge 1.12.2 (Java 8, запуск без `run`-скрипта и `user_jvm_args.txt`,
-старый FML) не поддерживается.
+**Limitation:** Forge 1.12.2 (Java 8, started without a `run` script and `user_jvm_args.txt`, the old FML) is not
+supported.
 
-### Режим «Через сервер загрузчика»
+### The "Through the loader server" mode
 
-**Только для модов Minecraft — Fabric, Forge и NeoForge.** Плагины (Bukkit, Spigot, Paper) и обычные
-Java-программы этим режимом не проверяются: для них — обычный режим «Статика + динамика». Если в этом
-режиме выбрать jar, который не мод, проверка откатывается на обычный запуск и отчёт говорит почему.
+**Minecraft mods only - Fabric, Forge and NeoForge.** Plugins (Bukkit, Spigot, Paper) and ordinary Java programs are
+not checked by this mode: for them there is the usual "Static + run" mode. If a jar that is not a mod is chosen in
+this mode, the check falls back to the usual run and the report says why.
 
 ```
-jarprobe scan мод.jar --server                                   # шаблон из библиотеки ~/.jarprobe/servers
-jarprobe scan мод.jar --server-templates D:/servers              # другая библиотека
-jarprobe scan мод.jar --server-template ~/servers/fabric-1.20.1  # один шаблон, без выбора
+jarprobe scan mod.jar --server                                   # a template from the library ~/.jarprobe/servers
+jarprobe scan mod.jar --server-templates D:/servers              # another library
+jarprobe scan mod.jar --server-template ~/servers/fabric-1.20.1  # one template, no choice
 ```
 
-В окне то же самое — переключатель «Режим запуска», папка библиотеки (по умолчанию
-`~/.jarprobe/servers`) и необязательный отдельный шаблон. По умолчанию режим выключен, сканирование
-идёт как раньше («Статика + динамика»).
+The window has the same: the "Run mode" switch, the library folder (`~/.jarprobe/servers` by default) and an
+optional separate template; the explanation of the library is folded under "How it works". The mode is off by
+default, and the scan goes as usual ("Static + run").
 
-**Библиотека шаблонов** — папка, где в каждой подпапке лежит подготовленный сервер. Подпапки принято
-называть `<загрузчик>-<версия Minecraft>-<версия загрузчика>`:
+**The template library** is a folder where every subfolder holds a prepared server. The subfolders are usually named
+`<loader>-<Minecraft version>-<loader version>`:
 
 ```
 ~/.jarprobe/servers/
@@ -171,287 +185,280 @@ jarprobe scan мод.jar --server-template ~/servers/fabric-1.20.1  # один �
   neoforge-1.21.1-21.1.77/
 ```
 
-Имя — только соглашение: загрузчик и версии читаются из содержимого папки (`Class-Path` у
-`fabric-server-launch.jar`, имя однофайлового лаунчера Fabric, пути `libraries/…` в `run`-скрипте
-Forge/NeoForge, `libraries/net/minecraft/server/…`, `version.json` в `server.jar`); имя папки
-используется, только когда в содержимом версий нет.
+The name is only a convention: the loader and the versions are read from the folder's contents (`Class-Path` of
+`fabric-server-launch.jar`, the name of the single-file Fabric launcher, the `libraries/…` paths in the Forge/NeoForge
+`run` script, `libraries/net/minecraft/server/…`, `version.json` in `server.jar`); the folder name is used only when
+the contents have no versions.
 
-- Требования мода берутся из его метаданных: у Fabric — `depends` на `minecraft`, `fabricloader` и
-  `java` в `fabric.mod.json`, у Forge/NeoForge — обязательные (`mandatory=true` / `type="required"`)
-  зависимости на `minecraft` и `forge`/`neoforge` в `mods.toml`/`neoforge.mods.toml`, у Forge ещё
-  `loaderVersion`. Диапазоны разбираются собственным парсером (Maven `[1.20,1.21)` и семвер Fabric
-  `>=1.20 <1.21`, `~1.20.1`, `^0.15`, `1.20.x`). Версия Minecraft в имени файла и версия Java классов —
-  только подсказки в отчёте, на выбор они не влияют.
-- Берётся самый новый подходящий шаблон; какой и почему — пишется в отчёт. Если подходящего нет, отчёт
-  говорит, что нужно (например, «Нужен Fabric для Minecraft ~1.20.1, в библиотеке шаблонов … такого нет»),
-  и даёт ссылку на официальный сайт загрузчика ([Fabric](https://fabricmc.net/use/server/),
-  [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/), [NeoForge](https://neoforged.net/)) —
-  она открывается в браузере. Сам JarProbe скачивает сервер только по явному согласию — см. ниже
-  «Автоматическая установка шаблона».
-- Сервер запускается на нужной его Minecraft Java: 1.20.5+ — Java 21, 1.18–1.20.4 — Java 17, 26.1+ —
-  Java 25. Java ищется в `JAVA_HOME`, обычных папках установки (`Program Files\Java`, `Eclipse Adoptium`,
-  `/usr/lib/jvm`, `~/.jdks` и т. п.) по их файлу `release`. Агент собран под Java 17, поэтому серверы,
-  которым нужна Java 8/11 (Minecraft до 1.17), в этом режиме не проверяются. Нет подходящей Java — откат
-  с объяснением.
-- Загрузчик мода определяется по его метаданным, загрузчик шаблона — по `fabric-server-launch.jar`
-  или по `libraries/net/minecraftforge` / `libraries/net/neoforged` (и ссылкам на них в `run`-скрипте).
-  Они должны совпадать строго: мод Forge с шаблоном Fabric (или NeoForge с Forge) — ошибка. Явно
-  заданный шаблон тоже проверяется на версии из требований мода.
-- В шаблоне должен быть `eula.txt` с `eula=true`: лицензию Minecraft принимает пользователь, JarProbe —
-  никогда.
-- Шаблон не меняется и не запускается: копия создаётся в папке запуска, после прогона из неё
-  забираются `output.log` (консоль сервера), `latest.log` и crash-reports самого сервера и `jarprobe-dumps`, а сама копия удаляется.
-- Сервер работает до строки готовности `Done (…)!` и ещё 10 секунд, затем JarProbe останавливает его
-  командой `stop` (при необходимости принудительно, вместе с дочерними процессами). Таймаут по умолчанию
-  в этом режиме — 5 минут (`--timeout` его меняет; в окне при включении режима выбирается «5 мин»).
-- Если сервер не дошёл до готовности, отчёт помечает мод как непроверенный и прямо в тексте (окно, консоль,
-  HTML, JSON) приводит конец вывода сервера — последние строки консоли или, если она пуста, `logs/latest.log`,
-  без строк самого агента. Причина видна даже тогда, когда папки запуска уже нет; полные логи лежат в ней.
-- Если прогон через сервер невозможен (нет подходящего шаблона, не та папка, несовпадение загрузчиков
-  или версий, нет EULA, нет нужной Java, сервер не стартовал), сканирование откатывается на обычный запуск `java -jar`, а отчёт первой строкой
-  причин пишет «Запуск через сервер не состоялся» с причиной — мод, который не запускался, не выглядит
-  чистым.
+- The mod's requirements come from its metadata: for Fabric - `depends` on `minecraft`, `fabricloader` and `java` in
+  `fabric.mod.json`; for Forge/NeoForge - the required (`mandatory=true` / `type="required"`) dependencies on
+  `minecraft` and `forge`/`neoforge` in `mods.toml`/`neoforge.mods.toml`, for Forge also `loaderVersion`. Ranges are
+  parsed by JarProbe's own parser (Maven `[1.20,1.21)` and Fabric semver `>=1.20 <1.21`, `~1.20.1`, `^0.15`,
+  `1.20.x`). The Minecraft version in the file name and the Java version of the classes are only hints in the report;
+  they do not affect the choice.
+- The newest fitting template is taken; which one and why goes into the report. If none fits, the report says what
+  is needed (for example, "Needed is Fabric for Minecraft ~1.20.1, the template library … has no such server") and
+  gives a link to the loader's official site ([Fabric](https://fabricmc.net/use/server/),
+  [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/), [NeoForge](https://neoforged.net/)) - it opens
+  in the browser. JarProbe itself downloads a server only with explicit consent - see "Automatic template install"
+  below.
+- The server runs on the Java its Minecraft needs: 1.20.5+ - Java 21, 1.18–1.20.4 - Java 17, 26.1+ - Java 25. Java is
+  looked for in `JAVA_HOME` and the usual install folders (`Program Files\Java`, `Eclipse Adoptium`, `/usr/lib/jvm`,
+  `~/.jdks` and so on) by their `release` file. The agent is built for Java 17, so servers that need Java 8/11
+  (Minecraft before 1.17) are not checked in this mode. No fitting Java - a fallback with an explanation.
+- The mod's loader is detected from its metadata, the template's loader from `fabric-server-launch.jar` or from
+  `libraries/net/minecraftforge` / `libraries/net/neoforged` (and the references to them in the `run` script). They
+  must match strictly: a Forge mod with a Fabric template (or NeoForge with Forge) is an error. An explicitly given
+  template is also checked against the versions the mod requires.
+- The template must have `eula.txt` with `eula=true`: the Minecraft license is accepted by the user, never by
+  JarProbe.
+- The template is neither changed nor run: a copy is made in the run folder; after the run `output.log` (the server
+  console), `latest.log` and the server's own crash reports and `jarprobe-dumps` are taken from it, and the copy is
+  deleted.
+- The server works until the readiness line `Done (…)!` and 10 more seconds, then JarProbe stops it with the `stop`
+  command (forcibly if needed, together with child processes). The default timeout in this mode is 5 minutes
+  (`--timeout` changes it; in the window turning the mode on selects "5 min").
+- If the server did not get ready, the report marks the mod as unverified and quotes the end of the server output
+  right in the text (window, console, HTML, JSON) - the last lines of the console or, if it is empty,
+  `logs/latest.log`, without the agent's own lines. The cause is visible even when the run folder is gone; the full
+  logs are in it.
+- If a run through the server is impossible (no fitting template, a wrong folder, mismatched loaders or versions, no
+  EULA, no needed Java, the server did not start), the scan falls back to the usual `java -jar` run, and the report's
+  first reason line says "The run through the server did not happen" with the cause - a mod that was not run does not
+  look clean.
 
-**Внимание:** в этом режиме код мода реально выполняется на этой машине с правами пользователя — отчёт
-и окно напоминают об этом. Делайте такие проверки в виртуальной машине.
+**Warning:** in this mode the mod's code really runs on this machine with the user's rights - the report and the
+window remind of it. Do such checks in a virtual machine.
 
-### Автоматическая установка шаблона
+### Automatic template install
 
-Если подходящего шаблона в библиотеке нет, JarProbe может установить его сам. Это единственное
-исключение из правила «JarProbe ничего не скачивает», и только с согласия пользователя:
+If the library has no fitting template, JarProbe can install one itself. This is the only exception to the rule
+"JarProbe downloads nothing", and only with the user's consent:
 
 ```
-jarprobe scan мод.jar --install-server --accept-minecraft-eula   # включает и режим сервера
+jarprobe scan mod.jar --install-server --accept-minecraft-eula   # also turns the server mode on
 ```
 
-- Без обоих флагов ничего не скачивается: отчёт объясняет, каких флагов не хватило, и сканирование
-  откатывается на обычный запуск. `--install-server` без `--accept-minecraft-eula` — ошибка.
-- В окне в режиме «Через сервер загрузчика» диалог появляется сразу при запуске проверки, если в библиотеке нет
-  сервера под мод. Если отказаться, проверка идёт как раньше, а в отчёте об откате остаётся кнопка
-  «Установить сервер автоматически». Диалог показывает: загрузчик
-  и версия, адрес, хост и размер установщика, папка назначения, Java, ссылка на текст
-  [лицензии Minecraft (EULA)](https://aka.ms/MinecraftEULA) и переключатель согласия. Пока он выключен,
-  кнопка установки недоступна; после согласия проверка идёт с установкой (из отчёта — запускается заново), прогресс
-  виден в шаге «Установка сервера», отмена прерывает и скачивание, и установщик.
-- Версия выбирается по официальным спискам — самая новая стабильная, подходящая под требования мода и
-  установленные Java: манифест Mojang (`piston-meta.mojang.com`, только релизы), `meta.fabricmc.net`
-  (стабильные Minecraft, Fabric Loader и fabric-installer), `promotions_slim.json` Forge (сначала
-  recommended) и `maven-metadata.xml` NeoForge (без beta).
-- Устанавливает официальный установщик загрузчика: для Fabric — fabric-installer
-  (`server -dir … -mcversion … -loader … -downloadMinecraft`), для Forge/NeoForge — их installer с
-  `--installServer`. Сам установщик скачивает серверный Minecraft и библиотеки (обычно 100–300 МБ),
-  как у любого игрока. Fabric ставится установщиком, а не однофайловым лаунчером, чтобы шаблон был
-  готов целиком и при каждой проверке ничего не докачивалось.
-- Безопасность скачивания: адреса зашиты в код (`piston-meta.mojang.com`, `meta.fabricmc.net`,
-  `maven.fabricmc.net`, `maven.minecraftforge.net`, `maven.neoforged.net`), только HTTPS; каждое
-  перенаправление проверяется заново, уход на другой хост отменяет скачивание. Адреса из ввода
-  пользователя, из проверяемого jar или из отчёта не используются никогда. Где хост публикует `.sha1`,
-  хеш установщика сверяется.
-- `eula.txt` с `eula=true` создаётся только после согласия. Сервер ставится во временную папку
-  `.jarprobe-install-…` рядом с библиотекой и переносится в `<загрузчик>-<minecraft>-<версия>` только
-  целиком; при ошибке или отмене недоустановленная папка удаляется. Установщик после работы удаляется,
-  его консоль остаётся в `install.log` шаблона. Шаблон остаётся в библиотеке и дальше выбирается как обычный.
-- JarProbe не хранит и не раздаёт чужие файлы: серверный jar Minecraft принадлежит Mojang и лежит только
-  в библиотеке пользователя.
-- Тесты не ходят в сеть: списки версий и «установщик» отдаёт локальный фейковый сервер на `127.0.0.1`.
+- Without both flags nothing is downloaded: the report explains which flags were missing, and the scan falls back to
+  the usual run. `--install-server` without `--accept-minecraft-eula` is an error.
+- In the window, in the "Through the loader server" mode, the dialog appears right when the check starts if the
+  library has no server for the mod. If you decline, the check goes as before, and the fallback report keeps the
+  "Install the server automatically" button. The dialog shows: the loader and version, the installer's address, host
+  and size, the target folder, Java, a link to the text of the
+  [Minecraft license (EULA)](https://aka.ms/MinecraftEULA) and a consent switch. While it is off, the install button
+  is unavailable; after consent the check goes with the install (from the report it starts again), the progress is
+  visible in the "Server install" step, and cancelling stops both the download and the installer.
+- The version is chosen from the official lists - the newest stable one that fits the mod's requirements and the
+  installed Java: the Mojang manifest (`piston-meta.mojang.com`, releases only), `meta.fabricmc.net` (stable Minecraft,
+  Fabric Loader and fabric-installer), Forge's `promotions_slim.json` (recommended first) and NeoForge's
+  `maven-metadata.xml` (no betas).
+- The loader's official installer does the install: for Fabric - fabric-installer
+  (`server -dir … -mcversion … -loader … -downloadMinecraft`), for Forge/NeoForge - their installer with
+  `--installServer`. The installer itself downloads the Minecraft server and libraries (usually 100–300 MB), as for any
+  player. Fabric is installed by the installer and not by the single-file launcher, so that the template is complete
+  and nothing is downloaded on each check.
+- Download safety: the addresses are hardcoded (`piston-meta.mojang.com`, `meta.fabricmc.net`, `maven.fabricmc.net`,
+  `maven.minecraftforge.net`, `maven.neoforged.net`), HTTPS only; every redirect is checked again, and leaving for
+  another host cancels the download. Addresses from user input, from the checked jar or from the report are never
+  used. Where the host publishes a `.sha1`, the installer's hash is verified.
+- `eula.txt` with `eula=true` is created only after consent. The server is installed into a temporary folder
+  `.jarprobe-install-…` next to the library and moved to `<loader>-<minecraft>-<version>` only as a whole; on an error
+  or cancel the half-installed folder is deleted. The installer is deleted after its work; its console stays in the
+  template's `install.log`. The template stays in the library and is chosen like any other later.
+- JarProbe does not store or redistribute anyone else's files: the Minecraft server jar belongs to Mojang and lies
+  only in the user's library.
+- Tests do not go to the network: the version lists and the "installer" are served by a local fake server on
+  `127.0.0.1`.
 
-#### Скачивание Java
+#### Java download
 
-Если на машине нет Java под сервер (Minecraft 1.20.5+ — Java 21, 1.18–1.20.4 — Java 17, 26.1+ — Java 25),
-пользователю не нужно ставить её самому: при тех же флагах (или в том же диалоге) JarProbe скачивает
-Eclipse Temurin (JRE). Это часть той же установки и действует по тем же правилам:
+If the machine has no Java for the server (Minecraft 1.20.5+ - Java 21, 1.18–1.20.4 - Java 17, 26.1+ - Java 25), the
+user does not have to install it: with the same flags (or in the same dialog) JarProbe downloads Eclipse Temurin
+(JRE). It is part of the same install and follows the same rules:
 
-- Диалог и консоль показывают, что именно скачается: номер версии и сборку, архив, его размер и хост, папку
-  распаковки. Без согласия не скачивается ничего. Если Java подходит и так, она не скачивается.
-- Список сборок читается из API Adoptium (`api.adoptium.net`, последняя сборка нужной версии для вашей ОС и
-  архитектуры); сами архивы лежат на GitHub (`github.com`, `release-assets.githubusercontent.com`,
-  `objects.githubusercontent.com`) — эти хосты тоже зашиты в код, только HTTPS, каждое перенаправление
-  проверяется. Контрольная сумма sha256, которую публикует API, сверяется до распаковки.
-- Java распаковывается в `~/.jarprobe/java/<версия>` (в архиве срезается верхняя папка, пути за пределами
-  папки назначения отвергаются, объём ограничен). Сначала — во временную папку рядом, так что оборванная
-  загрузка не становится Java, которую выберет следующая проверка. Архив после распаковки удаляется.
-- Дальше `JavaRuntimes` находит скачанную Java как любую другую; в следующий раз она уже есть и не
-  скачивается. Удалить её можно, стерев папку.
-- Скачиваются только Java 17, 21 и 25: агент JarProbe собран под Java 17, поэтому Minecraft до 1.17 (Java 8/11)
-  в режиме сервера по-прежнему не проверяется.
-- Если шаблон сервера уже есть, а Java нет, она скачивается при тех же двух флагах перед запуском сервера. В окне
-  отдельной кнопки для этого нет: установите сервер или задайте `JAVA_HOME`.
+- The dialog and the console show exactly what will be downloaded: the version number and build, the archive, its
+  size and host, the unpack folder. Without consent nothing is downloaded. If a fitting Java is already there, nothing
+  is downloaded.
+- The list of builds is read from the Adoptium API (`api.adoptium.net`, the latest build of the needed version for your
+  OS and architecture); the archives themselves are on GitHub (`github.com`, `release-assets.githubusercontent.com`,
+  `objects.githubusercontent.com`) - these hosts are hardcoded too, HTTPS only, every redirect is checked. The sha256
+  checksum published by the API is verified before unpacking.
+- Java is unpacked into `~/.jarprobe/java/<version>` (the archive's top folder is cut off, paths outside the target
+  folder are rejected, the size is limited). First into a temporary folder next to it, so an interrupted download does
+  not become a Java the next check picks. The archive is deleted after unpacking.
+- After that `JavaRuntimes` finds the downloaded Java like any other; next time it is already there and is not
+  downloaded. To remove it, delete the folder.
+- Only Java 17, 21 and 25 are downloaded: the JarProbe agent is built for Java 17, so Minecraft before 1.17 (Java 8/11)
+  is still not checked in the server mode.
+- If the server template is there but Java is not, Java is downloaded with the same two flags before the server starts.
+  The window has no separate button for that: install a server or set `JAVA_HOME`.
 
-## Дочерние JVM
+## Child JVMs
 
-Программа может запустить себя же во второй JVM, чтобы скрыть поведение от анализа. Поэтому
-агент идёт и в дочерние Java-процессы:
+A program may start itself in a second JVM to hide its behaviour from the analysis. So the agent follows into child
+Java processes:
 
-- `DynamicRunner` и `ForcedExecutor` задают `JAVA_TOOL_OPTIONS=-javaagent:...`, и каждая JVM,
-  запущенная проверяемым кодом, подключает агента сама. Если код очистил окружение, агента
-  возвращает хук `ProcessBuilder.start` — он добавляет `-javaagent:` в команду `java`/`javaw`.
-- Каждое событие несёт `pid`, `ppid` и `role` (`main` или `child`); все процессы пишут в один файл
-  событий. В отчёте события подписаны «основной процесс» / «дочерний процесс N» и сгруппированы
-  по процессам; связывание со статикой работает и для дочерних JVM.
-- Запуск своего же jar во второй JVM — отдельная находка «самоперезапуск в новой JVM» (HIGH).
-- Таймаут и принудительные вызовы действуют на всё дерево процессов, в конце убиваются все потомки.
+- `DynamicRunner` and `ForcedExecutor` set `JAVA_TOOL_OPTIONS=-javaagent:...`, and every JVM started by the checked
+  code attaches the agent by itself. If the code cleared the environment, the agent is brought back by a hook on
+  `ProcessBuilder.start` - it adds `-javaagent:` to a `java`/`javaw` command.
+- Every event carries `pid`, `ppid` and `role` (`main` or `child`); all processes write to one events file. In the
+  report events are labelled "main process" / "child process N" and grouped by process; linking with the static
+  findings works for child JVMs too.
+- Starting its own jar in a second JVM is a separate finding, "self-relaunch in a new JVM" (HIGH).
+- The timeout and forced calls act on the whole process tree; at the end all descendants are killed.
 
-**Ограничение:** у не-Java потомков (`powershell`, `curl` и т. п.) агента нет — виден только их
-запуск и аргументы командной строки, но не то, что они делают внутри.
+**Limitation:** non-Java descendants (`powershell`, `curl` and so on) have no agent - only their start and command-line
+arguments are visible, not what they do inside.
 
-## Целенаправленный запуск подозрительного кода
+## Targeted runs of suspicious code
 
-Некоторый код не выполняется при обычном запуске: он ждёт определённой даты или срабатывает
-только в обработчике события. В `cli` есть два инструмента, чтобы его спровоцировать; их находки
-помечаются как вынужденный запуск (в `Finding.evidence` появляется `trigger=...`).
+Some code does not run on an ordinary start: it waits for a certain date or fires only in an event handler. `cli` has
+two tools to provoke it; their findings are marked as a forced run (`Finding.evidence` gets `trigger=...`).
 
-- **Сдвиг времени** — агент перенаправляет `System.currentTimeMillis`, `Instant.now`,
-  `LocalDate.now` и подобные в коде мода на сдвинутое время (`TimeProvider`, `TimeShiftTransformer`).
-  `DynamicRunner.run(jar, timeout, timeShiftMillis)` запускает jar так, будто уже наступила будущая
-  дата, — срабатывает код, ждущий этой даты (`trigger=timeShift`).
-- **Принудительный вызов** — `ForcedExecutor` берёт подозрительные методы из статики и в отдельной
-  JVM под агентом вызывает их через рефлексию с заглушками-аргументами: статические напрямую,
-  методы экземпляра (например, обработчик входа игрока) — создав экземпляр класса. Так срабатывает
-  код обработчиков событий, который сам мод при запуске не вызывает (`trigger=forced`).
+- **Time shift** - the agent redirects `System.currentTimeMillis`, `Instant.now`, `LocalDate.now` and similar calls in
+  the mod's code to a shifted time (`TimeProvider`, `TimeShiftTransformer`). `DynamicRunner.run(jar, timeout,
+  timeShiftMillis)` runs the jar as if a future date had come - code waiting for that date fires
+  (`trigger=timeShift`).
+- **Forced call** - `ForcedExecutor` takes suspicious methods from the static analysis and, in a separate JVM under the
+  agent, calls them through reflection with stub arguments: static ones directly, instance methods (for example, a
+  player-join handler) after creating an instance of the class. This fires event-handler code the mod does not call by
+  itself on start (`trigger=forced`).
 
-Сдвиг времени действует только на код, который сам читает время (классы JDK `System`/`Instant`
-не подменяются — это опасно и для нативного `currentTimeMillis` технически невозможно через
-инструментацию). Как и обычный запуск, оба инструмента выполняют код по-настоящему — применять
-их к подозрительным файлам нужно в виртуальной машине.
+The time shift affects only code that reads the time itself (the JDK classes `System`/`Instant` are not replaced - that
+is dangerous, and for the native `currentTimeMillis` technically impossible through instrumentation). Like the
+ordinary run, both tools really execute the code - use them on suspicious files in a virtual machine.
 
-## Проверки виртуальной машины и анализаторов
+## Virtual machine and analyzer checks
 
-Малварь может завершиться, увидев виртуалку или инструменты анализа. Эта проверка ловится тремя способами
-(категория находок «Уклонение от анализа», `ANALYSIS_EVASION`):
+Malware may quit when it sees a virtual machine or analysis tools. Such a check is caught in three ways (the finding
+category "Analysis evasion", `ANALYSIS_EVASION`):
 
-- **Статика** (`AnalysisEvasionRule`, MEDIUM): строки `vmware`, `vbox`, `virtualbox`, `qemu`, `xen`,
-  `parallels`, `wireshark`, `tcpview`, `http debugger` рядом с чтением системных свойств, `ProcessBuilder`,
-  `Runtime.exec` или строкой `tasklist`. «Рядом» — тот же метод; чёрный список в поле или массиве класса
-  тоже учитывается, но тогда нужно не меньше двух разных маркеров.
-- **Агент**: чтения `os.name`, `java.vm.name` и `java.vm.vendor` кодом проверяемого jar (LOW, событие
-  `ENV_PROPERTY_READ`) и запуск `tasklist` (HIGH, `PROCESS_LIST`). Вызовы `System.getProperty` и
-  `Properties.getProperty` в классах jar перенаправляются в `EnvironmentProbe` (`PropertyTransformer`).
-- **Опция «скрыть виртуальную машину»** (по умолчанию выключена; флаг `--hide-vm` и переключатель на
-  стартовом экране окна): агент отдаёт коду нейтральные значения — `os.name` с тем же семейством ОС,
-  `Java HotSpot(TM) 64-Bit Server VM`, `Oracle Corporation`, — чтобы проверка не остановила программу.
-  Опция **меняет наблюдаемое окружение**: окно показывает предупреждение, а в текстовом, JSON
-  (`run.vmHidden`), HTML-отчёте и окне включённая опция отмечена отдельной строкой. Передаётся и в дочерние JVM.
-  Без запуска (`--static-only`) опция ничего не делает.
+- **Static** (`AnalysisEvasionRule`, MEDIUM): the strings `vmware`, `vbox`, `virtualbox`, `qemu`, `xen`, `parallels`,
+  `wireshark`, `tcpview`, `http debugger` next to reading system properties, `ProcessBuilder`, `Runtime.exec` or the
+  string `tasklist`. "Next to" means the same method; a blacklist in a field or array of the class counts too, but then
+  at least two different markers are needed.
+- **Agent**: reads of `os.name`, `java.vm.name` and `java.vm.vendor` by the checked jar's code (LOW, event
+  `ENV_PROPERTY_READ`) and starting `tasklist` (HIGH, `PROCESS_LIST`). Calls of `System.getProperty` and
+  `Properties.getProperty` in the jar's classes are redirected to `EnvironmentProbe` (`PropertyTransformer`).
+- **The "hide the virtual machine" option** (off by default; the `--hide-vm` flag and the switch on the window's home
+  screen): the agent gives the code neutral values - `os.name` of the same OS family,
+  `Java HotSpot(TM) 64-Bit Server VM`, `Oracle Corporation` - so that the check does not stop the program. The option
+  **changes the observed environment**: the window shows a warning, and the text, JSON (`run.vmHidden`) and HTML
+  reports and the window mark the option with a separate line. It is passed to child JVMs too. Without a run
+  (`--static-only`) the option does nothing.
 
-**Ограничения:** подменяются только прямые вызовы `getProperty` в коде jar; чтение через рефлексию или
-`MethodHandle`, вызов из JDK и нативный код не видны и не подменяются. Скрытие не затрагивает вывод
-`tasklist` и другие признаки виртуалки (файлы, драйверы, MAC-адрес).
+**Limitations:** only direct `getProperty` calls in the jar's code are replaced; reads through reflection or
+`MethodHandle`, calls from the JDK and native code are neither seen nor replaced. Hiding does not touch the output of
+`tasklist` and other signs of a virtual machine (files, drivers, MAC address).
 
-## Испорченный байткод
+## Broken bytecode
 
-Сломать байткод — простой способ ослепить анализатор: ASM отказывается читать класс, и всё, что внутри,
-остаётся невидимым. JarProbe в этом случае не сдаётся:
+Breaking the bytecode is an easy way to blind an analyzer: ASM refuses to read the class, and everything inside stays
+invisible. JarProbe does not give up in that case:
 
-- Класс, который не разбирается стандартным способом, сам становится находкой с риском **HIGH**
-  (`Байткод класса испорчен…`): нормальный компилятор такого не выдаёт.
-- Пул констант читается вручную (`ConstantPool`) — толерантно к битому заголовку и битым индексам.
-  Если пул проходится по заголовку, в доказательствах будет `pool=разобран`; если нет, файл сканируется
-  на структуры Utf8-записей и помечается `pool=восстановлен частично` (или `pool=не читается`).
-- По восстановленным строкам всё равно прогоняются строковые правила: URL, Discord-вебхуки
-  (`SuspiciousStringRule`) и пути к чувствительным данным (`SensitivePathRule`). Класс и метод в таких
-  находках неизвестны, поэтому они указывают на файл.
-- Отдельный случай — класс новее, чем поддерживает ASM: это не трюк, риск MEDIUM и честная формулировка
-  «байткод не разобран», а не «испорчен».
-- Классы ищутся по сигнатуре `CAFEBABE`, а не только по расширению `.class`: класс под видом картинки
-  или `.bin` тоже разбирается (и сам факт маскировки — находка HIGH).
-- `InvokeDynamicDensityRule`: плотность динамического связывания в одном классе. `invokedynamic` через
-  **нестандартный bootstrap-метод** (8 и больше вызовов) — HIGH, так работают обфускаторы, скрывающие
-  цели вызовов. Обычные лямбды и склейка строк считаются отдельно и дают MEDIUM только при 40+ вызовах,
-  составляющих больше половины всех вызовов класса.
+- A class that cannot be parsed the standard way becomes a finding itself, with risk **HIGH** ("The bytecode of the
+  class is broken…"): a normal compiler does not produce such a thing.
+- The constant pool is read by hand (`ConstantPool`) - tolerant to a broken header and broken indexes. If the pool can
+  be walked by its header, the evidence says `pool=parsed`; if not, the file is scanned for Utf8-entry structures and
+  marked `pool=partly recovered` (or `pool=unreadable`).
+- The string rules still run over the recovered strings: URLs, Discord webhooks (`SuspiciousStringRule`) and paths to
+  sensitive data (`SensitivePathRule`). The class and method of such findings are unknown, so they point to the file.
+- A separate case is a class newer than ASM supports: this is not a trick, so the risk is MEDIUM and the wording is an
+  honest "the bytecode was not parsed", not "broken".
+- Classes are found by the `CAFEBABE` signature, not only by the `.class` extension: a class disguised as an image or a
+  `.bin` is parsed too (and the disguise itself is a HIGH finding).
+- `InvokeDynamicDensityRule`: the density of dynamic linking in one class. `invokedynamic` through a **non-standard
+  bootstrap method** (8 calls or more) is HIGH - that is how obfuscators hiding call targets work. Ordinary lambdas
+  and string concatenation are counted separately and give MEDIUM only at 40+ calls making up more than half of all
+  calls of the class.
 
-## Откуда берётся следующая стадия
+## Where the next stage comes from
 
-Загрузчик почти никогда не носит полезную нагрузку с собой: он забирает её по адресу, который легко
-сменить. JarProbe смотрит именно на это.
+A loader almost never carries the payload with it: it fetches it from an address that is easy to change. JarProbe
+looks exactly at that.
 
-- **Адреса-«тайники»** (`DeadDropHosts`) — один список шаблонов хостов для обеих половин отчёта:
-  паста-сервисы (`dpaste`, `pastebin`, `paste.ee`, `hastebin`, `rentry`…), `raw.githubusercontent.com`
-  и `gist.githubusercontent.com`, анонимные файлопомойки (`transfer.sh`, `anonfiles.com`, `file.io`…),
-  временные туннели (`ngrok`, `trycloudflare.com`, `loca.lt`, `serveo.net`) — HIGH; бесплатный хостинг
-  (`onrender.com`, `glitch.me`, `repl.co`) и `cdn.discordapp.com` — MEDIUM. В статике (`SuspiciousStringRule`)
-  шаблон применяется только к хосту целого URL: без схемы имя пакета `io.github.….paste` неотличимо от
-  хоста, поэтому голая строка адресом не считается. В динамике шаблон применяется к хосту соединения,
-  которое записал агент (`BehaviorRules`, находка `derived=DEAD_DROP_CONNECT`). Остальные URL остаются,
-  как и раньше, заметкой LOW.
-- **Цепочка «раскодировать → запросить»** (`StagedPayloadRule`): адрес, собранный из base64/hex
-  (`Base64.Decoder.decode`, `DatatypeConverter.parseBase64Binary`, `HexFormat.parseHex`) и переданный
-  в `URL`/`URI`, за которым в том же методе идёт запрос (`openStream`, `openConnection`, `getInputStream`,
-  `HttpClient.send`, `URLClassLoader`, `Socket`) — HIGH. Если раскодирование и запрос просто рядом,
-  но значение не прослеживается до адреса — MEDIUM. Обычная загрузка по видимому URL и раскодирование
-  без запроса находками не становятся.
-- **Сменные RPC-узлы блокчейна** (`BlockchainDropRule`): три и больше взаимозаменяемых адреса RPC рядом
-  с методом вида `eth_call` — HIGH. Адрес «тайника» в таком сценарии лежит в данных смарт-контракта,
-  а узлы меняются, поэтому срабатывает не отдельный хост, а их набор. Правило копит строки по всему jar
-  и выдаёт одну находку в конце сканирования (хук `StaticRule.finish()`).
-- **Проверка связи перед самоперезапуском** (`BehaviorRules`): соединение с публичным DNS
-  (`1.1.1.1`, `8.8.8.8`, `9.9.9.9`, …) и запуск второй JVM с тем же jar — HIGH. Сам аргумент перезапуска
-  (`-restarted` и подобные) признаком не считается: так делают и честные лаунчеры.
-- **Слушающий сокет на localhost** (`LocalServerSocketRule`): `ServerSocket`, привязанный к `127.0.0.1`,
-  `localhost`, `::1` или `InetAddress.getLoopbackAddress()` — заметка LOW: обычно это защита от второго
-  запуска, а не канал управления. `ServerSocket` на всех интерфейсах такой заметки не получает —
-  он остаётся на совести остальных правил.
+- **Dead-drop addresses** (`DeadDropHosts`) - one list of host patterns for both halves of the report: paste services
+  (`dpaste`, `pastebin`, `paste.ee`, `hastebin`, `rentry`…), `raw.githubusercontent.com` and
+  `gist.githubusercontent.com`, anonymous file dumps (`transfer.sh`, `anonfiles.com`, `file.io`…), temporary tunnels
+  (`ngrok`, `trycloudflare.com`, `loca.lt`, `serveo.net`) - HIGH; free hosting (`onrender.com`, `glitch.me`,
+  `repl.co`) and `cdn.discordapp.com` - MEDIUM. In the static analysis (`SuspiciousStringRule`) a pattern applies only
+  to the host of a whole URL: without a scheme the package name `io.github.….paste` cannot be told from a host, so a
+  bare string is not taken for an address. In the dynamic analysis a pattern applies to the host of a connection the
+  agent recorded (`BehaviorRules`, finding `derived=DEAD_DROP_CONNECT`). Other URLs stay a LOW note, as before.
+- **The "decode → request" chain** (`StagedPayloadRule`): an address assembled from base64/hex
+  (`Base64.Decoder.decode`, `DatatypeConverter.parseBase64Binary`, `HexFormat.parseHex`) and passed to `URL`/`URI`,
+  followed in the same method by a request (`openStream`, `openConnection`, `getInputStream`, `HttpClient.send`,
+  `URLClassLoader`, `Socket`) - HIGH. If decoding and a request are just near each other but the value cannot be traced
+  to the address - MEDIUM. An ordinary download from a visible URL and decoding without a request are not findings.
+- **Swappable blockchain RPC nodes** (`BlockchainDropRule`): three or more interchangeable RPC addresses next to a
+  method like `eth_call` - HIGH. In such a scheme the dead-drop address lies in the data of a smart contract, and the
+  nodes change, so what fires is not a single host but their set. The rule collects strings across the whole jar and
+  gives one finding at the end of the scan (the `StaticRule.finish()` hook).
+- **A connectivity check before a self-relaunch** (`BehaviorRules`): a connection to a public DNS (`1.1.1.1`,
+  `8.8.8.8`, `9.9.9.9`, …) plus starting a second JVM with the same jar - HIGH. The relaunch argument itself
+  (`-restarted` and the like) is not a sign: honest launchers do that too.
+- **A listening socket on localhost** (`LocalServerSocketRule`): a `ServerSocket` bound to `127.0.0.1`, `localhost`,
+  `::1` or `InetAddress.getLoopbackAddress()` - a LOW note: usually it guards against a second start rather than being
+  a control channel. A `ServerSocket` on all interfaces gets no such note - it is left to the other rules.
 
-Все адреса в тестах и образцах фейковые (домен `.invalid`) или указывают на localhost; JarProbe
-никогда не открывает адреса, найденные в jar.
+All addresses in the tests and samples are fake (the `.invalid` domain) or point to localhost; JarProbe never opens
+addresses found in a jar.
 
-## Шум в отчёте
+## Noise in the report
 
-В jar мода обычно больше чужого кода, чем своего: Kotlin, Mixin, Javassist, библиотеки загрузчика.
-Их находки не ложь, но за сотней одинаковых строк теряются несколько своих. Отчёт их не прячет,
-а сворачивает — и показывает, что именно свернул.
+A mod's jar usually has more foreign code than its own: Kotlin, Mixin, Javassist, loader libraries. Their findings are
+not lies, but a few real ones get lost behind a hundred identical lines. The report does not hide them - it folds them
+and shows what exactly it folded.
 
-- **Группы библиотечных пакетов** (`Libraries`, `ReportBuilder.collapseLibraryNoise`): находки из
-  `kotlin.`, `kotlinx.`, `org.jetbrains.`, `javassist.`, `org.spongepowered.` (Mixin), `baritone.`,
-  `xaero.`, `net.fabricmc.`, `net.minecraftforge.`, `net.neoforged.`, `com.mojang.` и других пакетов
-  из списка собираются в группу со счётчиком и примерами. Список пакетов — параметр: правило и сборка
-  отчёта принимают свой `List<Library>`, тесты передают выдуманную библиотеку. Сворачиваются только
-  тихие находки (MEDIUM и ниже); `defineClass`, `defineHiddenClass`, `ProcessBuilder.start` и
-  `Runtime.exec` остаются в списке всегда — спрятать их в группе значило бы спрятать опасность.
-- **Работа самого сервера** (`ServerNoise`, поле `serverActivity` отчёта): настоящий сервер при старте
-  сам определяет тысячи классов Minecraft, пишет перекомпилированные классы в свою файловую систему,
-  открывает логи и сокеты, и к моду это не относится (мод на 1,5 МБ давал 22 тысячи находок, 7,6 тысячи
-  из них HIGH). Агент пишет под каждым событием кадры прикладного кода; если среди них нет ни одного
-  класса проверяемого jar (включая вложенные jar), событие считается собственным делом сервера и уходит
-  в одну сводку «Свёрнуто: работа самого сервера» со счётчиком, максимальным риском и примерами видов
-  событий. Находки статики в классах, которые определил сам сервер (их дампы), уходят туда же. Событие,
-  в стеке которого есть код мода — через колбэк загрузчика, миксин или его поток, — остаётся в обычных
-  списках. Запуск процесса, самоперезапуск, CRITICAL и выводы поведенческих правил никогда не сворачиваются.
-  Полный журнал остаётся в `events.jsonl` в папке запуска. Только для запуска через сервер.
-- **Вердикт считается до свёртки библиотек.** Группировка меняет вид отчёта, а не результат: число находок
-  по уровням риска (`totals`) и сам вердикт берутся из полного списка.
-- **Порядок находок**: сначала подтверждённые запуском, затем по убыванию риска, а внутри одного
-  уровня впереди идут ключевые возможности (`defineClass`, `defineHiddenClass`, `ProcessBuilder.start`,
-  `Runtime.exec`).
-- **Риск зависит от места и адреса** (`RiskTuning`): `Runtime.exec` в апдейтере известной библиотеки
-  (например, Xaero) на шаг тише такого же вызова в незнакомом коде; соединение с localhost — LOW,
-  с известным репозиторием модов (`maven.fabricmc.net`, `api.modrinth.com`, хосты Mojang…) — на шаг
-  тише, с голым публичным IP — на шаг громче. Каждое изменение записывается в улики строкой
-  `risk=БЫЛО → СТАЛО (причина)`, поэтому видно, почему уровень не тот, что у правила. Находки,
-  которые уже взвесили картину целиком (`derived=`), не трогаются.
-- **Одинаковые события — одна строка со счётчиком** (`ReportSections.collapse`): 1207 вызовов
-  `Class.forName` из одного метода показываются как одна запись «×1207» в тексте, HTML и окне.
-- **Предупреждение о «набивке»** (`LibraryBloatRule`): если в jar от 200 классов и 70% из них —
-  чужие библиотеки, отчёт показывает заметку с числами и списком библиотек. Это не обвинение —
-  мод на Kotlin действительно несёт стандартную библиотеку, — но доля подозрительных классов
-  в таком архиве ничего не значит. Заметка не находка: в `totals` она не попадает и на вердикт
-  не влияет.
-- **Окно**: лента событий строится порциями и рисует кадры стека только при раскрытии, повтор
-  помечается значком «× N», свёрнутые группы лежат отдельной секцией «Свёрнуто: находки
-  в библиотечных пакетах».
+- **Groups of library packages** (`Libraries`, `ReportBuilder.collapseLibraryNoise`): findings from `kotlin.`,
+  `kotlinx.`, `org.jetbrains.`, `javassist.`, `org.spongepowered.` (Mixin), `baritone.`, `xaero.`, `net.fabricmc.`,
+  `net.minecraftforge.`, `net.neoforged.`, `com.mojang.` and other packages of the list are gathered into a group with a
+  counter and examples. The package list is a parameter: the rule and the report builder take their own
+  `List<Library>`, and the tests pass a made-up library. Only quiet findings (MEDIUM and below) are folded;
+  `defineClass`, `defineHiddenClass`, `ProcessBuilder.start` and `Runtime.exec` always stay in the list - hiding them
+  in a group would mean hiding the danger.
+- **The server's own work** (`ServerNoise`, the `serverActivity` field of the report): a real server defines thousands
+  of Minecraft classes on start, writes remapped classes to its file system, opens logs and sockets, and none of it is
+  about the mod (a 1.5 MB mod gave 22 thousand findings, 7.6 thousand of them HIGH). Under every event the agent writes
+  the frames of application code; if none of them is a class of the checked jar (nested jars included), the event is
+  taken for the server's own business and goes into one summary, "Folded: the server's own work", with a counter, the
+  highest risk and examples of the event kinds. Static findings in classes the server defined itself (their dumps) go
+  there too. An event with the mod's code in its stack - through a loader callback, a mixin or its thread - stays in
+  the ordinary lists. Process starts, self-relaunch, CRITICAL and the conclusions of the behaviour rules are never
+  folded. The full log stays in `events.jsonl` in the run folder. Only for runs through the server.
+- **The verdict is counted before folding the libraries.** Grouping changes the look of the report, not the result: the
+  number of findings per risk level (`totals`) and the verdict come from the full list.
+- **Order of findings**: first the ones confirmed by the run, then by falling risk, and within one level the key
+  capabilities go first (`defineClass`, `defineHiddenClass`, `ProcessBuilder.start`, `Runtime.exec`).
+- **Risk depends on the place and the address** (`RiskTuning`): `Runtime.exec` in the updater of a known library (for
+  example, Xaero) is a step quieter than the same call in unknown code; a connection to localhost is LOW, to a known mod
+  repository (`maven.fabricmc.net`, `api.modrinth.com`, Mojang hosts…) a step quieter, to a bare public IP a step
+  louder. Every change is written into the evidence as `risk=WAS → NOW (reason)`, so you can see why the level differs
+  from the rule's. Findings that already weighed the whole picture (`derived=`) are not touched.
+- **Identical events are one line with a counter** (`ReportSections.collapse`): 1207 calls of `Class.forName` from one
+  method are shown as one entry "×1207" in the text, HTML and the window.
+- **The bloat warning** (`LibraryBloatRule`): if the jar has 200 classes or more and 70% of them are foreign libraries,
+  the report shows a note with the numbers and the list of libraries. It is not an accusation - a Kotlin mod really
+  carries the standard library - but the share of suspicious classes in such an archive means nothing. The note is not
+  a finding: it does not go into `totals` and does not affect the verdict.
+- **The window**: the report is built as it scrolls into view - only the cards on the screen exist, so thousands of
+  findings scroll smoothly even in a virtual machine without a graphics card. Long lists come in portions with "Show
+  more" buttons, stack frames are created only when opened, a repeat is marked with a "× N" badge, and folded groups
+  are a separate section, "Folded: findings in library packages".
 
-### Уточнения по шуму
+### Noise details
 
-- **Jar — это сама библиотека.** Если один пакет из списка занимает почти весь архив (от 95% классов,
-  не меньше 20), это не мод с библиотекой внутри, а сам этот пакет (например, мини-карта Xaero).
-  Правило `LibraryBloatRule` добавляет к заметке `self=`, и для этого пакета отчёт не снижает риск и не
-  сворачивает находки: они показаны как есть, а заметка называет причину. Имя пакета можно подделать,
-  поэтому в отчёте так и сказано; скрыто при этом не больше, чем раньше.
-- **`raw.githubusercontent.com` и `gist`** — MEDIUM, если путь ведёт на данные (`.json`, картинка), и
-  HIGH, если на исполняемое или полезную нагрузку (`.jar`, `.class`, `.dll`, `.exe`, `.bin`, скрипты,
-  архивы). Паста-сервисы, анонимные файлопомойки и туннели HIGH при любом пути. По голому хосту
-  (при запуске) адрес считается MEDIUM, так как расширения у соединения нет.
-- **Имена Kotlin с дефисом** (`setColor-3pm2K6s`, `getSize-impl`) в классе с `kotlin.Metadata` не считаются
-  «именами, которых не выдаст компилятор Java»: это упаковка имён самим Kotlin.
-- **Посторонняя программа из каталога пользователя.** Запуск процесса, который не `java`/`javaw` и лежит
-  в `AppData`, `Temp`, `ProgramData`, `Downloads`, `~/.cache` и подобных местах, даёт отдельную находку
-  CRITICAL (`derived=FOREIGN_PROGRAM_FROM_USER_PLACE`): так запускают принесённый с собой интерпретатор.
+- **The jar is the library itself.** If one package of the list takes almost the whole archive (95% of the classes or
+  more, at least 20), this is not a mod with a library inside but that package itself (for example, the Xaero
+  minimap). `LibraryBloatRule` adds `self=` to the note, and for this package the report neither lowers the risk nor
+  folds the findings: they are shown as they are, and the note names the reason. A package name can be faked, so the
+  report says so; nothing more is hidden than before.
+- **`raw.githubusercontent.com` and `gist`** - MEDIUM if the path leads to data (`.json`, an image), and HIGH if it
+  leads to something executable or a payload (`.jar`, `.class`, `.dll`, `.exe`, `.bin`, scripts, archives). Paste
+  services, anonymous file dumps and tunnels are HIGH with any path. By a bare host (in a run) the address counts as
+  MEDIUM, since a connection has no extension.
+- **Kotlin names with a hyphen** (`setColor-3pm2K6s`, `getSize-impl`) in a class with `kotlin.Metadata` are not taken
+  for "names a Java compiler does not produce": that is Kotlin's own name mangling.
+- **A foreign program from a user folder.** Starting a process that is not `java`/`javaw` and lies in `AppData`, `Temp`,
+  `ProgramData`, `Downloads`, `~/.cache` and similar places gives a separate CRITICAL finding
+  (`derived=FOREIGN_PROGRAM_FROM_USER_PLACE`): that is how a brought-along interpreter is started.

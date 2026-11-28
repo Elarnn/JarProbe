@@ -1,5 +1,5 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="JarProbe: только статика" type="JarApplication">
+  <configuration default="false" name="JarProbe: static only" type="JarApplication">
     <option name="JAR_PATH" value="$PROJECT_DIR$/cli/build/libs/scanner.jar" />
     <option name="VM_PARAMETERS" value="-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8" />
     <option name="PROGRAM_PARAMETERS" value="scan &quot;$FilePrompt$&quot; --static-only --json &quot;$PROJECT_DIR$/build/reports/jarprobe/report.json&quot; --html &quot;$PROJECT_DIR$/build/reports/jarprobe/report.html&quot;" />
