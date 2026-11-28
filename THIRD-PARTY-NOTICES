@@ -1,0 +1,27 @@
+JarProbe
+Copyright (c) 2026 Elarnn
+Licensed under the Mozilla Public License 2.0, see LICENSE.
+
+The JarProbe jars include the following third-party software. Each part stays under its own license; the full
+texts are in the licenses/ folder of the repository and in META-INF/licenses/ of every jar.
+
+ASM 9.11.1 (org.ow2.asm:asm, org.ow2.asm:asm-tree) - https://asm.ow2.io
+  Copyright (c) 2000-2011 INRIA, France Telecom
+  BSD-3-Clause, see licenses/ASM-BSD-3-Clause.txt
+  Inside agent.jar (which scanner.jar and jarprobe-gui.jar carry as jarprobe/agent.jar) the ASM classes are
+  relocated to the package jprobe.shaded.asm.
+
+Jackson 2.22.4 (com.fasterxml.jackson.core:jackson-core, jackson-databind; jackson-annotations 2.22)
+  https://github.com/FasterXML/jackson
+  Apache License 2.0, see licenses/Jackson-Apache-2.0.txt
+  jackson-core contains FastDoubleParser and Schubfach; their licenses and the Jackson NOTICE files are kept in
+  META-INF of the jars as shipped by Jackson.
+
+OpenJFX 21.0.13 (org.openjfx:javafx-base, javafx-graphics, javafx-controls) - only in jarprobe-gui.jar
+  https://openjfx.io, source code: https://github.com/openjdk/jfx
+  GNU General Public License version 2 with the Classpath Exception,
+  see licenses/JavaFX-GPL-2.0-with-Classpath-exception.txt
+
+Monocraft font - only in jarprobe-gui.jar - https://github.com/IdreesInc/Monocraft
+  Copyright (c) 2022, Idrees Hassan
+  SIL Open Font License 1.1, see licenses/Monocraft-OFL-1.1.txt

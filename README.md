@@ -462,3 +462,12 @@ and shows what exactly it folded.
 - **A foreign program from a user folder.** Starting a process that is not `java`/`javaw` and lies in `AppData`, `Temp`,
   `ProgramData`, `Downloads`, `~/.cache` and similar places gives a separate CRITICAL finding
   (`derived=FOREIGN_PROGRAM_FROM_USER_PLACE`): that is how a brought-along interpreter is started.
+
+## License
+
+JarProbe is licensed under the [Mozilla Public License 2.0](LICENSE). You may use it, change it and ship your own
+versions, including ones that add code under other terms, as long as the JarProbe files you take, changed or not,
+stay available in source form under the MPL and keep the author notices. The program comes without any warranty.
+
+The jars include ASM (BSD-3-Clause), Jackson (Apache-2.0), OpenJFX (GPL-2.0 with the Classpath Exception) and the
+Monocraft font (SIL OFL 1.1) - see [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) and the [licenses](licenses) folder.
