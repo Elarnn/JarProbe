@@ -138,7 +138,7 @@ class WindowFlowTest {
         assertEquals(List.of(), fx(() -> {
             List<String> squeezed = new ArrayList<>();
             for (Node node : home.lookupAll(".label")) {
-                if (node instanceof Label label && label.isWrapText() && label.getHeight() + 1 < label.prefHeight(label.getWidth())) {
+                if (node instanceof Label label && isShowing(label) && label.isWrapText() && label.getHeight() + 1 < label.prefHeight(label.getWidth())) {
                     squeezed.add(label.getText());
                 }
             }
@@ -391,6 +391,9 @@ class WindowFlowTest {
         assertFalse(fx(() -> home.options().hideVm()), "по умолчанию опция выключена");
         assertTrue(fx(() -> home.lookupAll(".option-warning").stream().anyMatch(node -> node.isVisible())),
                 "рядом с переключателем нет предупреждения");
+        // That the code runs on this machine is said once, in the yellow block over the run settings.
+        assertEquals(1, fx(() -> home.lookupAll(".note-warning").size()));
+        assertTrue(fx(() -> isShowing(home.lookup(".note-warning"))));
 
         fx(() -> {
             hideVm.toggle();
@@ -404,6 +407,7 @@ class WindowFlowTest {
             return null;
         });
         assertFalse(fx(() -> home.options().hideVm()));
+        assertFalse(fx(() -> isShowing(home.lookup(".note-warning"))), "без запуска предупреждать не о чем");
     }
 
     @Test
@@ -431,7 +435,14 @@ class WindowFlowTest {
         assertEquals(TemplateLibrary.defaultDir(), options.serverTemplates());
         assertEquals(Scan.DEFAULT_SERVER_TIMEOUT, options.timeout());
         assertTrue(fx(() -> buttonIn(home, "Выбрать папку").getParent().getParent().isVisible()));
+        // The long explanation of the library is in a drawer, closed at first.
+        assertFalse(fx(() -> explanationShowing(home)));
         write("1c-home-server-mode", fx(() -> home.getScene().snapshot(null)));
+        fx(() -> {
+            buttonIn(home, "Как это работает").fire();
+            return null;
+        });
+        assertTrue(fx(() -> explanationShowing(home)));
 
         // Without a run there is no mode: static-only switches it off for Scan.
         fx(() -> {
@@ -611,6 +622,11 @@ class WindowFlowTest {
                 .toExternalForm());
         view.applyCss();
         view.layout();
+    }
+
+    private static boolean explanationShowing(HomeView home) {
+        return home.lookupAll(".option-hint").stream()
+                .anyMatch(node -> ((Labeled) node).getText().startsWith("Плагины и обычные") && isShowing(node));
     }
 
     /** The whole report page in a scene of its own: styles applied, laid out at the page width. */

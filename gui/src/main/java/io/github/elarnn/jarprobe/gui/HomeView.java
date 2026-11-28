@@ -52,8 +52,8 @@ final class HomeView extends ScrollPane {
         VBox hero = new VBox(8, title, subtitle);
         hero.setAlignment(Pos.CENTER);
 
-        VBox column = new VBox(20, hero, new DropZone(onJar), optionsCard(), modeCard(), hideVmCard(),
-                warning());
+        // The warning stands over the run settings and is said once: it goes away with the run.
+        VBox column = new VBox(20, hero, new DropZone(onJar), optionsCard(), warning(), modeCard(), hideVmCard());
         column.setAlignment(Pos.TOP_CENTER);
         column.setMaxWidth(760);
         // Wrapped labels show "..." when the column is squeezed below its preferred height; scroll instead.
@@ -129,28 +129,25 @@ final class HomeView extends ScrollPane {
         templateRow.setAlignment(Pos.CENTER_LEFT);
 
         Label modsOnly = Ui.wrapped(Lang.t("Minecraft mods only - Fabric, Forge and NeoForge: the mod runs inside a "
-                + "real server of its loader. Plugins and ordinary Java programs are not checked this way - for them "
-                + "there is the \"Static + run\" mode.", "Только для модов Minecraft — Fabric, Forge и NeoForge: мод "
-                + "запускается внутри настоящего сервера своего загрузчика. Плагины и обычные Java-программы так не "
-                + "проверяются — для них режим «Статика + динамика»."), "option-title");
-        Label hint = Ui.wrapped(Lang.t("The library is a folder with prepared servers in subfolders named "
+                + "real server of its loader.", "Только для модов Minecraft — Fabric, Forge и NeoForge: мод "
+                + "запускается внутри настоящего сервера своего загрузчика."), "option-title");
+        Label hint = Ui.wrapped(Lang.t("Plugins and ordinary Java programs are not checked this way - for them there "
+                + "is the \"Static + run\" mode. The library is a folder with prepared servers in subfolders named "
                 + "<loader>-<Minecraft version>-<loader version>, for example fabric-1.20.1-0.15.11. The mod gets "
                 + "the newest template that fits its requirements, and the Java this Minecraft needs. If none fits, "
                 + "JarProbe offers to install a server from the official site - only with your consent. The template "
                 + "is not changed and not run - the mod runs in a copy of it, and the copy is deleted after the run. "
                 + "The loader of the mod must match the loader of the template.",
-                "Библиотека — папка с подготовленными серверами в подпапках вида "
+                "Плагины и обычные Java-программы так не проверяются — для них режим «Статика + динамика». "
+                + "Библиотека — папка с подготовленными серверами в подпапках вида "
                 + "<загрузчик>-<версия Minecraft>-<версия загрузчика>, например fabric-1.20.1-0.15.11. Для мода "
                 + "берётся самый новый шаблон, подходящий по его требованиям, и нужная этому Minecraft Java. "
                 + "Если подходящего нет, JarProbe предложит установить сервер с официального сайта — только с "
                 + "вашего согласия. Шаблон не меняется и не запускается — мод запускается в его копии, копия "
                 + "удаляется после прогона. Загрузчик мода должен совпадать с загрузчиком шаблона."), "option-hint");
-        Label caution = Ui.wrapped(Lang.t("The mod code really runs on this machine with the user's rights: do such "
-                + "checks in a virtual machine.", "Код мода реально выполнится на этой машине с правами "
-                + "пользователя: делайте такие проверки в виртуальной машине."), "option-warning");
-        caution.setGraphic(Icon.ALERT.node(16));
         VBox server = new VBox(8, modsOnly, Ui.label(Lang.t("Template library", "Библиотека шаблонов"), "option-hint"), libraryRow,
-                Ui.label(Lang.t("A separate template (optional)", "Отдельный шаблон (необязательно)"), "option-hint"), templateRow, hint, caution);
+                Ui.label(Lang.t("A separate template (optional)", "Отдельный шаблон (необязательно)"), "option-hint"), templateRow,
+                drawer(Lang.t("How it works", "Как это работает"), hint));
         server.visibleProperty().bind(serverMode.selectedProperty());
         server.managedProperty().bind(server.visibleProperty());
 
@@ -159,6 +156,19 @@ final class HomeView extends ScrollPane {
         // Without a run there is no mode to choose.
         card.disableProperty().bind(staticOnly.selectedProperty());
         return card;
+    }
+
+    /** A link that opens and closes the explanation under it: closed at first, so the card stays short. */
+    private static VBox drawer(String title, Label text) {
+        text.setVisible(false);
+        text.managedProperty().bind(text.visibleProperty());
+        Button toggle = new Button(title, Icon.CHEVRON_RIGHT.node(14));
+        toggle.getStyleClass().add("link-button");
+        toggle.setOnAction(e -> {
+            text.setVisible(!text.isVisible());
+            toggle.setGraphic((text.isVisible() ? Icon.CHEVRON_DOWN : Icon.CHEVRON_RIGHT).node(14));
+        });
+        return new VBox(6, toggle, text);
     }
 
     private static void pathField(TextField field, String prompt) {
@@ -184,7 +194,7 @@ final class HomeView extends ScrollPane {
 
     private HBox optionsCard() {
         Label staticTitle = Ui.label(Lang.t("Static analysis only", "Только статический анализ"), "option-title");
-        Label staticHint = Ui.wrapped(Lang.t("the jar is not run - the safe mode for suspicious files", "jar не запускается — безопасный режим для подозрительных файлов"), "option-hint");
+        Label staticHint = Ui.wrapped(Lang.t("the jar is not run", "jar не запускается"), "option-hint");
         VBox staticText = new VBox(2, staticTitle, staticHint);
         staticText.setOnMouseClicked(e -> staticOnly.toggle());
         HBox.setHgrow(staticText, Priority.ALWAYS);
@@ -225,13 +235,12 @@ final class HomeView extends ScrollPane {
     private HBox hideVmCard() {
         Label title = Ui.label(Lang.t("Hide the virtual machine", "Скрыть виртуальную машину"), "option-title");
         Label hint = Ui.wrapped(Lang.t("The agent substitutes neutral os.name, java.vm.name and java.vm.vendor so that "
-                + "a virtual machine check does not stop the program. Off by default.", "Агент подставит нейтральные "
-                + "os.name, java.vm.name и java.vm.vendor, чтобы проверка виртуалки не остановила программу. "
-                + "По умолчанию выключено."), "option-hint");
-        Label caution = Ui.wrapped(Lang.t("The option changes the observed environment: the program may behave "
-                + "differently than on an ordinary machine. Turning it on is noted in the report.", "Опция меняет "
-                + "наблюдаемое окружение: программа может вести себя не так, как на обычной машине. Включение будет "
-                + "отмечено в отчёте."), "option-warning");
+                + "a virtual machine check does not stop the program.", "Агент подставит нейтральные "
+                + "os.name, java.vm.name и java.vm.vendor, чтобы проверка виртуалки не остановила программу."),
+                "option-hint");
+        Label caution = Ui.wrapped(Lang.t("The program may behave differently than on an ordinary machine - the "
+                + "report notes it.", "Программа может вести себя не так, как на обычной машине, — это отмечается "
+                + "в отчёте."), "option-warning");
         caution.setGraphic(Icon.ALERT.node(16));
         VBox text = new VBox(4, title, hint, caution);
         text.setOnMouseClicked(e -> hideVm.toggle());
@@ -246,11 +255,11 @@ final class HomeView extends ScrollPane {
     }
 
     private HBox warning() {
-        Label text = Ui.wrapped(Lang.t("Dynamic analysis runs the jar on this computer. The agent only watches and "
-                + "blocks nothing - check suspicious files in a virtual machine or in the \"Static analysis only\" "
-                + "mode.", "Динамический анализ запускает jar на этом компьютере. Агент только наблюдает "
-                + "и ничего не блокирует — подозрительные файлы проверяйте в виртуальной машине "
-                + "или в режиме «Только статический анализ»."), "note-text");
+        Label text = Ui.wrapped(Lang.t("Dynamic analysis really runs the jar on this computer with your rights. The "
+                + "agent only watches and blocks nothing - check suspicious files in a virtual machine or in the "
+                + "\"Static analysis only\" mode.", "Динамический анализ реально запускает jar на этом компьютере "
+                + "с вашими правами. Агент только наблюдает и ничего не блокирует — подозрительные файлы проверяйте "
+                + "в виртуальной машине или в режиме «Только статический анализ»."), "note-text");
         HBox.setHgrow(text, Priority.ALWAYS);
         HBox note = new HBox(12, Icon.ALERT.node(20), text);
         note.getStyleClass().add("note-warning");
