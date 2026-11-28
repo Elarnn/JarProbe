@@ -52,20 +52,24 @@ final class Logo {
         };
     }
 
-    private static WritableImage bitmap() {
-        WritableImage image = new WritableImage(PIXELS[0].length(), PIXELS.length);
+    /** The icon with every cell drawn as a square of scale x scale pixels. */
+    private static WritableImage bitmap(int scale) {
+        WritableImage image = new WritableImage(PIXELS[0].length() * scale, PIXELS.length * scale);
         PixelWriter writer = image.getPixelWriter();
-        for (int y = 0; y < PIXELS.length; y++) {
-            for (int x = 0; x < PIXELS[y].length(); x++) {
-                writer.setColor(x, y, color(PIXELS[y].charAt(x)));
+        for (int y = 0; y < PIXELS.length * scale; y++) {
+            for (int x = 0; x < PIXELS[0].length() * scale; x++) {
+                writer.setColor(x, y, color(PIXELS[y / scale].charAt(x / scale)));
             }
         }
         return image;
     }
 
-    /** Icon of height size. */
+    /**
+     * Icon of height size. The cells are enlarged here and not by the view: a big icon stretched from the tiny
+     * bitmap comes out blurred even without smoothing.
+     */
     static Node create(double size) {
-        ImageView view = new ImageView(bitmap());
+        ImageView view = new ImageView(bitmap(Math.max(1, (int) Math.ceil(size / PIXELS.length))));
         view.setSmooth(false);
         view.setPreserveRatio(true);
         view.setFitHeight(size);
