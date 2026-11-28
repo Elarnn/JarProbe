@@ -15,12 +15,14 @@ import io.github.elarnn.jarprobe.core.Source;
 import javafx.application.Platform;
 import javafx.geometry.Orientation;
 import javafx.geometry.Rectangle2D;
+import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Labeled;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.ScrollBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.ToggleButton;
@@ -28,6 +30,7 @@ import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
@@ -44,6 +47,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -164,7 +168,7 @@ class WindowFlowTest {
         List<Finding> events = new ArrayList<>();
         for (int i = 0; i < 300; i++) {
             events.add(new Finding(Source.DYNAMIC, Category.REFLECTION, RiskLevel.MEDIUM, "x.Loader", "run",
-                    "событие " + i, List.of("time=2026-01-01T10:00:00Z", "stack=a.B.c(B.java:1)")));
+                    "событие " + i, List.of("time=2026-01-01T10:00:00Z", "at a.B.c(B.java:1)")));
         }
         ScanReport report = new ScanReport(new ScanReport.Target("big.jar", 10, "00"), Verdict.REVIEW,
                 List.of("много событий"), new ScanReport.Run(true, null, 0, false, 1000, "w", false),
@@ -175,20 +179,77 @@ class WindowFlowTest {
             return created;
         });
 
+        // Only what fits on the screen is built: a report of thousands of cards scrolls like a short one.
+        int built = fx(() -> view.lookupAll(".finding").size());
+        assertTrue(built > 0 && built < 20, "построено карточек: " + built);
         assertEquals(Paged.PAGE, fx(() -> view.page().lookupAll(".finding").size()),
-                "300 событий построены разом: окно зависнет на слабой машине");
+                "длинный таймлайн идёт порциями, иначе под ним не найти статику");
+
+        int rows = fx(() -> view.list().getItems().size());
         fx(() -> {
-            for (Node node : view.page().lookupAll(".button")) {
-                if (node instanceof Button b && b.getText().startsWith("Показать ещё")) {
+            view.list().scrollTo(rows - 1);
+            view.layout();
+            for (Node node : view.lookupAll(".button")) {
+                if (node instanceof Button b && b.getText().startsWith("Показать ещё") && isShowing(b)) {
                     b.fire();
-                    break;
+                    return null;
                 }
             }
+            throw new AssertionError("нет кнопки «Показать ещё»");
+        });
+        assertEquals(rows + Paged.PAGE, fx(() -> view.list().getItems().size()));
+        assertEquals(2 * Paged.PAGE, fx(() -> view.page().lookupAll(".finding").size()));
+        assertTrue(fx(() -> view.lookupAll(".stack-frame").isEmpty()),
+                "кадры стека строятся только при раскрытии");
+    }
+
+    @Test
+    void anOpenedStackMakesItsRowTallerWithoutCoveringTheNextOne() throws Exception {
+        List<Finding> events = new ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            events.add(new Finding(Source.DYNAMIC, Category.REFLECTION, RiskLevel.MEDIUM, "x.Loader", "run" + i,
+                    "событие " + i, List.of("time=2026-01-01T10:00:00Z", "at a.B.c(B.java:1)",
+                    "at a.B.d(B.java:2)", "at a.B.e(B.java:3)", "at a.B.f(B.java:4)")));
+        }
+        ScanReport report = new ScanReport(new ScanReport.Target("stack.jar", 10, "00"), Verdict.REVIEW,
+                List.of("стек"), new ScanReport.Run(true, null, 0, false, 1000, "w", false),
+                List.of(), List.of(), events, List.of(), Map.of(), null);
+        ReportView view = fx(() -> {
+            ReportView created = new ReportView(report);
+            inScene(created, 1100, 800);
+            return created;
+        });
+        fx(() -> {
+            view.list().scrollTo(6);
+            view.layout();
+            Button stack = view.lookupAll(".link-button").stream()
+                    .filter(node -> node instanceof Button && isShowing(node))
+                    .map(node -> (Button) node)
+                    .findFirst().orElseThrow();
+            stack.fire();
+            view.layout();
             return null;
         });
-        assertEquals(2 * Paged.PAGE, fx(() -> view.page().lookupAll(".finding").size()));
-        assertTrue(fx(() -> view.page().lookupAll(".stack-frame").isEmpty()),
-                "кадры стека строятся только при раскрытии");
+
+        assertEquals(4L, fx(() -> view.lookupAll(".stack-frame").stream().filter(WindowFlowTest::isShowing).count()));
+        assertEquals(List.of(), fx(() -> {
+            List<Region> cells = view.lookupAll(".report-row").stream()
+                    .filter(node -> node.isVisible() && ((ListCell<?>) node).getItem() != null)
+                    .map(node -> (Region) node)
+                    .sorted(Comparator.comparingDouble(Region::getLayoutY))
+                    .toList();
+            List<String> problems = new ArrayList<>();
+            for (int i = 1; i < cells.size(); i++) {
+                Region above = cells.get(i - 1);
+                if (cells.get(i).getLayoutY() + 0.5 < above.getLayoutY() + above.getHeight()) {
+                    problems.add(i + ": " + above.getLayoutY() + "+" + above.getHeight() + " > " + cells.get(i).getLayoutY());
+                }
+                if (above.getHeight() + 0.5 < above.prefHeight(above.getWidth())) {
+                    problems.add(i + ": сжата до " + above.getHeight() + " из " + above.prefHeight(above.getWidth()));
+                }
+            }
+            return problems;
+        }));
     }
 
     @Test
@@ -246,15 +307,16 @@ class WindowFlowTest {
         await(() -> lookup(".report").isPresent(), 120);
         pause(700);
 
-        Node report = find(".report").orElseThrow();
+        ReportView report = (ReportView) find(".report").orElseThrow();
         shot("3-report-window", scene());
-        shotNode("4-report-full", ((ReportView) report).page());
+        shotNode("4-report-full", fullPage(report));
 
         assertEquals("Опасно", texts(".hero-title").get(0));
-        assertTrue(texts(".section-title").contains("Таймлайн динамических событий"), texts(".section-title").toString());
-        assertTrue(texts(".section-title").contains("Статические находки"));
-        assertTrue(texts(".section-title").contains("Статика нашла — динамика подтвердила"));
-        assertFalse(texts(".tl-time").isEmpty(), "в таймлайне нет времени событий");
+        List<String> sections = pageTexts(report, ".section-title");
+        assertTrue(sections.contains("Таймлайн динамических событий"), sections.toString());
+        assertTrue(sections.contains("Статические находки"));
+        assertTrue(sections.contains("Статика нашла — динамика подтвердила"));
+        assertFalse(pageTexts(report, ".tl-time").isEmpty(), "в таймлайне нет времени событий");
         assertTrue(buttonVisible("Экспорт HTML"), "после отчёта нет кнопки экспорта");
         assertTrue(buttonVisible("Экспорт JSON"), "после отчёта нет кнопки экспорта JSON");
         assertTrue(buttonVisible("Новая проверка"));
@@ -291,7 +353,8 @@ class WindowFlowTest {
             pause(700);
             shot("8-report-english", scene());
             assertEquals("Dangerous", texts(".hero-title").get(0));
-            assertTrue(texts(".section-title").contains("Static findings"), texts(".section-title").toString());
+            List<String> sections = pageTexts((ReportView) find(".report").orElseThrow(), ".section-title");
+            assertTrue(sections.contains("Static findings"), sections.toString());
             assertTrue(buttonVisible("Export HTML"));
             assertFalse(toggleVisible("EN"), "the language must not change on a report");
 
@@ -548,6 +611,33 @@ class WindowFlowTest {
                 .toExternalForm());
         view.applyCss();
         view.layout();
+    }
+
+    /** The whole report page in a scene of its own: styles applied, laid out at the page width. */
+    private static Node fullPage(ReportView view) throws Exception {
+        return fx(() -> {
+            VBox page = view.page();
+            Scene scene = new Scene(new Group(page));
+            scene.getStylesheets().add(WindowFlowTest.class.getResource("/io/github/elarnn/jarprobe/gui/jarprobe.css")
+                    .toExternalForm());
+            page.applyCss();
+            page.resize(1040, page.prefHeight(1040));
+            page.layout();
+            return page;
+        });
+    }
+
+    /** Texts of the whole report, not only of the rows on the screen. */
+    private static List<String> pageTexts(ReportView view, String selector) throws Exception {
+        return fx(() -> {
+            List<String> out = new ArrayList<>();
+            for (Node node : view.page().lookupAll(selector)) {
+                if (node instanceof Labeled labeled) {
+                    out.add(labeled.getText());
+                }
+            }
+            return out;
+        });
     }
 
     private static boolean verticalBarVisible(ScrollPane pane) {

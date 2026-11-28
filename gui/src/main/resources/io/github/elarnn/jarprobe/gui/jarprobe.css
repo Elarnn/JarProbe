@@ -250,9 +250,17 @@
 .elapsed { -fx-font-size: 13.5px; -fx-text-fill: -mc-text-muted; }
 
 /* ---------- report ---------- */
-.report, .report > .viewport, .report .page-wrapper { -fx-background-color: transparent; }
-.report { -fx-background-insets: 0; -fx-padding: 0; -fx-border-width: 0; }
-.page { -fx-padding: 28 32 40 32; }
+/* a virtual list without any look of a list: no frame, no stripes, no selection */
+.report-list, .report-list > .virtual-flow > .clipped-container > .sheet { -fx-background-color: transparent; }
+.report-list { -fx-background-insets: 0; -fx-padding: 0; -fx-border-width: 0; }
+.report-list .report-row,
+.report-list .report-row:odd,
+.report-list .report-row:selected,
+.report-list .report-row:focused,
+.report-list .report-row:hover { -fx-background-color: transparent; -fx-padding: 0; -fx-text-fill: -mc-text; }
+.report-list > .corner { -fx-background-color: transparent; }
+/* the whole page at once (tests and the full screenshot): the gaps above the rows are its margins */
+.page { -fx-padding: 0 32 40 32; }
 
 .hero {
     -v: #5fa23a; -v-face: #d9e3b0; -v-light: #eef4d2; -v-shade: #a9bb78; -v-title: #3c6e22;

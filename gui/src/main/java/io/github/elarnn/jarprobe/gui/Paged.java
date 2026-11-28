@@ -8,11 +8,12 @@ import javafx.scene.control.Button;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
+import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 
 /**
- * Long lists in the report are built in portions: a card is dozens of nodes, and a report with
- * a thousand events built at once freezes the window for seconds on a weak machine.
+ * Long lists in the report come in portions: the first {@link #PAGE} items and buttons for the rest, so that a
+ * timeline of thousands of events does not hide everything under it.
  */
 final class Paged {
 
@@ -34,22 +35,29 @@ final class Paged {
         if (to >= total) {
             return;
         }
-        int rest = total - to;
+        HBox[] row = new HBox[1];
+        row[0] = buttons(total - to, next -> {
+            target.getChildren().remove(row[0]);
+            addPortion(target, total, to, next, item);
+        });
+        target.getChildren().add(row[0]);
+    }
+
+    /**
+     * "Show N more" and, when more than a portion is left, "Show all": the button gives how many items to add.
+     *
+     * @param rest how many items are not shown yet
+     */
+    static HBox buttons(int rest, IntConsumer show) {
         Button more = Ui.button(Lang.t("Show " + Math.min(PAGE, rest) + " more", "Показать ещё " + Math.min(PAGE, rest)), Icon.CHEVRON_DOWN, false);
+        more.setOnAction(e -> show.accept(PAGE));
         HBox row = new HBox(10, more);
         if (rest > PAGE) {
             Button all = Ui.button(Lang.t("Show all (", "Показать все (") + rest + ")", Icon.CHEVRON_DOWN, false);
-            all.setOnAction(e -> {
-                target.getChildren().remove(row);
-                addPortion(target, total, to, rest, item);
-            });
+            all.setOnAction(e -> show.accept(rest));
             row.getChildren().add(all);
         }
         row.setAlignment(Pos.CENTER_LEFT);
-        more.setOnAction(e -> {
-            target.getChildren().remove(row);
-            addPortion(target, total, to, PAGE, item);
-        });
-        target.getChildren().add(row);
+        return row;
     }
 }

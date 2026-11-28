@@ -6,12 +6,16 @@ import io.github.elarnn.jarprobe.cli.ScanReport.MethodCorrelation;
 import io.github.elarnn.jarprobe.core.Finding;
 import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
@@ -26,19 +30,33 @@ import javafx.scene.shape.Rectangle;
 
 import java.nio.file.Path;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.IntFunction;
+import java.util.function.Supplier;
 
 /**
  * Report inside the window - the same sections as in the HTML report: verdict, links between static and dynamic findings,
  * timeline of dynamic events, static findings, mod information.
+ * <p>
+ * The page is a virtual list: every block and every card is a row, and a row is built only when it comes onto the
+ * screen. When all the cards stayed in the scene, a window without a graphics card (a virtual machine draws in
+ * software) went through every one of them on every frame of scrolling.
  */
-final class ReportView extends ScrollPane {
+final class ReportView extends StackPane {
 
     private static final double PAGE_WIDTH = 1040;
+    private static final double SIDE = 32;
+    /** Gaps above a row: under the top of the page, between the big blocks and inside a section. */
+    private static final double TOP = 28;
+    private static final double BLOCK = 26;
+    private static final double IN_SECTION = 12;
+    private static final double BOTTOM = 40;
 
-    private final VBox page = new VBox(26);
+    private final ObservableList<Row> rows = FXCollections.observableArrayList();
+    private final ListView<Row> list = new ListView<>(rows);
 
     ReportView(ScanReport report) {
         this(report, url -> {
@@ -55,46 +73,61 @@ final class ReportView extends ScrollPane {
      */
     ReportView(ScanReport report, Consumer<String> openLink, Runnable onInstallServer) {
         getStyleClass().add("report");
-        setFitToWidth(true);
-        setHbarPolicy(ScrollBarPolicy.NEVER);
 
         List<Finding> timeline = ReportSections.timeline(report);
         List<Finding> statics = ReportSections.staticFindings(report);
 
-        page.getStyleClass().add("page");
-        page.setMaxWidth(PAGE_WIDTH);
-        page.getChildren().add(hero(report));
+        List<Row> page = new ArrayList<>();
+        page.add(new Row(TOP, () -> hero(report)));
         if (report.unverified() != null) {
-            page.getChildren().add(unverifiedNotice(report.unverified()));
+            page.add(new Row(BLOCK, () -> unverifiedNotice(report.unverified())));
         }
         if (report.bloat() != null) {
-            page.getChildren().add(notice(report.bloat().heading(), report.bloat().text()));
+            page.add(new Row(BLOCK, () -> notice(report.bloat().heading(), report.bloat().text())));
         }
-        page.getChildren().addAll(stats(report, timeline.size(), statics.size()),
-                runCard(report.run(), openLink, onInstallServer));
+        page.add(new Row(BLOCK, () -> stats(report, timeline.size(), statics.size())));
+        page.add(new Row(BLOCK, () -> runCard(report.run(), openLink, onInstallServer)));
         if (!report.confirmed().isEmpty()) {
-            page.getChildren().add(correlations(report.confirmed()));
+            correlations(page, report.confirmed());
         }
-        page.getChildren().addAll(timeline(ReportSections.timelineByProcess(report), timeline.size(), report.run()),
-                statics(statics));
+        timeline(page, ReportSections.timelineByProcess(report), timeline.size(), report.run());
+        statics(page, statics);
         if (!report.libraries().isEmpty()) {
-            page.getChildren().add(libraries(report.libraries()));
+            libraries(page, report.libraries());
         }
         if (report.serverActivity() != null) {
-            page.getChildren().add(serverActivity(report.serverActivity()));
+            serverActivity(page, report.serverActivity());
         }
         if (!report.metadata().isEmpty()) {
-            page.getChildren().add(metadata(report.metadata()));
+            metadata(page, report.metadata());
         }
+        page.add(new Row(BOTTOM, Region::new));
+        rows.setAll(page);
 
-        StackPane wrapper = new StackPane(page);
-        wrapper.setAlignment(Pos.TOP_CENTER);
-        wrapper.getStyleClass().add("page-wrapper");
-        setContent(wrapper);
+        list.getStyleClass().add("report-list");
+        list.setFocusTraversable(false);
+        list.setCellFactory(view -> new RowCell());
+        getChildren().add(list);
     }
 
-    /** Page content - for tests. */
+    /** The list on the screen - for tests: which rows are built, scrolling to a row. */
+    ListView<Row> list() {
+        return list;
+    }
+
+    /**
+     * The whole page at once, built anew outside the list - for tests and the full screenshot. The window never
+     * builds it.
+     */
     VBox page() {
+        VBox page = new VBox();
+        page.getStyleClass().add("page");
+        page.setMaxWidth(PAGE_WIDTH);
+        for (Row row : rows) {
+            Node node = row.build();
+            VBox.setMargin(node, new Insets(row.gap(), 0, 0, 0));
+            page.getChildren().add(node);
+        }
         return page;
     }
 
@@ -256,33 +289,36 @@ final class ReportView extends ScrollPane {
         return card;
     }
 
-    private static Node correlations(List<MethodCorrelation> correlations) {
-        VBox section = section(Icon.LINK, Lang.t("Found by static analysis, confirmed by the run",
+    private static void correlations(List<Row> page, List<MethodCorrelation> correlations) {
+        section(page, Icon.LINK, Lang.t("Found by static analysis, confirmed by the run",
                         "Статика нашла — динамика подтвердила"), correlations.size(),
                 Lang.t("A suspicious place in the code and real behavior in the run, in one and the same method.",
                         "Подозрительное место в коде и реальное поведение при запуске в одном и том же методе."));
         for (MethodCorrelation c : correlations) {
-            Label method = Ui.wrapped(c.className() + "." + c.methodName(), "corr-method", "mono");
-            HBox.setHgrow(method, Priority.ALWAYS);
-            method.setMaxWidth(Double.MAX_VALUE);
-            HBox head = new HBox(12, Ui.iconTile(Icon.CODE, 30, 16, "corr-icon"), method, FindingCard.riskBadge(c.risk()));
-            head.setAlignment(Pos.CENTER_LEFT);
-
-            GridPane columns = new GridPane();
-            columns.setHgap(14);
-            for (int i = 0; i < 2; i++) {
-                ColumnConstraints half = new ColumnConstraints();
-                half.setPercentWidth(50);
-                columns.getColumnConstraints().add(half);
-            }
-            columns.add(column(Lang.t("STATIC ANALYSIS FOUND", "СТАТИКА НАШЛА"), Icon.SEARCH, "caption-static", c.staticFindings(), false), 0, 0);
-            columns.add(column(Lang.t("THE RUN CONFIRMED", "ДИНАМИКА ПОДТВЕРДИЛА"), Icon.ACTIVITY, "caption-dynamic", c.dynamicFindings(), true), 1, 0);
-
-            VBox card = new VBox(16, head, columns);
-            card.getStyleClass().addAll("card", "corr");
-            section.getChildren().add(card);
+            page.add(new Row(IN_SECTION, () -> correlation(c)));
         }
-        return section;
+    }
+
+    private static Node correlation(MethodCorrelation c) {
+        Label method = Ui.wrapped(c.className() + "." + c.methodName(), "corr-method", "mono");
+        HBox.setHgrow(method, Priority.ALWAYS);
+        method.setMaxWidth(Double.MAX_VALUE);
+        HBox head = new HBox(12, Ui.iconTile(Icon.CODE, 30, 16, "corr-icon"), method, FindingCard.riskBadge(c.risk()));
+        head.setAlignment(Pos.CENTER_LEFT);
+
+        GridPane columns = new GridPane();
+        columns.setHgap(14);
+        for (int i = 0; i < 2; i++) {
+            ColumnConstraints half = new ColumnConstraints();
+            half.setPercentWidth(50);
+            columns.getColumnConstraints().add(half);
+        }
+        columns.add(column(Lang.t("STATIC ANALYSIS FOUND", "СТАТИКА НАШЛА"), Icon.SEARCH, "caption-static", c.staticFindings(), false), 0, 0);
+        columns.add(column(Lang.t("THE RUN CONFIRMED", "ДИНАМИКА ПОДТВЕРДИЛА"), Icon.ACTIVITY, "caption-dynamic", c.dynamicFindings(), true), 1, 0);
+
+        VBox card = new VBox(16, head, columns);
+        card.getStyleClass().addAll("card", "corr");
+        return card;
     }
 
     private static VBox column(String caption, Icon icon, String style, List<Finding> findings, boolean dynamic) {
@@ -293,28 +329,28 @@ final class ReportView extends ScrollPane {
         return column;
     }
 
-    private static Node timeline(List<ReportSections.ProcessGroup> groups, int count, ScanReport.Run run) {
-        VBox section = section(Icon.CLOCK, Lang.t("Timeline of the run events", "Таймлайн динамических событий"),
+    private void timeline(List<Row> page, List<ReportSections.ProcessGroup> groups, int count, ScanReport.Run run) {
+        section(page, Icon.CLOCK, Lang.t("Timeline of the run events", "Таймлайн динамических событий"),
                 count, Lang.t("What the code did in the run - in order, with the place in the code and the call stack.",
                         "Что делал код при запуске — по порядку, с местом в коде и стеком вызовов."));
         if (count == 0) {
-            section.getChildren().add(empty(run.executed()
+            String text = run.executed()
                     ? Lang.t("The agent recorded no dangerous actions during the run.", "Во время запуска агент не зафиксировал опасных действий.")
-                    : Lang.t("The jar was not run - ", "Jar не запускался — ") + run.skippedReason()));
-            return section;
+                    : Lang.t("The jar was not run - ", "Jar не запускался — ") + run.skippedReason();
+            page.add(new Row(IN_SECTION, () -> empty(text)));
+            return;
         }
         ZoneId zone = ZoneId.systemDefault();
         for (ReportSections.ProcessGroup group : groups) {
             if (group.label() != null) {
-                section.getChildren().add(Ui.label(group.label(), "process-title"));
+                page.add(new Row(IN_SECTION, () -> Ui.label(group.label(), "process-title")));
             }
-            VBox items = new VBox();
             // Identical events become one card with a counter: a loop of a thousand calls is one fact.
             List<ReportSections.Repeated> events = ReportSections.collapse(group.events());
-            Paged.fill(items, events.size(), i -> timelineItem(events.get(i), zone, i == events.size() - 1));
-            section.getChildren().add(items);
+            // The items touch each other: the line of the timeline runs through them without gaps.
+            paged(page, events.size(), i -> new Row(i == 0 ? IN_SECTION : 0,
+                    () -> timelineItem(events.get(i), zone, i == events.size() - 1)));
         }
-        return section;
     }
 
     private static Node timelineItem(ReportSections.Repeated repeated, ZoneId zone, boolean last) {
@@ -344,44 +380,78 @@ final class ReportView extends ScrollPane {
         return new HBox(10, when, rail, card);
     }
 
-    private static Node statics(List<Finding> findings) {
-        VBox section = section(Icon.SEARCH, Lang.t("Static findings", "Статические находки"), findings.size(),
+    private void statics(List<Row> page, List<Finding> findings) {
+        section(page, Icon.SEARCH, Lang.t("Static findings", "Статические находки"), findings.size(),
                 Lang.t("Suspicious places in the bytecode - the most dangerous first.",
                         "Подозрительные места в байткоде — от самых опасных."));
         if (findings.isEmpty()) {
-            section.getChildren().add(empty(Lang.t("No static findings.", "Статических находок нет.")));
-            return section;
+            page.add(new Row(IN_SECTION, () -> empty(Lang.t("No static findings.", "Статических находок нет."))));
+            return;
         }
         // The order is the one the report was built with: by risk, and defineClass and exec first.
-        Paged.fill(section, findings.size(), i -> FindingCard.create(findings.get(i), false));
-        return section;
+        paged(page, findings.size(), i -> new Row(IN_SECTION, () -> FindingCard.create(findings.get(i), false)));
+    }
+
+    /**
+     * A long list goes into the page in portions with a row of "show more" buttons: the rows are cheap now, but a
+     * timeline of thousands of events would push the static findings far out of reach.
+     */
+    private void paged(List<Row> page, int total, IntFunction<Row> item) {
+        page.addAll(portion(total, 0, Paged.PAGE, item));
+    }
+
+    private List<Row> portion(int total, int from, int count, IntFunction<Row> item) {
+        List<Row> out = new ArrayList<>();
+        int to = Math.min(total, from + count);
+        for (int i = from; i < to; i++) {
+            out.add(item.apply(i));
+        }
+        if (to < total) {
+            Row[] more = new Row[1];
+            more[0] = new Row(IN_SECTION, () -> Paged.buttons(total - to, next -> {
+                int at = rows.indexOf(more[0]);
+                if (at >= 0) {
+                    rows.remove(at);
+                    rows.addAll(at, portion(total, to, next, item));
+                }
+            }));
+            out.add(more[0]);
+        }
+        return out;
     }
 
     /** Collapsed noise from library packages: one card per library with a counter. */
-    private static Node libraries(List<ScanReport.LibraryGroup> groups) {
-        VBox section = section(Icon.PACKAGE, Lang.t("Folded: findings in library packages",
+    private static void libraries(List<Row> page, List<ScanReport.LibraryGroup> groups) {
+        section(page, Icon.PACKAGE, Lang.t("Folded: findings in library packages",
                         "Свёрнуто: находки в библиотечных пакетах"), groups.size(),
                 Lang.t("The code of other libraries inside the jar. Findings of risk MEDIUM and lower are grouped so "
-                        + "that they do not hide the code of the mod itself; this does not affect the verdict.",
+                                + "that they do not hide the code of the mod itself; this does not affect the verdict.",
                         "Код чужих библиотек внутри jar. Находки риска MEDIUM и ниже собраны в группы, "
-                        + "чтобы не прятать за ними код самого мода; на вердикт это не влияет."));
+                                + "чтобы не прятать за ними код самого мода; на вердикт это не влияет."));
         for (ScanReport.LibraryGroup group : groups) {
-            HBox head = new HBox(10, FindingCard.riskBadge(group.maxRisk()),
-                    Ui.label(group.library(), "card-title"), Ui.label(String.valueOf(group.count()), "count-pill"));
-            head.setAlignment(Pos.CENTER_LEFT);
-            VBox card = new VBox(8, head);
-            for (String example : group.examples()) {
-                card.getChildren().add(Ui.wrapped(example, "note-text"));
-            }
-            card.getStyleClass().addAll("card", "lib-card");
-            section.getChildren().add(card);
+            page.add(new Row(IN_SECTION, () -> library(group)));
         }
-        return section;
+    }
+
+    private static Node library(ScanReport.LibraryGroup group) {
+        HBox head = new HBox(10, FindingCard.riskBadge(group.maxRisk()),
+                Ui.label(group.library(), "card-title"), Ui.label(String.valueOf(group.count()), "count-pill"));
+        head.setAlignment(Pos.CENTER_LEFT);
+        VBox card = new VBox(8, head);
+        for (String example : group.examples()) {
+            card.getChildren().add(Ui.wrapped(example, "note-text"));
+        }
+        card.getStyleClass().addAll("card", "lib-card");
+        return card;
     }
 
     /** What the server did by itself: one card with a counter, not thousands of findings. */
-    private static Node serverActivity(ScanReport.ServerActivity activity) {
-        VBox section = section(Icon.PACKAGE, ScanReport.ServerActivity.title(), 1, activity.text());
+    private static void serverActivity(List<Row> page, ScanReport.ServerActivity activity) {
+        section(page, Icon.PACKAGE, ScanReport.ServerActivity.title(), 1, activity.text());
+        page.add(new Row(IN_SECTION, () -> serverCard(activity)));
+    }
+
+    private static Node serverCard(ScanReport.ServerActivity activity) {
         HBox head = new HBox(10, FindingCard.riskBadge(activity.maxRisk()),
                 Ui.label(Lang.t("The server and the loader", "Сервер и загрузчик"), "card-title"), Ui.label(String.valueOf(activity.events()), "count-pill"));
         head.setAlignment(Pos.CENTER_LEFT);
@@ -390,42 +460,44 @@ final class ReportView extends ScrollPane {
             card.getChildren().add(Ui.wrapped(example, "note-text"));
         }
         card.getStyleClass().addAll("card", "lib-card");
-        section.getChildren().add(card);
-        return section;
+        return card;
     }
 
-    private static Node metadata(List<Finding> metadata) {
-        VBox section = section(Icon.TAG, Lang.t("About the mod", "Сведения о моде"), metadata.size(), null);
+    private static void metadata(List<Row> page, List<Finding> metadata) {
+        section(page, Icon.TAG, Lang.t("About the mod", "Сведения о моде"), metadata.size(), null);
         for (Finding finding : metadata) {
-            FlowPane chips = new FlowPane(8, 8);
-            for (String evidence : finding.evidence()) {
-                if (evidence.startsWith("location=")) {
-                    continue;
-                }
-                int eq = evidence.indexOf('=');
-                chips.getChildren().add(Ui.label(eq > 0
-                        ? evidence.substring(0, eq) + ": " + evidence.substring(eq + 1)
-                        : evidence, "chip"));
-            }
-            VBox card = new VBox(10, Ui.wrapped(finding.description(), "card-title"), chips);
-            card.getStyleClass().addAll("card", "meta-card");
-            section.getChildren().add(card);
+            page.add(new Row(IN_SECTION, () -> metaCard(finding)));
         }
-        return section;
     }
 
-    private static VBox section(Icon icon, String title, int count, String hint) {
-        Label name = Ui.label(title, "section-title");
-        name.setGraphic(icon.node(20));
-        HBox head = new HBox(10, name, Ui.label(String.valueOf(count), "count-pill"));
-        head.setAlignment(Pos.CENTER_LEFT);
-        VBox section = new VBox(12, head);
-        if (hint != null) {
-            VBox.setMargin(head, new Insets(0, 0, -6, 0));
-            section.getChildren().add(Ui.wrapped(hint, "section-hint"));
+    private static Node metaCard(Finding finding) {
+        FlowPane chips = new FlowPane(8, 8);
+        for (String evidence : finding.evidence()) {
+            if (evidence.startsWith("location=")) {
+                continue;
+            }
+            int eq = evidence.indexOf('=');
+            chips.getChildren().add(Ui.label(eq > 0
+                    ? evidence.substring(0, eq) + ": " + evidence.substring(eq + 1)
+                    : evidence, "chip"));
         }
-        section.getStyleClass().add("section");
-        return section;
+        VBox card = new VBox(10, Ui.wrapped(finding.description(), "card-title"), chips);
+        card.getStyleClass().addAll("card", "meta-card");
+        return card;
+    }
+
+    /** The head of a section and its hint; the cards follow as rows of their own. */
+    private static void section(List<Row> page, Icon icon, String title, int count, String hint) {
+        page.add(new Row(BLOCK, () -> {
+            Label name = Ui.label(title, "section-title");
+            name.setGraphic(icon.node(20));
+            HBox head = new HBox(10, name, Ui.label(String.valueOf(count), "count-pill"));
+            head.setAlignment(Pos.CENTER_LEFT);
+            return head;
+        }));
+        if (hint != null) {
+            page.add(new Row(IN_SECTION - 6, () -> Ui.wrapped(hint, "section-hint")));
+        }
     }
 
     private static Node empty(String text) {
@@ -434,5 +506,84 @@ final class ReportView extends ScrollPane {
         HBox box = new HBox(label);
         box.getStyleClass().addAll("card", "empty");
         return box;
+    }
+
+    /**
+     * A row of the page: the gap above it and how to build it. The built node is kept, so that a stack the user
+     * opened is still open after scrolling away and back.
+     */
+    static final class Row {
+
+        private final double gap;
+        private final Supplier<Node> factory;
+        private Node node;
+
+        Row(double gap, Supplier<Node> factory) {
+            this.gap = gap;
+            this.factory = factory;
+        }
+
+        double gap() {
+            return gap;
+        }
+
+        Node node() {
+            if (node == null) {
+                node = factory.get();
+            }
+            return node;
+        }
+
+        /** A fresh node that is not kept - for {@link #page()}. */
+        Node build() {
+            return factory.get();
+        }
+    }
+
+    /**
+     * A cell puts a row into a column of the page width in the middle of the window. Its height is the one the row
+     * asks for at this width, so wrapped text gets all the lines it needs.
+     */
+    private static final class RowCell extends ListCell<Row> {
+
+        private final StackPane column = new StackPane();
+        private final StackPane box = new StackPane(column);
+
+        RowCell() {
+            getStyleClass().add("report-row");
+            setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+            column.setAlignment(Pos.TOP_LEFT);
+            column.setMaxWidth(PAGE_WIDTH - 2 * SIDE);
+            box.setAlignment(Pos.TOP_CENTER);
+        }
+
+        @Override
+        protected void updateItem(Row row, boolean empty) {
+            super.updateItem(row, empty);
+            if (empty || row == null) {
+                column.getChildren().clear();
+                setGraphic(null);
+                return;
+            }
+            box.setPadding(new Insets(row.gap(), SIDE, 0, SIDE));
+            column.getChildren().setAll(row.node());
+            setGraphic(box);
+        }
+
+        @Override
+        protected double computePrefHeight(double width) {
+            return getGraphic() == null ? 0 : box.prefHeight(width > 0 ? width : getWidth());
+        }
+
+        @Override
+        protected double computeMinHeight(double width) {
+            return 0;
+        }
+
+        /** Otherwise the list measures wrapped text as one line and grows a horizontal scroll bar. */
+        @Override
+        protected double computePrefWidth(double height) {
+            return 0;
+        }
     }
 }
