@@ -10,26 +10,32 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 
 /**
- * Application icon: a red pixel shield with a check mark. Drawn cell by cell right in the code and
+ * Application icon: a bug on a red pixel shield - what the scanner looks for. Drawn cell by cell right in the code and
  * enlarged without smoothing, so it stays "square" at any size and works as a window icon.
  */
 final class Logo {
 
-    /** k - outline, l - light, r - main red, d - shadow, c - check mark, "." - transparent. */
+    /** k - outline and the line between the wings, l - light, r - main red, d - shadow, c - the bug, "." - transparent. */
     private static final String[] PIXELS = {
-            "kkkkkkkkkkkk",
-            "kllllllllldk",
-            "klrrrrrrrrdk",
-            "klrrrrrrrcdk",
-            "klrrrrrrccdk",
-            "klrcrrrccrdk",
-            "klrccrccrrdk",
-            "klrrcccrrrdk",
-            "klrrrcrrrrdk",
-            "klrrrrrrrrdk",
-            ".klrrrrrrdk.",
-            "..klrrrrdk..",
-            "...kkkkkk...",
+            "kkkkkkkkkkkkkkkkk",
+            "klllllllllllllldk",
+            "klrrrrrrrrrrrrrdk",
+            "klrrrcrrrrrcrrrdk",
+            "klrrrrcrrrcrrrrdk",
+            "klrrrrrcccrrrrrdk",
+            "klrrcrrcccrrcrrdk",
+            "klrrrcccccccrrrdk",
+            "klrrrccckcccrrrdk",
+            "klrrrccckcccrrrdk",
+            "klrrrccckcccrrrdk",
+            "klrccccckcccccrdk",
+            "klrrrccckcccrrrdk",
+            "klrrcccckccccrrdk",
+            "klrcrrcccccrrcrdk",
+            ".klrrrrcccrrrrdk.",
+            "..klrrrrrrrrrdk..",
+            "...klrrrrrrrdk...",
+            "....kkkkkkkkk....",
     };
 
     private Logo() {
