@@ -38,6 +38,7 @@ final class TextReport {
         line(out, "SHA-256: " + report.target().sha256());
         line(out, "");
         line(out, Lang.t("VERDICT: ", "ВЕРДИКТ: ") + report.verdict().title().toUpperCase(Locale.ROOT) + " · " + report.assessment().score().points() + "/100 · " + report.assessment().score().band());
+        for (String summary : report.identification().lines()) line(out, summary);
         for (String reason : report.reasons()) {
             line(out, "  - " + reason);
         }

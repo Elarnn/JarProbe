@@ -70,6 +70,9 @@ public record ScanReport(
                 List.of(), null, null);
     }
 
+    @com.fasterxml.jackson.annotation.JsonProperty("identification")
+    public Identification identification() { return Identification.of(this); }
+
     public record Target(String path, long sizeBytes, String sha256) {
     }
 

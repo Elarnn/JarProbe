@@ -75,6 +75,9 @@ public final class HtmlReport {
         html.append("<h1>").append(escape(fileName)).append("</h1>\n");
         html.append("<div class=\"meta\">SHA-256: ").append(escape(report.target().sha256()))
                 .append(" &middot; ").append(report.target().sizeBytes()).append(Lang.t(" bytes</div>\n", " байт</div>\n"));
+        for (String line : report.identification().lines()) {
+            html.append("<div class=\"identity\">").append(escape(line)).append("</div>\n");
+        }
         if (!report.reasons().isEmpty()) {
             html.append("<ul class=\"reasons\">\n");
             for (String reason : report.reasons()) {
@@ -379,6 +382,7 @@ public final class HtmlReport {
             .path{color:var(--muted);font-size:.85rem;word-break:break-all;margin:.2em 0;}
             .vm-hidden{color:#b45309;}
             header.verdict{color:#fff;padding:28px 20px;}
+            header.verdict .identity{margin-top:6px;overflow-wrap:anywhere;}
             header.verdict .vlabel{font-weight:700;letter-spacing:.08em;font-size:.95rem;opacity:.95;}
             header.verdict .meta{opacity:.9;font-size:.85rem;word-break:break-all;}
             header.verdict .reasons{margin:.8em 0 0;padding-left:1.2em;}

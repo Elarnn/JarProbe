@@ -139,6 +139,24 @@ public record Assessment(Coverage coverage, List<Threat> threats, List<Group> ob
         map.putIfAbsent(kind, new Threat(kind, f.source(), reason, where));
     }
 
+    static String title(Kind kind) {
+        return switch (kind) {
+            case FAMILY_PROFILE -> t("Static similarity · tentative", "Сходство по коду · гипотеза");
+            case KNOWN_HASH -> t("Known file · family or campaign", "Известный файл · семейство или кампания");
+            case INFECTED_MOD -> t("Possible injected mod entry point", "Возможное внедрение в мод");
+            case STEALER -> t("Possible stealer", "Возможный стилер");
+            case MINER -> t("Possible miner", "Возможный майнер");
+            case BACKDOOR -> t("Possible backdoor", "Возможный бэкдор");
+            case SPYWARE -> t("Possible spyware", "Возможное шпионское ПО");
+            case DROPPER -> t("Possible dropper", "Возможный дроппер");
+            case SENSITIVE_ACCESS -> t("Sensitive data access", "Доступ к чувствительным данным");
+            case DOWNLOADER -> t("Possible downloader", "Возможный загрузчик");
+            case SUSPICIOUS_LOADER -> t("Dynamic code loading", "Динамическая загрузка кода");
+            case EXTERNAL_PROGRAM -> t("External program", "Внешняя программа");
+            case PERSISTENCE -> t("Possible persistence", "Возможное закрепление");
+        };
+    }
+
     public List<Note> notes(ScanReport.Run run) {
         List<Note> notes = new ArrayList<>();
         String status = switch (coverage) {
@@ -160,21 +178,7 @@ public record Assessment(Coverage coverage, List<Threat> threats, List<Group> ob
         }
         notes.add(new Note(t("Dynamic coverage — ", "Динамический анализ — ") + status, details));
         for (Threat threat : threats) {
-            String name = switch (threat.kind()) {
-                case FAMILY_PROFILE -> t("Static similarity · tentative", "Сходство по коду · гипотеза");
-                case KNOWN_HASH -> t("Known file · family or campaign", "Известный файл · семейство или кампания");
-                case INFECTED_MOD -> t("Possible injected mod entry point", "Возможное внедрение в мод");
-                case STEALER -> t("Possible stealer", "Возможный стилер");
-                case MINER -> t("Possible miner", "Возможный майнер");
-                case BACKDOOR -> t("Possible backdoor", "Возможный бэкдор");
-                case SPYWARE -> t("Possible spyware", "Возможное шпионское ПО");
-                case DROPPER -> t("Possible dropper", "Возможный дроппер");
-                case SENSITIVE_ACCESS -> t("Sensitive data access", "Доступ к чувствительным данным");
-                case DOWNLOADER -> t("Possible downloader", "Возможный загрузчик");
-                case SUSPICIOUS_LOADER -> t("Dynamic code loading", "Динамическая загрузка кода");
-                case EXTERNAL_PROGRAM -> t("External program", "Внешняя программа");
-                case PERSISTENCE -> t("Possible persistence", "Возможное закрепление");
-            };
+            String name = title(threat.kind());
             notes.add(new Note(name + " · " + threat.source(), threat.reason()
                     + (threat.location() == null ? "" : " — " + threat.location())));
         }

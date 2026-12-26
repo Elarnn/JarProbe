@@ -73,6 +73,9 @@ class SignaturesTest {
             assertEquals(Verdict.DANGEROUS,report.verdict());
             assertEquals(Assessment.Kind.KNOWN_HASH,report.assessment().threats().getFirst().kind());
             assertTrue(report.reasons().getFirst().contains("TestFamily"));
+            assertEquals("TestFamily",report.identification().exactFamily());
+            assertEquals("BLOCKED",report.identification().execution());
+            assertTrue(report.identification().profiles().isEmpty());
             Files.writeString(db,"# removed");
             assertNull(Signatures.lookup(digest));
         } finally {

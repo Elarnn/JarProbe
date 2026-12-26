@@ -156,6 +156,9 @@ final class ReportView extends StackPane {
                 Ui.label(report.verdict().title(), "hero-title"),
                 file,
                 Ui.wrapped(Format.fileSize(target.sizeBytes()) + "  ·  SHA-256 " + target.sha256(), "hero-meta", "mono"));
+        for (String line : report.identification().lines()) {
+            text.getChildren().add(Ui.wrapped(line,"hero-meta"));
+        }
         report.metadata().stream().filter(f -> f.evidence().stream().anyMatch(x -> x.startsWith("modrinth=")))
                 .findFirst().ifPresent(f -> text.getChildren().add(Ui.wrapped(f.description(),"hero-meta")));
         text.setMinWidth(0);
@@ -164,6 +167,7 @@ final class ReportView extends StackPane {
             VBox reasons = new VBox(6);
             reasons.getStyleClass().add("reasons");
             for (String reason : report.reasons()) {
+                if (report.identification().exactFamily()!=null && reason.contains("SHA-256")) continue;
                 Label line = Ui.wrapped(reason, "reason");
                 line.setGraphic(Icon.CHEVRON_RIGHT.node(14));
                 reasons.getChildren().add(line);
