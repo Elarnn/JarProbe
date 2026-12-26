@@ -57,21 +57,18 @@ class FabricEnvironmentTest {
         env.configureAgent(AGENT_JAR, events);
         env.start();
 
-        assertTrue(env.awaitStartupOrTimeout(Duration.ofSeconds(20)), "не дождались находки от мода");
-        // events.jsonl contains not only the mod's behavior but also how FakeServer loads it
-        // (reading the jar, URLClassLoader.defineClass, reflective call of main) - the agent sees all of this.
-        // The wait fires on the very first event (the loader reading the jar), while the mod's finding is written a bit later.
-        List<Finding> findings = readFindings(events);
-        for (int i = 0; i < 100 && findings.stream().noneMatch(f -> f.category() == Category.NETWORK); i++) {
-            Thread.sleep(100);
-            findings = readFindings(events);
+        try {
+            assertTrue(env.awaitStartupOrTimeout(Duration.ofSeconds(20)), "не дождались находки от мода");
+        } finally {
+            // Startup can return on a loader event. FakeServer finishes the mod before processing "stop".
+            env.stop();
         }
+        assertEquals(0, env.exitCode().orElseThrow());
+
+        List<Finding> findings = readFindings(events);
         Finding network = only(findings, Category.NETWORK);
         assertEquals("io.github.elarnn.jarprobe.samples.fabricmod.FabricModInit", network.className());
         assertEquals("onInitialize", network.methodName());
-
-        env.stop();
-        assertEquals(0, env.exitCode().orElseThrow());
     }
 
     @Test

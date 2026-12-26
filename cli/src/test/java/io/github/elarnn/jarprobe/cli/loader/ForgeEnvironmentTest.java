@@ -62,17 +62,18 @@ class ForgeEnvironmentTest {
         assertTrue(userJvmArgs.contains(events.toAbsolutePath().toString().replace('\\', '/')), userJvmArgs);
 
         env.start();
-        assertTrue(env.awaitStartupOrTimeout(Duration.ofSeconds(20)), "не дождались находки от мода");
+        try {
+            assertTrue(env.awaitStartupOrTimeout(Duration.ofSeconds(20)), "не дождались находки от мода");
+        } finally {
+            // Startup can return on a loader event. FakeServer finishes the mod before processing "stop".
+            env.stop();
+        }
+        assertEquals(0, env.exitCode().orElseThrow());
 
-        // events.jsonl contains not only the mod's behavior but also how FakeServer loads it
-        // (reading the jar, URLClassLoader.defineClass, reflective call of main) - the agent sees all of this.
         List<Finding> findings = readFindings(events);
         Finding network = only(findings, Category.NETWORK);
         assertEquals("io.github.elarnn.jarprobe.samples.forgemod.ForgeModInit", network.className());
         assertEquals("onInitialize", network.methodName());
-
-        env.stop();
-        assertEquals(0, env.exitCode().orElseThrow());
     }
 
     @Test
