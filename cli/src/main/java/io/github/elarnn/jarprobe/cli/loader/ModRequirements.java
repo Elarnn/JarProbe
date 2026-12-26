@@ -123,7 +123,7 @@ public record ModRequirements(LoaderType loader, Requirement minecraft, Requirem
                 fabricDependency(depends.get("fabricloader")), fabricDependency(depends.get("java")), null, null);
     }
 
-    private static Requirement fabricDependency(JsonNode value) {
+    static Requirement fabricDependency(JsonNode value) {
         if (value == null || value.isNull()) {
             return Requirement.NONE;
         }
@@ -145,7 +145,7 @@ public record ModRequirements(LoaderType loader, Requirement minecraft, Requirem
         Requirement minecraft = Requirement.NONE;
         Requirement loaderRange = Requirement.NONE;
         for (Map<String, String> dependency : dependencies(toml)) {
-            if (!required(dependency)) {
+            if (!required(dependency) || "CLIENT".equalsIgnoreCase(dependency.get("side"))) {
                 continue;
             }
             String modId = dependency.getOrDefault("modId", "").toLowerCase(Locale.ROOT);
@@ -181,7 +181,7 @@ public record ModRequirements(LoaderType loader, Requirement minecraft, Requirem
     }
 
     /** Forge writes mandatory=true, NeoForge type="required"; without either the dependency is required. */
-    private static boolean required(Map<String, String> dependency) {
+    static boolean required(Map<String, String> dependency) {
         String type = dependency.get("type");
         String mandatory = dependency.get("mandatory");
         if (type != null) {
@@ -218,13 +218,15 @@ public record ModRequirements(LoaderType loader, Requirement minecraft, Requirem
         return newest >= 45 ? newest - 44 : null;
     }
 
-    private static String text(ZipFile zip, String name) throws IOException {
+    static String text(ZipFile zip, String name) throws IOException {
         ZipEntry entry = zip.getEntry(name);
         if (entry == null) {
             return "";
         }
         try (InputStream in = zip.getInputStream(entry)) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            byte[] bytes = in.readNBytes(1_048_577);
+            if (bytes.length > 1_048_576) throw new IOException("Oversized metadata: " + name);
+            return new String(bytes, StandardCharsets.UTF_8);
         }
     }
 }

@@ -16,6 +16,8 @@ import io.github.elarnn.jarprobe.cli.loader.LoaderType;
 import io.github.elarnn.jarprobe.cli.loader.ModLoaderDetector;
 import io.github.elarnn.jarprobe.cli.loader.ModRequirements;
 import io.github.elarnn.jarprobe.cli.loader.ServerTemplate;
+import io.github.elarnn.jarprobe.cli.loader.ServerMod;
+import io.github.elarnn.jarprobe.cli.loader.ServerDependencies;
 import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
 import io.github.elarnn.jarprobe.cli.loader.Version;
 import io.github.elarnn.jarprobe.cli.loader.install.InstallPlan;
@@ -71,6 +73,10 @@ final class ServerRunner {
      * The server run is impossible; the message says why, in the words of the report. officialSite is set when
      * the user lacks a fitting server: there they download the installer.
      */
+    static final class BlockedDependency extends IOException {
+        BlockedDependency(String message) { super(message); }
+    }
+
     static final class Unavailable extends Exception {
 
         private final String officialSite;
@@ -90,7 +96,7 @@ final class ServerRunner {
     }
 
     /** What will be run: the template, why it, and on which Java (javaHome null - the Java of JarProbe). */
-    private record Plan(ServerTemplate.Info template, String choice, Path javaHome, String java) {
+    private record Plan(ServerTemplate.Info template, String choice, Path javaHome, String java, ServerDependencies dependencies) {
     }
 
     record Outcome(DynamicRunner.Result result, ScanReport.ServerMode mode) {
@@ -135,10 +141,27 @@ final class ServerRunner {
         long start = System.nanoTime();
         try {
             env.prepareServerCopy();
+            Path mods = Files.createDirectories(env.workDir().resolve("mods"));
+            for (Path old : plan.dependencies().replaced()) Files.deleteIfExists(mods.resolve(old));
             env.installMod(target);
+            int index = 0;
+            for (Path dependency : plan.dependencies().additions()) {
+                Path copy = mods.resolve(dependency.getFileName());
+                while (Files.exists(copy)) {
+                    copy = mods.resolve("jarprobe-dependency-" + (++index) + ".jar");
+                }
+                Files.copy(dependency, copy);
+                if (Signatures.lookup(Scan.digest(copy, "SHA-256")) != null) {
+                    deleteTree(workDir);
+                    throw new BlockedDependency(Lang.t("Blocked dependency by SHA-256: ",
+                            "Зависимость заблокирована по SHA-256: ") + dependency.getFileName());
+                }
+            }
             String extra = (hideVm ? "hideVm=1" : "") + AgentJar.langArg();
             env.configureAgent(agent, events, extra.isEmpty() ? null : extra.replaceFirst("^,", ""));
             env.start();
+        } catch (BlockedDependency e) {
+            throw e;
         } catch (IOException e) {
             env.stop();
             deleteTree(env.workDir());
@@ -178,7 +201,7 @@ final class ServerRunner {
     private Plan plan(Path target, Scan.Options options, Consumer<Scan.Phase> progress, Consumer<String> detail)
             throws Unavailable, IOException, InterruptedException {
         Path template = options.serverTemplate();
-        Optional<ModRequirements> read = ModRequirements.read(target);
+        Optional<ServerMod> read = ServerMod.read(target);
         if (read.isEmpty()) {
             String kind = ModLoaderDetector.describe(target).map(name -> " (" + name + ")").orElse("");
             throw new Unavailable(Lang.t("The jar is not a Fabric, Forge or NeoForge mod" + kind
@@ -186,7 +209,8 @@ final class ServerRunner {
                     "Jar не является модом Fabric, Forge или NeoForge" + kind
                             + ": на сервере загрузчика запускаются только такие моды"));
         }
-        ModRequirements mod = read.get();
+        ServerMod metadata = read.get();
+        ModRequirements mod = metadata.requirements();
         ServerTemplate.Info info;
         String choice;
         if (template != null) {
@@ -195,7 +219,7 @@ final class ServerRunner {
         } else {
             Path dir = options.serverTemplates() == null ? TemplateLibrary.defaultDir() : options.serverTemplates();
             List<ServerTemplate.Info> templates = TemplateLibrary.list(dir);
-            TemplateLibrary.Choice chosen = TemplateLibrary.choose(dir, templates, mod).orElse(null);
+            TemplateLibrary.Choice chosen = chooseTemplate(dir, templates, metadata);
             if (chosen == null) {
                 chosen = install(mod, dir, templates, options, progress, detail);
             }
@@ -209,8 +233,38 @@ final class ServerRunner {
                     "В шаблоне сервера " + info.dir().toAbsolutePath() + " нет eula.txt с eula=true: "
                             + "примите лицензию Minecraft в шаблоне сами, JarProbe её не принимает"));
         }
+        ServerDependencies dependencies = ServerDependencies.resolve(info, metadata);
+        mod = dependencies.withJavaRequirements(mod);
+        String note = dependencies.summary(info.dir());
+        if (!note.isEmpty()) {
+            detail.accept(note);
+            choice += ". " + note;
+        }
         return java(info, choice, mod, runtimes(info, mod, options, progress, detail),
-                options.installServer() && options.minecraftEulaAccepted());
+                options.installServer() && options.minecraftEulaAccepted(), dependencies);
+    }
+
+    static TemplateLibrary.Choice chooseTemplate(Path dir, List<ServerTemplate.Info> templates, ServerMod target)
+            throws IOException {
+        ModRequirements mod = target.requirements();
+        var compatible = new ArrayList<ServerTemplate.Info>();
+        int minimum = Integer.MAX_VALUE;
+        for (var candidate : templates) {
+            if (!TemplateLibrary.fits(candidate, mod) || !ServerTemplate.eulaAccepted(candidate.dir())) continue;
+            int missing = ServerDependencies.resolve(candidate, target).unresolved().size();
+            if (missing < minimum) {
+                minimum = missing;
+                compatible.clear();
+            }
+            if (missing == minimum) compatible.add(candidate);
+        }
+        if (compatible.isEmpty()) return TemplateLibrary.choose(dir, templates, mod).orElse(null);
+        var chosen = TemplateLibrary.choose(dir, compatible, mod).orElseThrow();
+        var newest = TemplateLibrary.choose(dir, templates, mod).orElseThrow();
+        if (newest.template().equals(chosen.template())) return newest;
+        return new TemplateLibrary.Choice(chosen.template(), chosen.reason() +
+                Lang.t(". Prioritized accepted EULA and dependency compatibility",
+                        ". Приоритет у шаблонов с принятой EULA и подходящими зависимостями"));
     }
 
     /**
@@ -326,7 +380,7 @@ final class ServerRunner {
      * Minecraft version is unknown runs on the Java of JarProbe.
      */
     private static Plan java(ServerTemplate.Info info, String choice, ModRequirements mod, JavaRuntimes runtimes,
-                             boolean mayDownload) throws Unavailable {
+                             boolean mayDownload, ServerDependencies dependencies) throws Unavailable {
         if (info.minecraft() == null) {
             int major = Runtime.version().feature();
             if (!mod.java().allows(Version.of(String.valueOf(major)))) {
@@ -338,7 +392,7 @@ final class ServerRunner {
             }
             return new Plan(info, choice, null, "Java " + major + Lang.t(" (JarProbe runs on it: the Minecraft "
                     + "version of the template is unknown)", " (на ней работает JarProbe: версия Minecraft "
-                    + "шаблона не определена)"));
+                    + "шаблона не определена)"), dependencies);
         }
         JavaRuntimes.Need need = JavaRuntimes.need(info.minecraft());
         Optional<JavaRuntimes.Need> forAgent = JavaRuntimes.needWithAgent(info.minecraft());
@@ -379,7 +433,7 @@ final class ServerRunner {
                         + "one was taken", " — серверу этой версии нужна " + need.label()
                         + ", её на машине нет, взята более новая")
                 : "");
-        return new Plan(info, choice, install.home(), java);
+        return new Plan(info, choice, install.home(), java, dependencies);
     }
 
     private static String text(Object value) {

@@ -237,6 +237,8 @@ public final class VersionRange {
         if ((operator.isEmpty() || operator.equals("=")) && isWildcard(rest)) {
             return wildcard(rest);
         }
+        // Fabric uses an empty prerelease as a lower bound (e.g. >=1.21- <1.21.2-).
+        if (rest.matches("[0-9]+(?:\\.[0-9]+)*-")) rest += "0";
         Optional<Version> parsed = Version.parse(rest);
         if (parsed.isEmpty()) {
             return Optional.empty();

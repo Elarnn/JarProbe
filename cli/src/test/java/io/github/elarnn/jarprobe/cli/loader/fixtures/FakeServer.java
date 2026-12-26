@@ -43,6 +43,13 @@ public final class FakeServer {
         if (mods.isEmpty()) {
             throw new IllegalStateException("в mods/ нет jar — installMod не сработал");
         }
+        if (Files.exists(Path.of("addon.marker"))) {
+            if (mods.size() != 3 || Files.exists(Path.of("jarprobe-deps"))) throw new IOException("Wrong mod set");
+            for (String id : List.of("base", "helper")) {
+                if (!Files.isRegularFile(modsDir.resolve(id + ".jar"))) throw new IOException("Missing " + id);
+            }
+            mods = List.of(modsDir.resolve("addon.jar"));
+        }
         listFabricMod(mods.get(0));
         runMod(mods.get(0));
 

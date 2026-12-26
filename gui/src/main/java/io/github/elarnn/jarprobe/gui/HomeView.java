@@ -228,19 +228,21 @@ final class HomeView extends ScrollPane {
         Label hint = Ui.wrapped(Lang.t("Plugins and ordinary Java programs are not checked this way - for them there "
                 + "is the \"Static + run\" mode. The library is a folder with prepared servers in subfolders named "
                 + "<loader>-<Minecraft version>-<loader version>, for example fabric-1.20.1-0.15.11. The mod gets "
-                + "the newest template that fits its requirements, and the Java this Minecraft needs. If none fits, "
+                + "a compatible template with the fewest missing dependencies, and the Java this Minecraft needs. If none fits, "
                 + "JarProbe offers to install a server from the official site - only with your consent. The template "
                 + "is not changed and not run - the mod runs in a copy of it, and the copy is deleted after the run. "
                 + "The loader of the mod must match the loader of the template.",
                 "Плагины и обычные Java-программы так не проверяются — для них режим «Статика + динамика». "
                 + "Библиотека — папка с подготовленными серверами в подпапках вида "
                 + "<загрузчик>-<версия Minecraft>-<версия загрузчика>, например fabric-1.20.1-0.15.11. Для мода "
-                + "берётся самый новый шаблон, подходящий по его требованиям, и нужная этому Minecraft Java. "
+                + "берётся совместимый шаблон с наименьшим числом недостающих зависимостей и нужная этому Minecraft Java. "
                 + "Если подходящего нет, JarProbe предложит установить сервер с официального сайта — только с "
                 + "вашего согласия. Шаблон не меняется и не запускается — мод запускается в его копии, копия "
                 + "удаляется после прогона. Загрузчик мода должен совпадать с загрузчиком шаблона."), "option-hint");
         VBox server = new VBox(8, modsOnly, Ui.label(Lang.t("Template library", "Библиотека шаблонов"), "option-hint"), libraryRow,
                 Ui.label(Lang.t("A separate template (optional)", "Отдельный шаблон (необязательно)"), "option-hint"), templateRow,
+                Ui.wrapped(Lang.t("Place trusted dependency JARs in jarprobe-deps inside the server template. Only required files are added to the copy.",
+                        "Положите проверенные JAR зависимостей в jarprobe-deps внутри шаблона сервера. В копию добавятся только необходимые файлы."), "option-hint"),
                 drawer(Lang.t("How it works", "Как это работает"), hint));
         server.visibleProperty().bind(serverMode.selectedProperty());
         server.managedProperty().bind(server.visibleProperty());

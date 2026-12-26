@@ -269,6 +269,18 @@ The window has the same: the "Run mode" switch, the library folder (`~/.jarprobe
 optional separate template; the explanation of the library is folded under "How it works". The mode is off by
 default, and the scan goes as usual ("Static + run").
 
+**Add-ons and libraries**
+
+Place trusted dependencies in the server template's `jarprobe-deps/` directory, next to `mods/`.
+For example, use `~/.jarprobe/servers/fabric-1.21.1-0.16.9/jarprobe-deps/fabric-api.jar`.
+Files in `mods/` are always present in the working copy. A previous version of the scanned mod
+with the same ID is removed from that copy. JarProbe selects required JARs from `jarprobe-deps/`
+by loader, version and mod ID, including transitive dependencies, Fabric aliases and declared
+first-level nested Fabric modules. Only selected dependencies are copied. The report lists additions
+and unresolved requirements. The loader makes the final decision, including for unsupported version syntax.
+Dependencies run with the server's privileges. JarProbe never downloads them or searches beside the sample.
+Explicit Fabric `environment=client` mods receive a static report without starting a dedicated server.
+
 **The template library** is a folder where every subfolder holds a prepared server. The subfolders are usually named
 `<loader>-<Minecraft version>-<loader version>`:
 
@@ -291,7 +303,8 @@ the contents have no versions.
   parsed by JarProbe's own parser (Maven `[1.20,1.21)` and Fabric semver `>=1.20 <1.21`, `~1.20.1`, `^0.15`,
   `1.20.x`). The Minecraft version in the file name and the Java version of the classes are only hints in the report;
   they do not affect the choice.
-- The newest fitting template is taken; which one and why goes into the report. If none fits, the report says what
+- JarProbe prefers compatible templates with an accepted EULA and the fewest unresolved dependencies.
+  The newest template wins ties. The report explains the choice. If none fits, the report says what
   is needed (for example, "Needed is Fabric for Minecraft ~1.20.1, the template library … has no such server") and
   gives a link to the loader's official site ([Fabric](https://fabricmc.net/use/server/),
   [Forge](https://files.minecraftforge.net/net/minecraftforge/forge/), [NeoForge](https://neoforged.net/)) - it opens

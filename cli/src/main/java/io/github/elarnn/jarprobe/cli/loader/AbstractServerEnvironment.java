@@ -128,7 +128,7 @@ abstract class AbstractServerEnvironment implements LoaderEnvironment {
 
     private static void copyDirectory(Path source, Path target) throws IOException {
         try (Stream<Path> paths = Files.walk(source)) {
-            List<Path> all = paths.toList();
+            List<Path> all = paths.filter(path -> !path.startsWith(source.resolve(ServerDependencies.POOL))).toList();
             for (Path path : all) {
                 Path dest = target.resolve(source.relativize(path).toString());
                 if (Files.isDirectory(path)) {

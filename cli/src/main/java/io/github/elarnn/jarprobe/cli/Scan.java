@@ -9,6 +9,7 @@
 package io.github.elarnn.jarprobe.cli;
 
 import io.github.elarnn.jarprobe.cli.loader.ModLoaderDetector;
+import io.github.elarnn.jarprobe.cli.loader.ServerMod;
 import io.github.elarnn.jarprobe.cli.loader.install.ServerInstaller;
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
@@ -154,12 +155,21 @@ public final class Scan {
         }
         DynamicRunner.Result result = null;
         ScanReport.ServerMode server = null;
+        ScanReport.UnverifiedMod skippedMod = null;
         if (signature != null) {
             staticFindings.addFirst(signature.finding(info.sha256()));
             result = DynamicRunner.Result.skipped(Lang.t("Execution blocked by a SHA-256 signature",
                     "Запуск заблокирован по сигнатуре SHA-256"));
         } else if (options.staticOnly()) {
             result = DynamicRunner.Result.skipped(Lang.t("the run is off with --static-only", "запуск отключён флагом --static-only"));
+        } else if (options.viaServer() && ServerMod.clientOnly(target)) {
+            String reason = Lang.t("Fabric declares environment=client. A dedicated server cannot load this mod.",
+                    "В fabric.mod.json указано environment=client. Выделенный сервер не загрузит этот мод.");
+            result = DynamicRunner.Result.skipped(reason);
+            skippedMod = new ScanReport.UnverifiedMod("Fabric", reason,
+                    Lang.t("Only static analysis was performed. Client code requires a Minecraft client.",
+                            "Выполнена только статическая проверка. Для клиентского кода нужен клиент Minecraft."),
+                    Lang.t("Client-only mod", "Клиентский мод"));
         } else {
             if (options.viaServer()) {
                 try {
@@ -168,6 +178,11 @@ public final class Scan {
                             .run(target, options, progress, detail);
                     result = outcome.result();
                     server = outcome.mode();
+                } catch (ServerRunner.BlockedDependency e) {
+                    result = DynamicRunner.Result.skipped(e.getMessage());
+                    skippedMod = new ScanReport.UnverifiedMod("JAR", e.getMessage(),
+                            Lang.t("Check the template dependencies.", "Проверьте зависимости в шаблоне."),
+                            Lang.t("Server run blocked", "Запуск сервера заблокирован"));
                 } catch (ServerRunner.Unavailable e) {
                     // Any failure falls back to the ordinary run, and the report says so: a mod that never ran is not clean.
                     server = ScanReport.ServerMode.fallback(
@@ -201,7 +216,7 @@ public final class Scan {
             run = run.observed(RunEvidence.collect(target, run, result.findings(), modClasses));
         }
         return ReportBuilder.build(info, staticFindings, run, dynamicFindings,
-                signature != null ? null : unverifiedMod(target, options, server, staticFindings, run.workDir()), Libraries.DEFAULT, modClasses);
+                signature != null ? null : skippedMod != null ? skippedMod : unverifiedMod(target, options, server, staticFindings, run.workDir()), Libraries.DEFAULT, modClasses);
     }
 
     /**
@@ -260,7 +275,7 @@ public final class Scan {
         return ModLoaderDetector.describe(target).map(ScanReport.UnverifiedMod::of).orElse(null);
     }
 
-    private static String digest(Path file, String algorithm) throws IOException {
+    static String digest(Path file, String algorithm) throws IOException {
         MessageDigest digest;
         try {
             digest = MessageDigest.getInstance(algorithm);

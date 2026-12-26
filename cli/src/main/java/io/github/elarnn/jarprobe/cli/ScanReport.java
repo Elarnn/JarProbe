@@ -233,9 +233,9 @@ public record ScanReport(
         }
 
         public static String vmReminder() {
-            return Lang.t("The mod code really ran on this machine with the user's rights: make such checks in a "
+            return Lang.t("The server ran on this machine with the user's rights: make such checks in a "
                             + "virtual machine.",
-                    "Код мода реально выполнялся на этой машине с правами пользователя: такие проверки делайте в "
+                    "Сервер запускался на этой машине с правами пользователя: такие проверки делайте в "
                             + "виртуальной машине.");
         }
 
@@ -274,8 +274,8 @@ public record ScanReport(
             return Lang.t("The " + server + " server ran from a copy of the template ",
                     "Сервер " + server + " запускался из копии шаблона ") + template
                     + (java == null ? "" : Lang.t(" on ", " на ") + java) + (ready
-                    ? Lang.t(": the server got ready, the mods are loaded. ",
-                            ": сервер дошёл до готовности, моды загружены. ")
+                    ? Lang.t(": the server got ready. This alone does not confirm the mod ran. ",
+                            ": сервер готов. Это само по себе не подтверждает запуск мода. ")
                     : Lang.t(": the server did NOT get ready, the mod may never have loaded (see the server output "
                                     + "below and output.log). ",
                             ": сервер НЕ дошёл до готовности, мод мог так и не загрузиться (смотрите вывод сервера "
