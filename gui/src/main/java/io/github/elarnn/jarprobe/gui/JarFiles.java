@@ -20,6 +20,11 @@ final class JarFiles {
     private JarFiles() {
     }
 
+    static List<Path> inputs(List<File> files) {
+        return files.stream().filter(f -> f.isDirectory() || (f.isFile()
+                && f.getName().toLowerCase(Locale.ROOT).endsWith(".jar"))).map(File::toPath).toList();
+    }
+
     /** The first regular file with the .jar extension (any case); folders and other files are skipped. */
     static Optional<Path> pick(List<File> files) {
         return files.stream()

@@ -9,6 +9,8 @@
 package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.HtmlReport;
+import io.github.elarnn.jarprobe.cli.BatchScan;
+import java.util.List;
 import io.github.elarnn.jarprobe.cli.JsonReport;
 import io.github.elarnn.jarprobe.cli.Scan;
 import io.github.elarnn.jarprobe.cli.ScanReport;
@@ -77,7 +79,8 @@ public final class JarProbeApp extends Application {
 
     private Stage stage;
     private HomeView home;
-    private ScanTask running;
+    private Task<?> running;
+    private BatchView batch;
     private Thread runningThread;
     /** The official lists are being asked before the scan; a second click must not start another question. */
     private boolean planning;
@@ -91,10 +94,13 @@ public final class JarProbeApp extends Application {
         Fonts.load();
         Settings.language(Settings.file()).ifPresent(Lang::set);
         stage = primaryStage;
-        home = new HomeView(this::startScan);
+        home = new HomeView(this::startScan,this::startBatch);
         relabel();
 
-        newScan.setOnAction(e -> showHome());
+        newScan.setOnAction(e -> {
+            if (batch == null) showHome();
+            else { report = null; show(batch,false); }
+        });
         export.setOnAction(e -> exportHtml());
         exportJson.setOnAction(e -> exportJson());
         for (Button button : new Button[] {newScan, exportJson, export}) {
@@ -192,7 +198,7 @@ public final class JarProbeApp extends Application {
                 .filter(toggle -> toggle.getUserData() == lang)
                 .findFirst()
                 .ifPresent(toggle -> toggle.setSelected(true));
-        home = new HomeView(this::startScan);
+        home = new HomeView(this::startScan,this::startBatch);
         relabel();
         showHome();
         try {
@@ -221,8 +227,48 @@ public final class JarProbeApp extends Application {
     }
 
     private void showHome() {
+        batch = null;
+        newScan.setText(Lang.t("New check","Новая проверка"));
         report = null;
         show(home, false);
+    }
+
+    void startBatch(List<Path> inputs) {
+        boolean modrinth = home.options().modrinth();
+        Task<List<BatchScan.Row>> task = new Task<>() {
+            @Override protected List<BatchScan.Row> call() throws Exception {
+                return BatchScan.run(inputs,modrinth,(count,total)->{
+                    updateProgress(count,total);
+                    updateMessage(count+" / "+total);
+                });
+            }
+        };
+        var bar = new javafx.scene.control.ProgressBar();
+        bar.setMaxWidth(Double.MAX_VALUE);
+        bar.progressProperty().bind(task.progressProperty());
+        var count = Ui.label("","option-title");
+        count.textProperty().bind(task.messageProperty());
+        var cancel = Ui.button(Lang.t("Cancel","Отмена"),Icon.X,false);
+        cancel.setOnAction(e -> task.cancel(true));
+        var panel = new VBox(16,Ui.label(Lang.t("Batch · static only","Пакетная проверка · только статика"),"title-lg"),
+                count,bar,cancel);
+        panel.getStyleClass().add("card");
+        panel.setMaxSize(620,Region.USE_PREF_SIZE);
+        task.setOnSucceeded(e -> {
+            finished();
+            batch = new BatchView(task.getValue(),row -> {
+                newScan.setText(Lang.t("To results","К списку"));
+                showReport(row.report(),Path.of(row.file()),new Scan.Options(Scan.DEFAULT_TIMEOUT,true,null).withModrinth(modrinth));
+            },this::showHome);
+            show(batch,false);
+        });
+        task.setOnCancelled(e -> { finished(); showHome(); });
+        task.setOnFailed(e -> { finished(); showError(inputs.getFirst(),task.getException()); });
+        running = task;
+        runningThread = new Thread(task,"jarprobe-batch");
+        runningThread.setDaemon(true);
+        show(new StackPane(panel),false);
+        runningThread.start();
     }
 
     void startScan(Path jar) {
@@ -387,7 +433,7 @@ public final class JarProbeApp extends Application {
         VBox card = new VBox(16,
                 Ui.iconTile(Icon.SHIELD_X, 64, 32, "error-icon"),
                 Ui.label(Lang.t("Could not check the file", "Не удалось проверить файл"), "title-lg"),
-                Ui.label(jar.getFileName().toString(), "file-name"),
+                Ui.label(jar.getFileName()==null ? jar.toString() : jar.getFileName().toString(), "file-name"),
                 Ui.wrapped(message, "error-text"),
                 back);
         card.getStyleClass().addAll("card", "error-card");

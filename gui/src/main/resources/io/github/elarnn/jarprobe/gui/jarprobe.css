@@ -448,3 +448,11 @@
     -fx-font-size: 13.5px;
     -fx-padding: 6 10 6 10;
 }
+
+.batch-table { -fx-background-color: -mc-ink, -mc-parch-light; -fx-background-insets: 0, 2; -fx-padding: 2; }
+.batch-table .column-header, .batch-table .filler { -fx-background-color: -mc-wood-dark; -fx-pref-height: 38; }
+.batch-table .column-header .label { -fx-alignment: center-left; -fx-padding: 0 8; -fx-text-fill: -mc-cream; }
+.batch-table .table-row-cell { -fx-background-color: -mc-parch-light; }
+.batch-table .table-row-cell:odd { -fx-background-color: -mc-parch; }
+.batch-table .table-row-cell:filled:selected { -fx-background-color: #b7cf8e; }
+.batch-table .table-cell { -fx-alignment: center-left; -fx-padding: 0 8; -fx-text-fill: -mc-text; -fx-border-color: transparent; }

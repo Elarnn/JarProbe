@@ -1,0 +1,109 @@
+/*
+ * Copyright (c) 2026 Elarnn
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+
+package io.github.elarnn.jarprobe.gui;
+
+import io.github.elarnn.jarprobe.cli.BatchScan;
+import io.github.elarnn.jarprobe.cli.BatchScan.Row;
+import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.geometry.Pos;
+import javafx.scene.control.*;
+import javafx.scene.input.KeyCode;
+import javafx.scene.layout.*;
+import javafx.stage.FileChooser;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import static io.github.elarnn.jarprobe.core.Lang.t;
+
+final class BatchView extends VBox {
+    private final TableView<Row> table = new TableView<>();
+
+    BatchView(List<Row> rows, Consumer<Row> open, Runnable home) {
+        super(14);
+        getStyleClass().add("progress-screen");
+        long high = rows.stream().filter(r -> r.points()>=60).count();
+        long errors = rows.stream().filter(r -> r.error()!=null).count();
+        var summary = Ui.label(t("Static scan · ","Статическая проверка · ")+rows.size()
+                +t("    High risk or above · ","    Высокий риск и выше · ")+high
+                +t("    Errors · ","    Ошибки · ")+errors,"option-title");
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        table.getStyleClass().add("batch-table");
+        table.setFixedCellSize(42);
+        var score = column(t("Score","Баллы"),95,Row::points);
+        score.setCellFactory(col -> new TableCell<>() {
+            @Override protected void updateItem(Integer n,boolean empty) {
+                super.updateItem(n,empty);
+                setText(empty || n==null ? null : n<0 ? "—" : n.toString());
+                setStyle(empty || n==null ? "" : "-fx-font-weight:bold; -fx-text-fill:"+
+                        (n<0 || n>=85 ? "#981828" : n>=35 ? "#954407" : "#334925")+";");
+            }
+        });
+        column(t("File","Файл"),290,r->Path.of(r.file()).getFileName()==null ? r.file() : Path.of(r.file()).getFileName().toString());
+        column(t("Risk","Риск"),160,row -> row.report()==null ? t("Error","Ошибка") :
+                switch (row.report().assessment().score().band()) {
+                    case SAFE -> t("No signals","Нет признаков");
+                    case LOW_RISK -> t("Low risk","Низкий риск");
+                    case SUSPICIOUS -> t("Suspicious","Подозрительно");
+                    case HIGH_RISK -> t("High risk","Высокий риск");
+                    case MALICIOUS -> t("Malicious","Вредоносный");
+                });
+        column(t("Family / method","Семейство / метод"),235,Row::family);
+        table.getItems().setAll(rows);
+        score.setSortType(TableColumn.SortType.DESCENDING);
+        table.getSortOrder().add(score);
+        var detail = Ui.wrapped("","note-text");
+        var inspect = Ui.button(t("Open report","Открыть отчёт"),Icon.FILE_TEXT,true);
+        var back = Ui.button(t("New check","Новая проверка"),Icon.REFRESH,false);
+        var save = Ui.button(t("Export JSON","Экспорт JSON"),Icon.DOWNLOAD,false);
+        back.setOnAction(e -> home.run());
+        inspect.setOnAction(e -> {
+            Row row = table.getSelectionModel().getSelectedItem();
+            if (row!=null && row.report()!=null) open.accept(row);
+        });
+        table.getSelectionModel().selectedItemProperty().addListener((o,old,row) -> {
+            inspect.setDisable(row==null || row.report()==null);
+            detail.setText(row==null ? "" : row.file()+(row.error()==null ? "" : " · "+row.error()));
+        });
+        table.setRowFactory(t -> {
+            var row = new TableRow<Row>();
+            row.setOnMouseClicked(e -> { if (!row.isEmpty() && e.getClickCount()==2) inspect.fire(); });
+            return row;
+        });
+        table.setOnKeyPressed(e -> { if (e.getCode()==KeyCode.ENTER) inspect.fire(); });
+        save.setOnAction(e -> {
+            var picker = new FileChooser();
+            picker.setInitialFileName("jarprobe-batch.json");
+            picker.getExtensionFilters().add(new FileChooser.ExtensionFilter("JSON","*.json"));
+            var output = picker.showSaveDialog(getScene().getWindow());
+            if (output==null) return;
+            try {
+                BatchScan.write(rows,output.toPath());
+                detail.setText(t("Saved · ","Сохранено · ")+output);
+            } catch (IOException ex) { detail.setText(ex.getMessage()); }
+        });
+        table.getSelectionModel().selectFirst();
+        var actions = new HBox(10,back,Ui.hSpacer(),save,inspect);
+        actions.setAlignment(Pos.CENTER_LEFT);
+        var card = new VBox(14,summary,table,detail,actions);
+        card.getStyleClass().add("card");
+        VBox.setVgrow(table,Priority.ALWAYS);
+        VBox.setVgrow(card,Priority.ALWAYS);
+        getChildren().addAll(Ui.label(t("Folder results","Результаты проверки"),"title-xl"),card);
+    }
+
+    private <T> TableColumn<Row,T> column(String title,int width,Function<Row,T> value) {
+        var col = new TableColumn<Row,T>(title);
+        col.setPrefWidth(width);
+        col.setCellValueFactory(x -> new ReadOnlyObjectWrapper<>(value.apply(x.getValue())));
+        table.getColumns().add(col);
+        return col;
+    }
+}

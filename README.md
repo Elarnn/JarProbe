@@ -157,6 +157,25 @@ samples. Other rules use indicators from the reports above and the
 [Fractureiser investigation](https://github.com/trigram-mrp/fractureiser/blob/main/docs/tech.md).
 Profiles do not prove execution, prevent a run or replace exact SHA-256 identification.
 
+## Folder scans
+
+Drop a folder or multiple JARs into the window, or use the folder chooser. A batch always
+uses static analysis, even when the single-file mode would start a process. Select a row
+and press Enter or double-click to open the report. Return to the same table with the back
+button. The JSON export on the results screen saves every row, including errors.
+
+    java -jar scanner.jar batch mods --json batch.json
+
+The CLI walks subdirectories without following symbolic links and skips duplicate normalized
+paths. Add --modrinth for the optional hash check. Scores are sorted highest first. A failed
+archive has an error instead of a score, and the CLI returns 2 if any file failed.
+
+The identification section separates the SHA-256 label and source, tentative family profiles,
+threat indicators and run status. In JSON this is the identification field. Static checks
+include up to two layers of hex/Base64, prefixed class data near the beginning of a resource,
+and network bytes reaching a class definition within a method. Native Mach-O binaries are
+identified but their native instructions are outside the scanner’s coverage.
+
 ## Risk scores
 
 The GUI, text and HTML reports show a five-band score. JSON keeps the compatible four-state

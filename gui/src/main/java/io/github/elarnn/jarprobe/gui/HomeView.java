@@ -57,6 +57,10 @@ final class HomeView extends ScrollPane {
     private final TextField template = new TextField();
 
     HomeView(Consumer<Path> onJar) {
+        this(onJar, ignored -> {});
+    }
+
+    HomeView(Consumer<Path> onJar, Consumer<java.util.List<Path>> onBatch) {
         getStyleClass().add("home");
 
         Label title = Ui.label(Lang.t("Check a jar before installing it", "Проверьте jar до установки"), "title-xl");
@@ -70,7 +74,7 @@ final class HomeView extends ScrollPane {
 
         // The warning stands over the run settings and is said once: it goes away with the run.
         settingsCard = networkCard();
-        VBox column = new VBox(20, hero, new DropZone(onJar), optionsCard(), warning(), modeCard(), hideVmCard());
+        VBox column = new VBox(20, hero, new DropZone(onJar,onBatch), optionsCard(), warning(), modeCard(), hideVmCard());
         column.setAlignment(Pos.TOP_CENTER);
         column.setMaxWidth(760);
         // Wrapped labels show "..." when the column is squeezed below its preferred height; scroll instead.

@@ -296,6 +296,21 @@ class WindowFlowTest {
     }
 
     @Test
+    void folderToReportAndBack() throws Exception {
+        fx(() -> { app.startBatch(List.of(SAMPLES_DIR)); return null; });
+        await(() -> lookup(".batch-table").isPresent(),30);
+        pause(300);
+        shot("7-batch",scene());
+        fx(() -> { button("Открыть отчёт").fire(); return null; });
+        await(() -> lookup(".report").isPresent(),10);
+        assertTrue(buttonVisible("К списку"));
+        fx(() -> { button("К списку").fire(); return null; });
+        assertTrue(find(".batch-table").isPresent());
+        fx(() -> { button("Новая проверка").fire(); return null; });
+        assertTrue(find(".drop-zone").isPresent());
+    }
+
+    @Test
     void networkSettingsOpenWithoutChangingHomeLayout() throws Exception {
         var window = fx(() -> {
             button("Сигнатуры · Modrinth").fire();

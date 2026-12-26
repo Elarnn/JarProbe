@@ -23,6 +23,7 @@ public final class Main {
     private static String usage() {
         return Lang.t("""
                 Usage:
+                  java -jar scanner.jar batch <folder> [--modrinth] [--json <file>]
                   java -jar scanner.jar update-signatures
                   java -jar scanner.jar scan <file.jar> [--timeout <seconds>] [--json <file>] [--html <file>] [--static-only]
                        [--hide-vm] [--server] [--server-templates <folder>] [--server-template <folder>]
@@ -55,6 +56,7 @@ public final class Main {
                   --lang en|ru        the language of the messages and the report (English by default)
                 """, """
                 Использование:
+                  java -jar scanner.jar batch <folder> [--modrinth] [--json <file>]
                   java -jar scanner.jar update-signatures
                   java -jar scanner.jar scan <файл.jar> [--timeout <секунд>] [--json <файл>] [--html <файл>] [--static-only]
                        [--hide-vm] [--server] [--server-templates <папка>] [--server-template <папка>]
@@ -171,6 +173,34 @@ public final class Main {
                 if (ex instanceof InterruptedException) Thread.currentThread().interrupt();
                 print(err,Lang.t("Update failed · ","Ошибка обновления · ")+ex.getMessage()+System.lineSeparator());
                 return 2;
+            }
+        }
+        if (args.length>=2 && args[0].equals("batch")) {
+            try {
+                boolean check = false;
+                Path output = null;
+                for (int i=2;i<args.length;i++) {
+                    switch (args[i]) {
+                        case "--json" -> output = Path.of(value(args,++i));
+                        case "--modrinth" -> check = true;
+                        case "--lang" -> i++;
+                        default -> throw new IllegalArgumentException(args[i]);
+                    }
+                }
+                var rows = BatchScan.run(java.util.List.of(Path.of(args[1])),check,(i,n)->{});
+                for (var row : rows) {
+                    String result = row.error()!=null ? "ERROR "+row.error()
+                            : row.points()+"/100 "+row.band()+" "+row.family();
+                    print(out,result+"  "+row.file()+System.lineSeparator());
+                }
+                if (output!=null) BatchScan.write(rows,output);
+                return rows.stream().anyMatch(row -> row.error()!=null) ? 2 : 0;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return 2;
+            } catch (IOException | IllegalArgumentException e) {
+                print(err,e.getMessage()+System.lineSeparator());
+                return e instanceof IOException ? 2 : 1;
             }
         }
         if (args.length < 2 || !args[0].equals("scan")) {
