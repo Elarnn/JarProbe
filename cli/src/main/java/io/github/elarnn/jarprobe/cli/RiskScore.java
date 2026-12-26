@@ -68,6 +68,7 @@ public record RiskScore(int points, Band band) {
         if (f.source() != Source.STATIC) return base(f.risk());
         if ("KNOWN_HASH".equals(evidence(f,"hypothesis="))) return 100;
         if ("SECRET_SEND".equals(evidence(f,"chain="))) return 98;
+        if ("NETWORK_CLASS".equals(evidence(f,"chain="))) return 82;
         if ("DOWNLOAD_EXEC".equals(evidence(f,"chain="))) return 88;
         if (f.risk() == RiskLevel.CRITICAL) return 90;
         String hypothesis = evidence(f,"hypothesis=");

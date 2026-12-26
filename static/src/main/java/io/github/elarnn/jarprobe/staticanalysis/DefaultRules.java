@@ -10,6 +10,7 @@ package io.github.elarnn.jarprobe.staticanalysis;
 
 import io.github.elarnn.jarprobe.staticanalysis.rules.AnalysisEvasionRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.FlowRule;
+import io.github.elarnn.jarprobe.staticanalysis.rules.HiddenContentRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.ModIntegrityRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.Base64BlobRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.BlockchainDropRule;
@@ -46,6 +47,7 @@ public final class DefaultRules {
                 new FlowRule(),
                 new ModIntegrityRule(),
                 new Base64BlobRule(),
+                new HiddenContentRule(),
                 new StagedPayloadRule(),
                 new BlockchainDropRule(),
                 new LocalServerSocketRule(),

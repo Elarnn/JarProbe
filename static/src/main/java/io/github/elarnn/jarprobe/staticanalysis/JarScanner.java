@@ -148,7 +148,12 @@ public final class JarScanner {
         }
 
         boolean classExtension = name.endsWith(".class");
-        if (classExtension || startsWith(content, CLASS_MAGIC)) {
+        if (!classExtension && startsWith(content, CLASS_MAGIC) && universalMachO(content)) {
+            findings.add(diagnostic(RiskLevel.LOW, location,
+                    Lang.t("Universal Mach-O binary, native code not analyzed",
+                            "Универсальная библиотека Mach-O, нативный код не анализировался"),
+                    List.of("format=mach-o","coverage=NATIVE")));
+        } else if (classExtension || startsWith(content, CLASS_MAGIC)) {
             if (!classExtension && !knownDebugProbes(name, content)) {
                 findings.add(diagnostic(RiskLevel.HIGH, location,
                         Lang.t("Class bytecode is hidden in a file without the .class extension",
@@ -228,6 +233,23 @@ public final class JarScanner {
     private static boolean isUnsupportedVersion(RuntimeException error) {
         return error instanceof IllegalArgumentException && error.getMessage() != null
                 && error.getMessage().contains("Unsupported class file major version");
+    }
+
+    // Fat Mach-O and JVM class files share CAFEBABE. Validate every slice, not the filename.
+    private static boolean universalMachO(byte[] content) {
+        if (content.length < 28) return false;
+        ByteBuffer b = ByteBuffer.wrap(content);
+        int count = b.getInt(4);
+        if (count < 1 || count > 32 || 8 + count * 20 > content.length) return false;
+        for (int i = 0; i < count; i++) {
+            int offset = b.getInt(16 + i * 20);
+            int size = b.getInt(20 + i * 20);
+            if (size < 28 || offset < 8 + count * 20 || offset > content.length - size) return false;
+            int magic = b.getInt(offset);
+            if (magic != 0xfeedface && magic != 0xfeedfacf && magic != 0xcefaedfe && magic != 0xcffaedfe)
+                return false;
+        }
+        return true;
     }
 
     private static boolean startsWith(byte[] content, byte[] magic) {

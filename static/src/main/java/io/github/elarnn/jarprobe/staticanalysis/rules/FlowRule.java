@@ -18,7 +18,7 @@ import java.util.*;
 
 /** Intra-method producer graph. No class loading, even for reference type merges. */
 public final class FlowRule implements StaticRule {
-    private static final Set<String> SINK = Set.of("send","sendAsync","write","exec","start");
+    private static final Set<String> SINK = Set.of("send","sendAsync","write","exec","start","defineClass","defineHiddenClass");
     private static final Set<String> READ = Set.of("readAllBytes", "readString", "readAllLines");
     private static String api(MethodInsnNode m) { return m.owner + "." + m.name; }
 
@@ -72,6 +72,19 @@ public final class FlowRule implements StaticRule {
             }
             if (frames[i] == null || !(m.instructions.get(i) instanceof MethodInsnNode call)) continue;
             String name = api(call);
+            if ((call.name.equals("defineClass") || call.name.equals("defineHiddenClass"))
+                    && (call.desc.endsWith(")Ljava/lang/Class;") || call.desc.endsWith(")Ljava/lang/invoke/MethodHandles$Lookup;"))) {
+                Type[] args = Type.getArgumentTypes(call.desc);
+                for (int index=0; index<args.length; index++) {
+                    if (args[index].getDescriptor().equals("[B") && graph.depends(graph.arg(call,index),graph::remoteBytes)) {
+                        out.add(Findings.inClass(Category.CLASS_LOADING,RiskLevel.HIGH,entry,m,
+                                Lang.t("Network bytes supplied to a class definition API",
+                                        "Байты из сети передаются в API определения класса"),
+                                List.of("chain=NETWORK_CLASS","hypothesis=DOWNLOADER")));
+                        break;
+                    }
+                }
+            }
             if (name.equals("java/nio/file/Files.copy") && call.desc.startsWith("(Ljava/io/InputStream;Ljava/nio/file/Path;")
                     && graph.depends(graph.arg(call,0), Graph::networkStream)) {
                 var path = graph.arg(call,1);
@@ -115,6 +128,10 @@ public final class FlowRule implements StaticRule {
             return i instanceof MethodInsnNode a && Set.of("java/net/URL.openStream","java/net/URLConnection.getInputStream",
                     "java/net/HttpURLConnection.getInputStream","java/net/Socket.getInputStream").contains(api(a));
         }
+        boolean remoteBytes(AbstractInsnNode x) {
+            return x instanceof MethodInsnNode a && api(a).equals("java/io/InputStream.readAllBytes")
+                    && depends(receiver(a), Graph::networkStream);
+        }
         static boolean webhook(AbstractInsnNode i) {
             return i instanceof LdcInsnNode x && x.cst instanceof String text && text.contains("/api/webhooks/");
         }
@@ -154,6 +171,9 @@ public final class FlowRule implements StaticRule {
                         && Set.of("get","of","resolve","toString","getBytes","ofString","ofByteArray","POST","PUT",
                         "header","setHeader","timeout","build","newBuilder","uri","create","encode","encodeToString","requireNonNull","concat","valueOf").contains(a.name)) {
                     count = Type.getArgumentCount(a.desc) + (a.getOpcode() == Opcodes.INVOKESTATIC ? 0 : 1);
+                } else if (x instanceof MethodInsnNode decoder && api(decoder).equals("java/util/Base64$Decoder.decode")
+                        && decoder.desc.equals("([B)[B")) {
+                    count = 1;
                 } else if (x instanceof InvokeDynamicInsnNode d && d.bsm.getOwner().equals("java/lang/invoke/StringConcatFactory")) {
                     count = Type.getArgumentCount(d.desc);
                 } else if (x.getOpcode() == Opcodes.CHECKCAST) count = 1;

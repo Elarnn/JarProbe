@@ -47,6 +47,25 @@ class FlowRuleTest {
         call(INVOKEVIRTUAL,"java/io/OutputStream","write","([B)V");
         code.add(new InsnNode(RETURN));
     }
+    private void remoteClass(boolean replace) {
+        code.add(new InsnNode(ACONST_NULL));
+        call(INVOKEVIRTUAL,"java/net/URL","openStream","()Ljava/io/InputStream;");
+        call(INVOKEVIRTUAL,"java/io/InputStream","readAllBytes","()[B");
+        code.add(new VarInsnNode(ASTORE,0));
+        code.add(new InsnNode(ACONST_NULL));
+        if (replace) code.add(new InsnNode(ACONST_NULL)); else code.add(new VarInsnNode(ALOAD,0));
+        call(INVOKEVIRTUAL,"java/lang/invoke/MethodHandles$Lookup","defineClass","([B)Ljava/lang/Class;");
+        code.add(new InsnNode(POP));
+        code.add(new InsnNode(RETURN));
+    }
+    @Test void remoteClassBytes() {
+        remoteClass(false);
+        assertTrue(new FlowRule().checkClass(entry).getFirst().evidence().contains("chain=NETWORK_CLASS"));
+    }
+    @Test void independentClassBytes() {
+        remoteClass(true);
+        assertTrue(new FlowRule().checkClass(entry).isEmpty());
+    }
     @Test void linkedSecret() {
         send("launcher_accounts.json",false,false);
         assertTrue(new FlowRule().checkClass(entry).getFirst().evidence().contains("chain=SECRET_SEND"));
