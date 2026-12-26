@@ -29,7 +29,8 @@ class ReportBuilderTest {
     @Test
     void confirmationRaisesRiskOneLevel() {
         ScanReport report = build(
-                List.of(finding(Source.STATIC, Category.NETWORK, RiskLevel.MEDIUM, "a.Mod", "send")),
+                List.of(new Finding(Source.STATIC, Category.NETWORK, RiskLevel.MEDIUM, "a.Mod", "send",
+                        "socket", List.of("api=java.net.Socket.connect"))),
                 List.of(finding(Source.DYNAMIC, Category.NETWORK, RiskLevel.MEDIUM, "a.Mod", "send")));
 
         assertEquals(1, report.confirmed().size());
@@ -50,13 +51,14 @@ class ReportBuilderTest {
     }
 
     @Test
-    void sameMethodDifferentBehaviourIsLinkedButNotRaised() {
+    void sameMethodDifferentBehaviourIsNotConfirmation() {
         ScanReport report = build(
                 List.of(finding(Source.STATIC, Category.NETWORK, RiskLevel.LOW, "a.Mod", "init")),
                 List.of(finding(Source.DYNAMIC, Category.FILE, RiskLevel.LOW, "a.Mod", "init")));
 
-        assertEquals(1, report.confirmed().size());
-        assertEquals(RiskLevel.LOW, report.confirmed().get(0).risk());
+        assertTrue(report.confirmed().isEmpty());
+        assertEquals(1, report.staticOnly().size());
+        assertEquals(1, report.dynamicOnly().size());
         assertEquals(Verdict.CLEAN, report.verdict());
     }
 
@@ -79,13 +81,50 @@ class ReportBuilderTest {
     }
 
     @Test
-    void sensitiveDataWithExfiltrationChannelIsDangerousWithoutRun() {
+    void unrelatedStaticFindingsAreNotProofOfTheft() {
         ScanReport report = build(List.of(
                 finding(Source.STATIC, Category.FILE, RiskLevel.HIGH, "a.Grabber", "collect"),
                 finding(Source.STATIC, Category.NETWORK, RiskLevel.HIGH, "a.Sender", "send")), List.of());
 
-        assertEquals(Verdict.DANGEROUS, report.verdict());
-        assertTrue(report.reasons().get(0).contains("стилера"), report.reasons().toString());
+        assertEquals(Verdict.SUSPICIOUS, report.verdict());
+    }
+
+    @Test
+    void unrelatedReadsAndLocalConnectionsCannotConfirmAPath() {
+        Finding path = new Finding(Source.STATIC, Category.FILE, RiskLevel.HIGH, "Mod", "init", "literal",
+                List.of("string=launcher_profiles.json", "pattern=launcher"));
+        Finding read = new Finding(Source.DYNAMIC, Category.FILE, RiskLevel.LOW, "Mod", "init", "read",
+                List.of("event=FILE_READ", "path=config/options.json"));
+        Finding socket = new Finding(Source.DYNAMIC, Category.NETWORK, RiskLevel.MEDIUM, "Mod", "rpc", "rpc",
+                List.of("event=NETWORK_CONNECT", "host=localhost"));
+        ScanReport report = build(List.of(path), List.of(read, socket));
+        assertEquals(Verdict.REVIEW, report.verdict());
+        assertTrue(report.confirmed().isEmpty());
+    }
+
+    @Test
+    void sensitiveReadIsVisibleEvenWithoutAStaticString() {
+        Finding read = new Finding(Source.DYNAMIC, Category.FILE, RiskLevel.LOW, "Mod", "init", "read",
+                List.of("event=FILE_READ_WRITE", "path=C:\\test\\launcher_accounts.json"));
+        assertEquals(Verdict.SUSPICIOUS, build(List.of(), List.of(read)).verdict());
+        Finding write = new Finding(Source.DYNAMIC, Category.FILE, RiskLevel.LOW, "Mod", "init", "write",
+                List.of("event=FILE_WRITE", "path=C:\\test\\launcher_accounts.json"));
+        assertEquals(Verdict.CLEAN, build(List.of(), List.of(write)).verdict());
+    }
+
+    @Test
+    void socketCannotProveWebhookAndIpcIsNotAnExternalConnection() {
+        Finding webhook = new Finding(Source.STATIC, Category.NETWORK, RiskLevel.HIGH, "Mod", "init",
+                "webhook", List.of("string=https://example.invalid/webhook"));
+        for (String endpoint : List.of("host=localhost", "host=example.org")) {
+            Finding connect = new Finding(Source.DYNAMIC, Category.NETWORK, RiskLevel.MEDIUM, "Mod", "init",
+                    "socket", List.of("event=NETWORK_CONNECT", endpoint));
+            assertEquals(Verdict.SUSPICIOUS, build(List.of(webhook), List.of(connect)).verdict());
+        }
+        Finding ipc = new Finding(Source.DYNAMIC, Category.NETWORK, RiskLevel.MEDIUM, "Mod", "init", "IPC",
+                List.of("event=NETWORK_CONNECT", "host=C:\\Temp\\socket", "port=-1"));
+        assertEquals(Verdict.CLEAN, build(List.of(), List.of(ipc)).verdict());
+        assertTrue(!RiskTuning.local("localhost.example.org") && !RiskTuning.local("10.example.org"));
     }
 
     @Test

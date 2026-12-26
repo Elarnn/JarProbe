@@ -50,9 +50,15 @@ public final class HtmlReport {
         unverified(html, report.unverified());
         bloat(html, report.bloat());
         runInfo(html, report.run());
+        for (var note : report.assessment().notes(report.run())) {
+            html.append("<section><strong>").append(escape(note.heading()))
+                    .append("</strong><p>").append(escape(note.body())).append("</p></section>\n");
+        }
         correlations(html, report.confirmed());
         timeline(html, ReportSections.timelineByProcess(report));
-        staticFindings(html, ReportSections.staticFindings(report));
+        List<Finding> statics = ReportSections.staticFindings(report);
+        List<Finding> visible = report.assessment().visible(statics);
+        if (!visible.isEmpty() || statics.isEmpty()) staticFindings(html, visible);
         libraries(html, report.libraries());
         serverActivity(html, report.serverActivity());
         metadata(html, report.metadata());
@@ -64,7 +70,7 @@ public final class HtmlReport {
 
     private static void verdict(StringBuilder html, ScanReport report, String fileName) {
         html.append("<header class=\"verdict ").append(report.verdict().name().toLowerCase(Locale.ROOT)).append("\">\n");
-        html.append("<div class=\"vlabel\">").append(escape(report.verdict().title().toUpperCase(Locale.ROOT)))
+        html.append("<div class=\"vlabel\">").append(escape(report.verdict().title().toUpperCase(Locale.ROOT) + " · " + report.assessment().score().points() + "/100 · " + report.assessment().score().band()))
                 .append("</div>\n");
         html.append("<h1>").append(escape(fileName)).append("</h1>\n");
         html.append("<div class=\"meta\">SHA-256: ").append(escape(report.target().sha256()))

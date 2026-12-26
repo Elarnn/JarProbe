@@ -77,6 +77,8 @@ public final class Base64BlobRule implements StaticRule {
         List<String> evidence = new ArrayList<>();
         evidence.add("length=" + constant.value().length());
         evidence.add("decodedBytes=" + decoded.length);
+        if (constant.value().matches("(?i)[a-f0-9]{64}|[a-fA-F0-9]{96}|[a-fA-F0-9]{128}"))
+            evidence.add("encoding=hexDigest");
         evidence.add("content=" + content);
         if (text != null) {
             evidence.add("preview=" + text.substring(0, Math.min(PREVIEW_LENGTH, text.length())));

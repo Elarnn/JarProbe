@@ -21,6 +21,7 @@ import io.github.elarnn.jarprobe.core.Source;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,13 +32,8 @@ import java.util.stream.Stream;
 /**
  * Correlates static and dynamic findings by class and method and produces the verdict.
  *
- * A static finding is confirmed if the run showed behavior of the same category in the same method
- * (for obfuscation signs - class loading or reflection). Confirmation raises the risk one step:
- * the dangerous capability in the code is not just present but actually fires.
- *
- * Verdict: CRITICAL or "sensitive data + exfiltration channel" - dangerous, HIGH - suspicious,
- * MEDIUM - something to check, otherwise no threats found. For a mod that java -jar did not run,
- * "no threats found" is replaced by "something to check": an empty run proves nothing.
+ * Only compatible observations confirm capabilities. A connection is not proof of data transfer.
+ * A mod that could not be verified receives at least REVIEW.
  */
 final class ReportBuilder {
 
@@ -64,7 +60,8 @@ final class ReportBuilder {
     private record MethodKey(String className, String methodName) {
     }
 
-    private record Reason(RiskLevel risk, String text) {
+    private record Reason(RiskLevel risk, String text, int priority) {
+        Reason(RiskLevel risk, String text) { this(risk, text, 0); }
     }
 
     private ReportBuilder() {
@@ -149,12 +146,26 @@ final class ReportBuilder {
 
         List<MethodCorrelation> confirmed = new ArrayList<>();
         staticByMethod.forEach((key, statics) -> {
-            List<Finding> dynamics = dynamicByMethod.get(key);
-            if (dynamics == null) {
-                staticOnly.addAll(statics);
-            } else {
+            List<Finding> dynamics = dynamicByMethod.getOrDefault(key, List.of());
+            List<Finding> matched = new ArrayList<>();
+            Set<Finding> used = new HashSet<>();
+            for (Finding finding : statics) {
+                boolean paired = false;
+                for (Finding event : dynamics) {
+                    if (confirms(finding, event)) {
+                        paired = true;
+                        used.add(event);
+                    }
+                }
+                (paired ? matched : staticOnly).add(finding);
+            }
+            List<Finding> events = new ArrayList<>();
+            for (Finding event : dynamics) {
+                (used.contains(event) ? events : dynamicOnly).add(event);
+            }
+            if (!matched.isEmpty()) {
                 confirmed.add(new MethodCorrelation(key.className(), key.methodName(),
-                        correlatedRisk(statics, dynamics), List.copyOf(statics), List.copyOf(dynamics)));
+                        correlatedRisk(matched, events), List.copyOf(matched), List.copyOf(events)));
             }
         });
         confirmed.sort(Comparator.comparing(MethodCorrelation::risk, BY_RISK_DESC));
@@ -162,15 +173,12 @@ final class ReportBuilder {
         dynamicOnly.sort(BY_RISK_THEN_KEY);
 
         List<Finding> all = Stream.concat(tunedStatic.stream(), tunedDynamic.stream()).toList();
-        boolean stealer = looksLikeStealer(all);
         // The verdict is computed before the noise is collapsed: grouping changes the view, not the result.
-        Verdict verdict = verdict(confirmed, staticOnly, dynamicOnly, stealer);
-        if (unverified != null && verdict == Verdict.CLEAN) {
-            verdict = Verdict.REVIEW;
-        }
+        var assessment = Assessment.of(run, unverified, confirmed, staticOnly, dynamicOnly);
+        Verdict verdict = assessment.score().verdict();
         List<LibraryGroup> groups = collapseLibraryNoise(staticOnly, libraries);
-        return new ScanReport(target, verdict, reasons(confirmed, staticOnly, dynamicOnly, stealer, unverified, run), run,
-                confirmed, staticOnly, dynamicOnly, metadata, totals(all), unverified, groups, bloat, serverActivity);
+        return new ScanReport(target, verdict, reasons(confirmed, staticOnly, dynamicOnly, unverified, run), run,
+                confirmed, staticOnly, dynamicOnly, metadata, totals(all), unverified, groups, bloat, serverActivity, assessment);
     }
 
     /**
@@ -229,14 +237,47 @@ final class ReportBuilder {
             risk = max(risk, dynamic.risk());
         }
         for (Finding finding : statics) {
-            boolean confirmedByRun = dynamics.stream().anyMatch(dynamic -> confirms(finding, dynamic));
-            risk = max(risk, confirmedByRun ? raise(finding.risk()) : finding.risk());
+            boolean escalate = finding.category() != Category.NETWORK || dynamics.stream()
+                    .anyMatch(d -> confirms(finding, d) && d.risk().compareTo(RiskLevel.LOW) > 0);
+            risk = max(risk, escalate ? raise(finding.risk()) : finding.risk());
         }
         return risk;
     }
 
     private static boolean confirms(Finding staticFinding, Finding dynamicFinding) {
+        if (ReportSections.evidence(dynamicFinding, "derived=") != null
+                || ReportSections.evidence(staticFinding, "chain=") != null) {
+            return false;
+        }
         if (staticFinding.category() == dynamicFinding.category()) {
+            String literal = ReportSections.evidence(staticFinding, "string=");
+            if (staticFinding.category() == Category.FILE) {
+                String event = ReportSections.evidence(dynamicFinding, "event=");
+                if (literal != null) {
+                    String path = ReportSections.evidence(dynamicFinding, "path=");
+                    if (path == null || literal.isBlank() || !("FILE_READ".equals(event) || "FILE_READ_WRITE".equals(event))) {
+                        return false;
+                    }
+                    String file = path.replace('\\', '/');
+                    String expected = literal.replace('\\', '/');
+                    return file.equals(expected) || file.endsWith("/" + expected);
+                }
+                String api = ReportSections.evidence(staticFinding, "api=");
+                if (api != null && event != null) {
+                    if (api.contains("RandomAccessFile") || api.endsWith(".copy") || api.endsWith(".newByteChannel")) {
+                        return event.startsWith("FILE_");
+                    }
+                    boolean write = api.contains("Output") || api.contains("Writer") || api.contains(".write");
+                    return (write ? "FILE_WRITE" : "FILE_READ").equals(event) || "FILE_READ_WRITE".equals(event);
+                }
+            }
+            if (staticFinding.category() == Category.NETWORK) {
+                if ("-1".equals(ReportSections.evidence(dynamicFinding, "port="))) {
+                    return false;
+                }
+                // A socket event cannot confirm the URL, payload or protocol of a string or staged request.
+                return literal == null && ReportSections.evidence(staticFinding, "api=") != null;
+            }
             return true;
         }
         // A hidden class or a name assembled at runtime shows up as class loading or reflection.
@@ -244,40 +285,8 @@ final class ReportBuilder {
                 && (dynamicFinding.category() == Category.CLASS_LOADING || dynamicFinding.category() == Category.REFLECTION);
     }
 
-    /** A sensitive path (only SensitivePathRule produces HIGH FILE) and a way to send data out. */
-    private static boolean looksLikeStealer(List<Finding> findings) {
-        boolean sensitiveData = findings.stream()
-                .anyMatch(f -> f.category() == Category.FILE && f.risk().compareTo(RiskLevel.HIGH) >= 0);
-        boolean exfiltration = findings.stream()
-                .anyMatch(f -> f.category() == Category.NETWORK
-                        && (f.source() == Source.DYNAMIC || f.risk().compareTo(RiskLevel.HIGH) >= 0));
-        return sensitiveData && exfiltration;
-    }
-
-    private static Verdict verdict(List<MethodCorrelation> confirmed, List<Finding> staticOnly,
-                                   List<Finding> dynamicOnly, boolean stealer) {
-        RiskLevel max = RiskLevel.INFO;
-        for (MethodCorrelation correlation : confirmed) {
-            max = max(max, correlation.risk());
-        }
-        for (Finding finding : staticOnly) {
-            max = max(max, finding.risk());
-        }
-        for (Finding finding : dynamicOnly) {
-            max = max(max, finding.risk());
-        }
-        if (stealer || max == RiskLevel.CRITICAL) {
-            return Verdict.DANGEROUS;
-        }
-        return switch (max) {
-            case HIGH -> Verdict.SUSPICIOUS;
-            case MEDIUM -> Verdict.REVIEW;
-            default -> Verdict.CLEAN;
-        };
-    }
-
     private static List<String> reasons(List<MethodCorrelation> confirmed, List<Finding> staticOnly,
-                                        List<Finding> dynamicOnly, boolean stealer,
+                                        List<Finding> dynamicOnly,
                                         ScanReport.UnverifiedMod unverified, ScanReport.Run run) {
         List<Reason> reasons = new ArrayList<>();
         for (MethodCorrelation correlation : confirmed) {
@@ -287,9 +296,12 @@ final class ReportBuilder {
                     + correlation.methodName() + Lang.t(": confirmed by the run - ", ": подтверждено запуском — ")
                     + strongest.description()));
         }
+        Set<Assessment.Pattern> listed = new HashSet<>();
         for (Finding finding : staticOnly) {
+            Assessment.Pattern pattern = Assessment.pattern(finding);
+            if (pattern != null && !listed.add(pattern)) continue;
             reasons.add(new Reason(finding.risk(), where(finding) + finding.description()
-                    + Lang.t(" (did not show up in the run)", " (при запуске не проявилось)")));
+                    + (run != null && run.executed() ? Lang.t(" (did not show up in the run)", " (при запуске не проявилось)") : ""), RiskScore.weight(finding)));
         }
         for (Finding finding : dynamicOnly) {
             reasons.add(new Reason(finding.risk(), where(finding) + finding.description() + Lang.t(" (in the run)", " (при запуске)")));
@@ -303,13 +315,9 @@ final class ReportBuilder {
             result.add(unverified.title() + Lang.t(" - the verdict rests on static analysis only",
                     " — вердикт опирается только на статический анализ"));
         }
-        if (stealer) {
-            result.add(Lang.t("Access to sensitive data and a sending channel in one jar - the typical scheme of a "
-                    + "stealer", "Обращение к чувствительным данным и канал отправки в одном jar — типичная схема стилера"));
-        }
         reasons.stream()
                 .filter(reason -> reason.risk().compareTo(RiskLevel.MEDIUM) >= 0)
-                .sorted(Comparator.comparing(Reason::risk, BY_RISK_DESC))
+                .sorted(Comparator.comparing(Reason::risk, BY_RISK_DESC).thenComparing(Comparator.comparingInt(Reason::priority).reversed()))
                 .limit(MAX_REASONS - result.size())
                 .forEach(reason -> result.add("[" + reason.risk() + "] " + reason.text()));
         if (result.isEmpty()) {

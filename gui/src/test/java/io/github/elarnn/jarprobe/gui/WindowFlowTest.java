@@ -296,6 +296,26 @@ class WindowFlowTest {
     }
 
     @Test
+    void networkSettingsOpenWithoutChangingHomeLayout() throws Exception {
+        var window = fx(() -> {
+            button("Сигнатуры · Modrinth").fire();
+            return javafx.stage.Window.getWindows().stream().filter(w -> w instanceof Stage s
+                    && s.getOwner()==stage && s.isShowing()).findFirst().orElseThrow();
+        });
+        try {
+            pause(300);
+            var shot = fx(() -> {
+                var root = window.getScene().getRoot();
+                assertEquals(2, root.lookupAll(".check-box").size());
+                return window.getScene().snapshot(null);
+            });
+            write("1c-signatures",shot);
+        } finally {
+            fx(() -> { window.hide(); return null; });
+        }
+    }
+
+    @Test
     void homeThenScanThenReportThenBackHome() throws Exception {
         pause(600);
         shot("1-home", scene());

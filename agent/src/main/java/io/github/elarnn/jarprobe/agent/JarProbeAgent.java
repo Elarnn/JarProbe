@@ -111,6 +111,9 @@ public final class JarProbeAgent {
             instrumentation.addTransformer(transformer, true);
         }
         retransformAlreadyLoaded(instrumentation);
+        if (!options.child) {
+            System.err.println("[jarprobe] agent-ready");
+        }
     }
 
     /** Parsed agent arguments; child means a child JVM launched by the code under inspection. */

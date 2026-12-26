@@ -16,6 +16,8 @@ import io.github.elarnn.jarprobe.core.Source;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.nio.file.OpenOption;
+import java.nio.file.StandardOpenOption;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,6 +25,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /** Recorder builds JSON by hand - check that core reads it as an ordinary finding. */
 class RecorderJsonTest {
+
+    @Test
+    void channelDefaultsToReadAndRespectsWriteOptions() {
+        assertEquals("READ", Recorder.channelMode(new OpenOption[0]));
+        assertEquals("WRITE", Recorder.channelMode(new OpenOption[]{StandardOpenOption.APPEND}));
+        assertEquals("WRITE", Recorder.channelMode(new OpenOption[]{StandardOpenOption.WRITE, StandardOpenOption.CREATE}));
+        assertEquals("READ_WRITE", Recorder.channelMode(new OpenOption[]{StandardOpenOption.READ, StandardOpenOption.WRITE}));
+        assertEquals("CHANNEL", Recorder.channelMode(null));
+    }
 
     @Test
     void specialCharactersSurviveRoundTrip() throws IOException {

@@ -71,6 +71,19 @@ class BehaviorRulesTest {
     }
 
     @Test
+    void unrelatedResolverProbesCannotConfirmRelaunch() {
+        Finding probe = connect("1.1.1.1");
+        assertTrue(BehaviorRules.derive(List.of(relaunch(), probe)).isEmpty());
+        for (String evidence : List.of("2 00:00:01", "1 00:00:31", "1 00:00:00")) {
+            String[] parts = evidence.split(" ");
+            Finding restart = new Finding(Source.DYNAMIC, Category.PROCESS, RiskLevel.HIGH, "Mod", "main",
+                    "restart", List.of("event=SELF_RELAUNCH", "pid=" + parts[0],
+                    "time=2026-01-01T" + parts[1] + "Z"));
+            assertEquals(parts[1].equals("00:00:00") ? 1 : 0, BehaviorRules.derive(List.of(probe, restart)).size());
+        }
+    }
+
+    @Test
     void aForeignProgramFromAUserPlaceIsCritical() {
         String foreign = "[C:" + B + "Users" + B + "x" + B + "AppData" + B + "Roaming" + B + "NtProfileIndex" + B + "python.exe, -c, 1]";
         List<Finding> derived = BehaviorRules.derive(List.of(start(foreign), start(foreign)), FAKE_DROPS);
@@ -97,12 +110,12 @@ class BehaviorRulesTest {
     private static Finding connect(String host) {
         return new Finding(Source.DYNAMIC, Category.NETWORK, RiskLevel.MEDIUM, "a.Mod", "send",
                 "соединение с " + host,
-                List.of("event=NETWORK_CONNECT", "host=" + host, "port=443"));
+                List.of("event=NETWORK_CONNECT", "host=" + host, "port=443", "pid=1", "time=2026-01-01T00:00:00Z"));
     }
 
     private static Finding relaunch() {
         return new Finding(Source.DYNAMIC, Category.PROCESS, RiskLevel.HIGH, "a.Mod", "start",
                 "перезапуск в новой JVM",
-                List.of("event=SELF_RELAUNCH", "command=java -jar mod.jar -restarted"));
+                List.of("event=SELF_RELAUNCH", "pid=1", "time=2026-01-01T00:00:01Z", "command=java -jar mod.jar -restarted"));
     }
 }

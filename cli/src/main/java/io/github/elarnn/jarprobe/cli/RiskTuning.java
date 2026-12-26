@@ -15,6 +15,7 @@ import io.github.elarnn.jarprobe.core.Libraries;
 import io.github.elarnn.jarprobe.core.Libraries.Library;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.core.Source;
+import io.github.elarnn.jarprobe.staticanalysis.rules.SensitivePathRule;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -23,13 +24,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * The same capability is not equally dangerous everywhere. Runtime.exec in the updater of a well-known
- * library is not the same as Runtime.exec in unknown code, and a connection to localhost is not the same
- * as a connection to a bare IP address on the internet. This step moves the risk of such findings by one
- * step and writes down why in the evidence, so the change is always visible in the report.
- *
- * Only capabilities are moved - a call of a dangerous API (evidence api=) and a recorded connection.
- * Findings that are evidence by themselves (a sensitive path, a dead drop, corrupted bytecode) are left alone.
+ * Distinguish literal paths from observed read attempts and tune capabilities by library and destination.
+ * Keep the original risk and the reason for every adjustment in evidence.
  */
 final class RiskTuning {
 
@@ -65,7 +61,28 @@ final class RiskTuning {
             return finding;
         }
         if (finding.source() == Source.STATIC) {
+            if (finding.category() == Category.FILE && finding.risk() == RiskLevel.HIGH
+                    && ReportSections.evidence(finding, "string=") != null
+                    && ReportSections.evidence(finding, "pattern=") != null) {
+                return moved(finding, RiskLevel.MEDIUM, Lang.t("path literal only", "только строка с путём"));
+            }
             return inLibrary(finding, libraries);
+        }
+        if (finding.category() == Category.FILE && finding.risk().compareTo(RiskLevel.HIGH) < 0) {
+            String path = ReportSections.evidence(finding, "path=");
+            String event = ReportSections.evidence(finding, "event=");
+            if (path != null && ("FILE_WRITE".equals(event) || "FILE_READ_WRITE".equals(event))
+                    && startupPath(path)) {
+                return moved(finding, RiskLevel.HIGH, Lang.t("startup directory", "каталог автозагрузки"));
+            }
+            if (path != null && ("FILE_READ".equals(event) || "FILE_READ_WRITE".equals(event))) {
+                for (var pattern : SensitivePathRule.DEFAULT_PATTERNS) {
+                    if (pattern.pattern().matcher(path).find()) {
+                        return moved(finding, RiskLevel.HIGH, Lang.t("attempt to read ", "попытка чтения — ")
+                                + pattern.description());
+                    }
+                }
+            }
         }
         return byDestination(finding);
     }
@@ -87,6 +104,10 @@ final class RiskTuning {
         String host = ReportSections.evidence(finding, "host=");
         if (host == null || finding.category() != Category.NETWORK) {
             return finding;
+        }
+        if ("-1".equals(ReportSections.evidence(finding, "port="))) {
+            return finding.risk().compareTo(RiskLevel.LOW) <= 0 ? finding : moved(finding, RiskLevel.LOW,
+                    Lang.t("non-IP socket", "сокет без IP-адреса"));
         }
         if (local(host)) {
             return finding.risk().compareTo(RiskLevel.LOW) <= 0
@@ -110,30 +131,42 @@ final class RiskTuning {
                 finding.description(), evidence);
     }
 
-    static boolean local(String host) {
-        String value = host.toLowerCase(Locale.ROOT);
-        return value.equals("localhost") || value.startsWith("localhost.") || value.startsWith("127.")
-                || value.equals("::1") || value.equals("0:0:0:0:0:0:0:1") || value.equals("0.0.0.0")
-                || value.startsWith("10.") || value.startsWith("192.168.") || value.startsWith("169.254.")
-                || value.startsWith("[::1]") || privateClassB(value);
+    static boolean startupPath(String path) {
+        String normalized = path.replace('\\', '/').toLowerCase(Locale.ROOT);
+        return normalized.contains("/start menu/programs/startup/") || normalized.contains("/.config/autostart/")
+                || normalized.contains("/library/launchagents/");
     }
 
-    /** 172.16.0.0/12 - private addresses only from 172.16 to 172.31. */
-    private static boolean privateClassB(String host) {
-        if (!host.startsWith("172.")) {
+    static boolean local(String host) {
+        String value = host.toLowerCase(Locale.ROOT);
+        if (value.equals("localhost") || value.equals("localhost.") || value.endsWith(".localhost")
+                || value.equals("::1") || value.equals("0:0:0:0:0:0:0:1") || value.equals("[::1]")) {
+            return true;
+        }
+        if (!ipv4(value)) {
             return false;
         }
-        int dot = host.indexOf('.', 4);
-        try {
-            int second = Integer.parseInt(host.substring(4, dot < 0 ? host.length() : dot));
-            return second >= 16 && second <= 31;
-        } catch (RuntimeException e) {
+        String[] parts = value.split("\\.");
+        int a = Integer.parseInt(parts[0]);
+        int b = Integer.parseInt(parts[1]);
+        return a == 127 || a == 10 || (a == 192 && b == 168) || (a == 169 && b == 254)
+                || (a == 172 && b >= 16 && b <= 31) || value.equals("0.0.0.0");
+    }
+
+    private static boolean ipv4(String host) {
+        if (!IPV4.matcher(host).matches()) {
             return false;
         }
+        for (String part : host.split("\\.")) {
+            if (Integer.parseInt(part) > 255) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean publicIp(String host) {
-        return IPV4.matcher(host).matches() && !local(host);
+        return ipv4(host) && !local(host);
     }
 
     private static RiskLevel lower(RiskLevel risk) {

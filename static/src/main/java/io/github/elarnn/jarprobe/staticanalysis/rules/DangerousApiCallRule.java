@@ -19,6 +19,11 @@ import org.objectweb.asm.Handle;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.LdcInsnNode;
+import org.objectweb.asm.tree.TypeInsnNode;
+import org.objectweb.asm.tree.VarInsnNode;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
@@ -136,7 +141,145 @@ public final class DangerousApiCallRule implements StaticRule {
         String call = "<init>".equals(api.name()) ? "new " + simpleOwner + "()" : simpleOwner + "." + api.name() + "()";
         String description = (methodReference ? Lang.t("A reference to ", "Ссылка на ") : Lang.t("A call to ", "Вызов "))
                 + call + Lang.t(" - ", " — ") + api.description();
-        findings.add(Findings.inClass(api.category(), risk(api.category()), entry, method, description, evidence));
+        RiskLevel level = risk(api.category());
+        if (!methodReference && owner.equals("java/lang/Runtime") && name.equals("exec")
+                && desc.startsWith("([Ljava/lang/String;)") && desktopTool(insn)) {
+            level = RiskLevel.MEDIUM;
+            evidence.add("context=desktopUtility");
+        }
+        if (!methodReference && owner.equals("java/net/URL") && name.equals("openStream")
+                && releaseLookup(insn)) {
+            level = RiskLevel.LOW;
+            evidence.add("context=releaseMetadata");
+        }
+        if (owner.equals("java/net/URLClassLoader") && !methodReference && localFileUrl(insn, desc)) {
+            level = RiskLevel.MEDIUM;
+            evidence.add("urlSource=File.toURI");
+            description += Lang.t(" (URL from a file path)", " (URL из пути к файлу)");
+        }
+        findings.add(Findings.inClass(api.category(), level, entry, method, description, evidence));
+        if (owner.equals("java/lang/Runtime") && name.equals("exec") && desc.startsWith("([Ljava/lang/String;)")
+                && writtenScript(insn)) {
+            findings.add(Findings.inClass(Category.PROCESS, RiskLevel.CRITICAL, entry, method,
+                    Lang.t("Code writes a file and passes the same path to a script interpreter",
+                            "Код записывает файл и передаёт тот же путь интерпретатору скриптов"),
+                    List.of("chain=WRITE_SCRIPT_EXEC")));
+        }
+    }
+
+    /** Only a single-element array whose sole store comes from File.toURI().toURL(). */
+    private static boolean localFileUrl(AbstractInsnNode call, String descriptor) {
+        int depth = Type.getArgumentTypes(descriptor).length - 1;
+        if (depth < 0) {
+            return false;
+        }
+        AbstractInsnNode array = ValueOrigin.of(call, depth);
+        if (!(array instanceof TypeInsnNode type) || type.getOpcode() != Opcodes.ANEWARRAY
+                || !"java/net/URL".equals(type.desc) || !opcode(ValueOrigin.of(array, 0), Opcodes.ICONST_1)) {
+            return false;
+        }
+        AbstractInsnNode url = null;
+        for (AbstractInsnNode p = array.getNext(); p != null && p != call; p = p.getNext()) {
+            if (p.getOpcode() == Opcodes.AASTORE) {
+                if (url != null || ValueOrigin.of(p, 2) != array || !opcode(ValueOrigin.of(p, 1), Opcodes.ICONST_0)) {
+                    return false;
+                }
+                url = ValueOrigin.of(p, 0);
+            }
+        }
+        // Kotlin often caches the file URL in a field just before constructing the array.
+        if (url instanceof FieldInsnNode field && field.getOpcode() == Opcodes.GETFIELD) {
+            url = null;
+            for (AbstractInsnNode p = array.getPrevious(); p != null; p = p.getPrevious()) {
+                if (p instanceof org.objectweb.asm.tree.JumpInsnNode || p instanceof MethodInsnNode) {
+                    break;
+                }
+                if (p instanceof FieldInsnNode store && p.getOpcode() == Opcodes.PUTFIELD
+                        && store.owner.equals(field.owner) && store.name.equals(field.name)) {
+                    if (ValueOrigin.of(store, 1) instanceof VarInsnNode a
+                            && ValueOrigin.of(field, 0) instanceof VarInsnNode b && a.var == b.var) {
+                        url = ValueOrigin.of(store, 0);
+                    }
+                    break;
+                }
+            }
+        }
+        return isCall(url, "java/net/URI", "toURL") && isCall(ValueOrigin.of(url, 0), "java/io/File", "toURI");
+    }
+
+    /** Only the literal receiver URL of a release metadata read. A download chain still scores separately. */
+    private static boolean releaseLookup(AbstractInsnNode call) {
+        var url = ValueOrigin.of(call,0);
+        if (!isCall(url,"java/net/URI","toURL")) return false;
+        var create = ValueOrigin.of(url,0);
+        if (!isCall(create,"java/net/URI","create") || !(ValueOrigin.of(create,0) instanceof LdcInsnNode x)
+                || !(x.cst instanceof String text)) return false;
+        return text.matches("https://api[.]github[.]com/repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/latest")
+                || text.matches("https://api[.]modrinth[.]com/v2/project/[A-Za-z0-9_-]+/version");
+    }
+
+    private static boolean desktopTool(AbstractInsnNode exec) {
+        var array = ValueOrigin.of(exec,0);
+        if (!(array instanceof TypeInsnNode type) || type.getOpcode() != Opcodes.ANEWARRAY
+                || !"java/lang/String".equals(type.desc)) return false;
+        int n = 0;
+        for (var p = array.getNext(); p != null && p != exec; p = p.getNext()) {
+            if (p instanceof org.objectweb.asm.tree.JumpInsnNode || p instanceof MethodInsnNode
+                    || p instanceof org.objectweb.asm.tree.FrameNode || p.getOpcode() == Opcodes.ASTORE) return false;
+            if (p.getOpcode() != Opcodes.AASTORE) continue;
+            if (n > 4 || !opcode(ValueOrigin.of(p,1),Opcodes.ICONST_0+n) || ValueOrigin.of(p,2) != array) return false;
+            if (n++ == 0 && (!(ValueOrigin.of(p,0) instanceof LdcInsnNode x)
+                    || !("lspci".equals(x.cst) || "xdg-open".equals(x.cst)))) return false;
+        }
+        return n >= 2 && opcode(ValueOrigin.of(array,0),Opcodes.ICONST_0+n);
+    }
+
+    private static boolean writtenScript(AbstractInsnNode exec) {
+        AbstractInsnNode array = ValueOrigin.of(exec, 0);
+        if (!(array instanceof TypeInsnNode type) || !"java/lang/String".equals(type.desc)
+                || type.getOpcode() != Opcodes.ANEWARRAY) {
+            return false;
+        }
+        boolean interpreter = false;
+        // Only accept a direct invocation with no intervening branch or overwrite of an argument.
+        int nextIndex = 0;
+        AbstractInsnNode path = null;
+        for (AbstractInsnNode p = array.getNext(); p != null && p != exec; p = p.getNext()) {
+            if (p.getOpcode() != Opcodes.AASTORE) {
+                continue;
+            }
+            if (nextIndex > 5 || !opcode(ValueOrigin.of(p, 1), Opcodes.ICONST_0 + nextIndex++)
+                    || ValueOrigin.of(p, 2) != array) {
+                return false;
+            }
+            AbstractInsnNode value = ValueOrigin.of(p, 0);
+            if (opcode(ValueOrigin.of(p, 1), Opcodes.ICONST_0)) {
+                interpreter = value instanceof LdcInsnNode literal && literal.cst instanceof String command
+                        && (command.equalsIgnoreCase("wscript.exe") || command.equalsIgnoreCase("cscript.exe"));
+            } else if (isCall(value, "java/nio/file/Path", "toString")) {
+                path = ValueOrigin.of(value, 0);
+            }
+        }
+        if (!interpreter || path == null || !opcode(ValueOrigin.of(array, 0), Opcodes.ICONST_0 + nextIndex)) {
+            return false;
+        }
+        for (AbstractInsnNode p = array.getPrevious(); p != null && p != path; p = p.getPrevious()) {
+            if (p instanceof org.objectweb.asm.tree.JumpInsnNode) {
+                return false;
+            }
+            if (isCall(p, "java/nio/file/Files", "write") && ValueOrigin.of(p, 2) == path) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean opcode(AbstractInsnNode node, int opcode) {
+        return node != null && node.getOpcode() == opcode;
+    }
+
+    private static boolean isCall(AbstractInsnNode node, String owner, String name) {
+        return node instanceof MethodInsnNode call && owner.equals(call.owner) && name.equals(call.name);
     }
 
     private static Api find(String owner, String name, String desc) {

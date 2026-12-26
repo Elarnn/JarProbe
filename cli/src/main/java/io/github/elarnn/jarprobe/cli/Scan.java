@@ -57,7 +57,17 @@ public final class Scan {
      */
     public record Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
                           boolean viaServer, Path serverTemplate, Path serverTemplates,
-                          boolean installServer, boolean minecraftEulaAccepted) {
+                          boolean installServer, boolean minecraftEulaAccepted, boolean modrinth) {
+
+        public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm, boolean viaServer,
+                       Path serverTemplate, Path serverTemplates, boolean installServer, boolean minecraftEulaAccepted) {
+            this(timeout,staticOnly,workRoot,hideVm,viaServer,serverTemplate,serverTemplates,installServer,minecraftEulaAccepted,false);
+        }
+
+        public Options withModrinth(boolean enabled) {
+            return new Options(timeout,staticOnly,workRoot,hideVm,viaServer,serverTemplate,serverTemplates,installServer,
+                    minecraftEulaAccepted,enabled);
+        }
 
         /** The server run from a prepared library, without the automatic install. */
         public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
@@ -74,7 +84,7 @@ public final class Scan {
         /** The same options with the automatic install allowed: the dialog of the window asked the user. */
         public Options withInstall(boolean eulaAccepted) {
             return new Options(timeout, staticOnly, workRoot, hideVm, true, serverTemplate, serverTemplates,
-                    true, eulaAccepted);
+                    true, eulaAccepted, modrinth);
         }
 
         /** Without hiding the virtual machine: the default. */
@@ -130,12 +140,25 @@ public final class Scan {
     static ScanReport run(Path target, Options options, Consumer<Phase> progress, Consumer<String> detail,
                           ServerInstaller installer) throws IOException, InterruptedException {
         progress.accept(Phase.STATIC_ANALYSIS);
+        ScanReport.Target info = new ScanReport.Target(target.toAbsolutePath().toString(), Files.size(target), digest(target,"SHA-256"));
+        Signatures.Match signature = Signatures.lookup(info.sha256());
         JarScanner scanner = JarScanner.withDefaultRules();
         List<Finding> staticFindings = new ArrayList<>(scanner.scan(target));
 
+        if (options.modrinth()) {
+            boolean altered = staticFindings.stream().anyMatch(f -> f.evidence().contains("hypothesis=INFECTED_MOD"));
+            staticFindings.add(signature == null
+                    ? Modrinth.lookup(digest(target,"SHA-512"),info.sizeBytes(),altered)
+                    : Modrinth.status("SKIPPED",Lang.t("Known malicious hash, lookup skipped",
+                            "Известный вредоносный хеш, запрос пропущен")));
+        }
         DynamicRunner.Result result = null;
         ScanReport.ServerMode server = null;
-        if (options.staticOnly()) {
+        if (signature != null) {
+            staticFindings.addFirst(signature.finding(info.sha256()));
+            result = DynamicRunner.Result.skipped(Lang.t("Execution blocked by a SHA-256 signature",
+                    "Запуск заблокирован по сигнатуре SHA-256"));
+        } else if (options.staticOnly()) {
             result = DynamicRunner.Result.skipped(Lang.t("the run is off with --static-only", "запуск отключён флагом --static-only"));
         } else {
             if (options.viaServer()) {
@@ -171,12 +194,14 @@ public final class Scan {
         List<Finding> dynamicFindings = new ArrayList<>(result.findings());
         dynamicFindings.addAll(BehaviorRules.derive(result.findings()));
 
-        ScanReport.Target info = new ScanReport.Target(target.toAbsolutePath().toString(), Files.size(target), sha256(target));
         ScanReport.Run run = server == null ? result.run() : result.run().withServer(server);
         // On a loader's server most of the events are the server's own start: only those with the mod on the stack count.
         Set<String> modClasses = run.ranOnServer() ? ServerNoise.classesOf(target) : null;
+        if (run.executed()) {
+            run = run.observed(RunEvidence.collect(target, run, result.findings(), modClasses));
+        }
         return ReportBuilder.build(info, staticFindings, run, dynamicFindings,
-                unverifiedMod(target, options, server, staticFindings, run.workDir()), Libraries.DEFAULT, modClasses);
+                signature != null ? null : unverifiedMod(target, options, server, staticFindings, run.workDir()), Libraries.DEFAULT, modClasses);
     }
 
     /**
@@ -235,12 +260,12 @@ public final class Scan {
         return ModLoaderDetector.describe(target).map(ScanReport.UnverifiedMod::of).orElse(null);
     }
 
-    private static String sha256(Path file) throws IOException {
+    private static String digest(Path file, String algorithm) throws IOException {
         MessageDigest digest;
         try {
-            digest = MessageDigest.getInstance("SHA-256");
+            digest = MessageDigest.getInstance(algorithm);
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("Every JVM has SHA-256", e);
+            throw new IllegalStateException("Missing digest algorithm", e);
         }
         try (InputStream in = Files.newInputStream(file)) {
             byte[] buffer = new byte[64 * 1024];

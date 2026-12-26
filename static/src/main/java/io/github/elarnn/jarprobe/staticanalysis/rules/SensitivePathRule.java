@@ -65,6 +65,9 @@ public final class SensitivePathRule implements StaticRule {
             PathPattern.of("\\bwallet\\.dat\\b|Exodus[\\\\/]+exodus\\.wallet|Electrum[\\\\/]+wallets", "a crypto wallet",
                     "криптокошелёк"),
             PathPattern.of("\\.ssh[\\\\/]+id_(rsa|ed25519|ecdsa|dsa)\\b", "an SSH key", "SSH-ключ"),
+            PathPattern.of("Telegram Desktop[\\\\/]+tdata\\b|[\\\\/]tdata[\\\\/]key_data", "Telegram sessions", "сессии Telegram"),
+            PathPattern.of("\\b(labymod_accounts|minecraftAccounts|accounts_microsoft)\\.json", "launcher sessions", "сессии лаунчеров"),
+            PathPattern.of("\\b(seed[ _-]?phrase|mnemonic|recovery[ _-]?phrase|private[ _-]?key)\\.(txt|json|dat)\\b", "wallet secrets", "секреты кошелька"),
             PathPattern.of("config[\\\\/]+loginusers\\.vdf", "Steam sessions", "сессии Steam")
     );
 

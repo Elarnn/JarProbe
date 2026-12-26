@@ -86,7 +86,7 @@ final class ServerNoise {
         }
     }
 
-    private static String binaryName(String entryName) {
+    static String binaryName(String entryName) {
         String name = entryName.startsWith("META-INF/versions/")
                 ? entryName.substring(entryName.indexOf('/', "META-INF/versions/".length()) + 1) : entryName;
         return name.substring(0, name.length() - ".class".length()).replace('/', '.');

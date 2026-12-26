@@ -23,6 +23,7 @@ public final class Main {
     private static String usage() {
         return Lang.t("""
                 Usage:
+                  java -jar scanner.jar update-signatures
                   java -jar scanner.jar scan <file.jar> [--timeout <seconds>] [--json <file>] [--html <file>] [--static-only]
                        [--hide-vm] [--server] [--server-templates <folder>] [--server-template <folder>]
                        [--install-server --accept-minecraft-eula] [--lang en|ru]
@@ -30,6 +31,7 @@ public final class Main {
                   --timeout <seconds> how long to wait for the started jar to finish (20 by default, 300 with a server)
                   --json <file>       also save the report as JSON
                   --html <file>       also save a self-contained HTML report
+                  --modrinth          send SHA-512 to Modrinth to check publication
                   --static-only       do not run the jar, static analysis only
                   --hide-vm           the agent substitutes neutral os.name, java.vm.name, java.vm.vendor so that a
                                       virtual machine check does not stop the program (changes the observed environment)
@@ -53,6 +55,7 @@ public final class Main {
                   --lang en|ru        the language of the messages and the report (English by default)
                 """, """
                 Использование:
+                  java -jar scanner.jar update-signatures
                   java -jar scanner.jar scan <файл.jar> [--timeout <секунд>] [--json <файл>] [--html <файл>] [--static-only]
                        [--hide-vm] [--server] [--server-templates <папка>] [--server-template <папка>]
                        [--install-server --accept-minecraft-eula] [--lang en|ru]
@@ -60,6 +63,7 @@ public final class Main {
                   --timeout <секунд>  сколько ждать завершения запущенного jar (по умолчанию 20, с сервером 300)
                   --json <файл>       дополнительно сохранить отчёт в JSON
                   --html <файл>       дополнительно сохранить самодостаточный HTML-отчёт
+                  --modrinth          сверить SHA-512 с публикациями Modrinth
                   --static-only       не запускать jar, только статический анализ
                   --hide-vm           агент подставит нейтральные os.name, java.vm.name, java.vm.vendor, чтобы проверка
                                       виртуальной машины не остановила программу (меняет наблюдаемое окружение)
@@ -159,6 +163,16 @@ public final class Main {
     }
 
     private static int scan(String[] args, PrintStream out, PrintStream err) {
+        if (args.length == 1 && args[0].equals("update-signatures")) {
+            try {
+                print(out,SignatureUpdates.refresh()+System.lineSeparator());
+                return 0;
+            } catch (IOException | IllegalArgumentException | InterruptedException ex) {
+                if (ex instanceof InterruptedException) Thread.currentThread().interrupt();
+                print(err,Lang.t("Update failed · ","Ошибка обновления · ")+ex.getMessage()+System.lineSeparator());
+                return 2;
+            }
+        }
         if (args.length < 2 || !args[0].equals("scan")) {
             print(err, usage());
             return 1;
@@ -172,6 +186,7 @@ public final class Main {
         boolean installServer = false;
         boolean eulaAccepted = false;
         boolean viaServer = false;
+        boolean modrinth = false;
         boolean staticOnly = false;
         boolean hideVm = false;
         try {
@@ -181,6 +196,7 @@ public final class Main {
                     case "--timeout" -> timeout = Duration.ofSeconds(positive(value(args, ++i)));
                     case "--json" -> json = Path.of(value(args, ++i));
                     case "--html" -> htmlFile = Path.of(value(args, ++i));
+                    case "--modrinth" -> modrinth = true;
                     case "--static-only" -> staticOnly = true;
                     case "--hide-vm" -> hideVm = true;
                     case "--server" -> viaServer = true;
@@ -226,7 +242,7 @@ public final class Main {
 
         try {
             Scan.Options options = new Scan.Options(timeout, staticOnly, null, hideVm, viaServer, serverTemplate,
-                    serverTemplates, installServer, eulaAccepted);
+                    serverTemplates, installServer, eulaAccepted).withModrinth(modrinth);
             ScanReport report = Scan.run(target, options, phase -> {
             }, step -> print(err, step + System.lineSeparator()));
             print(out, TextReport.render(report));

@@ -20,7 +20,7 @@ import java.util.Optional;
 import java.util.Properties;
 
 /**
- * What the window remembers between starts: for now only the language, in ~/.jarprobe/settings.properties.
+ * What the window remembers between starts: language and network preferences, in ~/.jarprobe/settings.properties.
  * The system property jarprobe.settings points elsewhere (the tests keep it in their build folder).
  */
 final class Settings {
@@ -54,13 +54,25 @@ final class Settings {
     }
 
     static void saveLanguage(Path file, Lang lang) throws IOException {
+        save(file, LANGUAGE, lang.code());
+    }
+
+    static boolean enabled(String name,boolean fallback) {
+        try (Reader in = Files.newBufferedReader(file(), StandardCharsets.UTF_8)) {
+            var props = new Properties();
+            props.load(in);
+            return Boolean.parseBoolean(props.getProperty(name,Boolean.toString(fallback)));
+        } catch (IOException | IllegalArgumentException e) { return fallback; }
+    }
+
+    static void save(Path file,String key,String value) throws IOException {
         Properties properties = new Properties();
         if (Files.isRegularFile(file)) {
             try (Reader in = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
                 properties.load(in);
             }
         }
-        properties.setProperty(LANGUAGE, lang.code());
+        properties.setProperty(key, value);
         Path parent = file.toAbsolutePath().getParent();
         if (parent != null) {
             Files.createDirectories(parent);

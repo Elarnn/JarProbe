@@ -1,0 +1,422 @@
+[
+  {
+    "id": "literal-local",
+    "expected": "REVIEW",
+    "threats": [],
+    "findings": [
+      {
+        "source": "STATIC",
+        "category": "FILE",
+        "risk": "HIGH",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "literal-local",
+        "evidence": [
+          "string=launcher_profiles.json",
+          "pattern=launcher"
+        ]
+      },
+      {
+        "source": "DYNAMIC",
+        "category": "NETWORK",
+        "risk": "MEDIUM",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "literal-local",
+        "evidence": [
+          "event=NETWORK_CONNECT",
+          "host=localhost",
+          "port=1234"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "literal-config",
+    "expected": "REVIEW",
+    "threats": [],
+    "findings": [
+      {
+        "source": "STATIC",
+        "category": "FILE",
+        "risk": "HIGH",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "literal-config",
+        "evidence": [
+          "string=launcher_profiles.json",
+          "pattern=launcher"
+        ]
+      },
+      {
+        "source": "DYNAMIC",
+        "category": "FILE",
+        "risk": "LOW",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "literal-config",
+        "evidence": [
+          "event=FILE_READ",
+          "path=config/options.json"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "local-only",
+    "expected": "CLEAN",
+    "threats": [],
+    "findings": [
+      {
+        "source": "DYNAMIC",
+        "category": "NETWORK",
+        "risk": "MEDIUM",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "local-only",
+        "evidence": [
+          "event=NETWORK_CONNECT",
+          "host=localhost",
+          "port=1234"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ipc",
+    "expected": "CLEAN",
+    "threats": [],
+    "findings": [
+      {
+        "source": "DYNAMIC",
+        "category": "NETWORK",
+        "risk": "MEDIUM",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "ipc",
+        "evidence": [
+          "event=NETWORK_CONNECT",
+          "host=socket",
+          "port=-1"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "webhook-local",
+    "expected": "SUSPICIOUS",
+    "threats": [],
+    "findings": [
+      {
+        "source": "STATIC",
+        "category": "NETWORK",
+        "risk": "HIGH",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "webhook-local",
+        "evidence": [
+          "string=https://example.invalid/webhook"
+        ]
+      },
+      {
+        "source": "DYNAMIC",
+        "category": "NETWORK",
+        "risk": "MEDIUM",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "webhook-local",
+        "evidence": [
+          "event=NETWORK_CONNECT",
+          "host=localhost",
+          "port=1234"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "account-read",
+    "expected": "SUSPICIOUS",
+    "threats": [
+      "SENSITIVE_ACCESS"
+    ],
+    "findings": [
+      {
+        "source": "DYNAMIC",
+        "category": "FILE",
+        "risk": "LOW",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "account-read",
+        "evidence": [
+          "event=FILE_READ",
+          "path=/fixture/launcher_accounts.json"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "write-script",
+    "expected": "DANGEROUS",
+    "threats": [
+      "DROPPER"
+    ],
+    "findings": [
+      {
+        "source": "STATIC",
+        "category": "PROCESS",
+        "risk": "CRITICAL",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "write-script",
+        "evidence": [
+          "chain=WRITE_SCRIPT_EXEC"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "define",
+    "expected": "SUSPICIOUS",
+    "threats": [
+      "SUSPICIOUS_LOADER"
+    ],
+    "findings": [
+      {
+        "source": "STATIC",
+        "category": "CLASS_LOADING",
+        "risk": "HIGH",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "define",
+        "evidence": [
+          "api=java.lang.ClassLoader.defineClass"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "stage",
+    "expected": "SUSPICIOUS",
+    "threats": [
+      "DOWNLOADER"
+    ],
+    "findings": [
+      {
+        "source": "STATIC",
+        "category": "NETWORK",
+        "risk": "HIGH",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "stage",
+        "evidence": [
+          "decode=Base64",
+          "address=URL",
+          "request=send"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "external",
+    "expected": "DANGEROUS",
+    "threats": [
+      "EXTERNAL_PROGRAM"
+    ],
+    "findings": [
+      {
+        "source": "DYNAMIC",
+        "category": "PROCESS",
+        "risk": "HIGH",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "external",
+        "evidence": [
+          "event=PROCESS_START",
+          "command=[/tmp/example.invalid]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "obfuscation",
+    "expected": "SUSPICIOUS",
+    "threats": [],
+    "findings": [
+      {
+        "source": "STATIC",
+        "category": "OBFUSCATION",
+        "risk": "HIGH",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "obfuscation",
+        "evidence": [
+          "indyCustom=25"
+        ]
+      },
+      {
+        "source": "STATIC",
+        "category": "OBFUSCATION",
+        "risk": "HIGH",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "obfuscation",
+        "evidence": [
+          "indyCustom=25"
+        ]
+      },
+      {
+        "source": "STATIC",
+        "category": "OBFUSCATION",
+        "risk": "HIGH",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "obfuscation",
+        "evidence": [
+          "indyCustom=25"
+        ]
+      },
+      {
+        "source": "STATIC",
+        "category": "OBFUSCATION",
+        "risk": "HIGH",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "obfuscation",
+        "evidence": [
+          "indyCustom=25"
+        ]
+      },
+      {
+        "source": "STATIC",
+        "category": "OBFUSCATION",
+        "risk": "HIGH",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "obfuscation",
+        "evidence": [
+          "indyCustom=25"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "write-config",
+    "expected": "CLEAN",
+    "threats": [],
+    "findings": [
+      {
+        "source": "DYNAMIC",
+        "category": "FILE",
+        "risk": "LOW",
+        "className": "sample.Test",
+        "methodName": "run",
+        "description": "write-config",
+        "evidence": [
+          "event=FILE_WRITE",
+          "path=config/example.json"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "stealer",
+    "expected": "SUSPICIOUS",
+    "threats": [
+      "STEALER"
+    ],
+    "findings": [
+      {
+        "source": "STATIC",
+        "category": "NETWORK",
+        "risk": "HIGH",
+        "className": "fixture.C",
+        "methodName": "call",
+        "description": "STEALER",
+        "evidence": [
+          "hypothesis=STEALER"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "miner",
+    "expected": "SUSPICIOUS",
+    "threats": [
+      "MINER"
+    ],
+    "findings": [
+      {
+        "source": "STATIC",
+        "category": "NETWORK",
+        "risk": "HIGH",
+        "className": "fixture.C",
+        "methodName": "call",
+        "description": "MINER",
+        "evidence": [
+          "hypothesis=MINER"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "backdoor",
+    "expected": "SUSPICIOUS",
+    "threats": [
+      "BACKDOOR"
+    ],
+    "findings": [
+      {
+        "source": "STATIC",
+        "category": "NETWORK",
+        "risk": "HIGH",
+        "className": "fixture.C",
+        "methodName": "call",
+        "description": "BACKDOOR",
+        "evidence": [
+          "hypothesis=BACKDOOR"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "spyware",
+    "expected": "SUSPICIOUS",
+    "threats": [
+      "SPYWARE"
+    ],
+    "findings": [
+      {
+        "source": "STATIC",
+        "category": "NETWORK",
+        "risk": "HIGH",
+        "className": "fixture.C",
+        "methodName": "call",
+        "description": "SPYWARE",
+        "evidence": [
+          "hypothesis=SPYWARE"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "persistence",
+    "expected": "SUSPICIOUS",
+    "threats": [
+      "PERSISTENCE"
+    ],
+    "findings": [
+      {
+        "source": "DYNAMIC",
+        "category": "FILE",
+        "risk": "LOW",
+        "className": "fixture.C",
+        "methodName": "call",
+        "description": "PERSISTENCE",
+        "evidence": [
+          "event=FILE_WRITE",
+          "path=/fixture/.config/autostart/demo.desktop"
+        ]
+      }
+    ]
+  }
+]

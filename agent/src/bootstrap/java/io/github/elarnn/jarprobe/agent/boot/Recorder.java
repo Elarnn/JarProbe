@@ -17,7 +17,9 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.OpenOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -203,6 +205,30 @@ public final class Recorder {
         } finally {
             exit();
         }
+    }
+
+    public static void onChannelOpen(Path path, OpenOption[] options) {
+        onFileOpenNio(path, channelMode(options));
+    }
+
+    // Files.newByteChannel defaults to READ unless WRITE or APPEND is present.
+    static String channelMode(OpenOption[] options) {
+        if (options == null) {
+            return "CHANNEL";
+        }
+        boolean read = false;
+        boolean write = false;
+        for (OpenOption option : options) {
+            if (!(option instanceof StandardOpenOption)) {
+                return "CHANNEL";
+            }
+            read |= option == StandardOpenOption.READ;
+            write |= option == StandardOpenOption.WRITE || option == StandardOpenOption.APPEND;
+        }
+        if (!write) {
+            return "READ";
+        }
+        return read ? "READ_WRITE" : "WRITE";
     }
 
     public static void onFileOpenNio(Path path, String mode) {

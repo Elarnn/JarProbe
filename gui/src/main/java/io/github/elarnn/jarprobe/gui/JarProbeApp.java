@@ -72,6 +72,7 @@ public final class JarProbeApp extends Application {
     private final Button exportJson = Ui.button("", Icon.DOWNLOAD, false);
     private final Label tagline = Ui.label("", "brand-tagline");
     private final ToggleGroup languages = new ToggleGroup();
+    private final Button networkSettings = Ui.button("", Icon.HASH, false);
     private final HBox languageSwitch = new HBox(2);
 
     private Stage stage;
@@ -146,7 +147,9 @@ public final class JarProbeApp extends Application {
     private Node topBar() {
         Label name = Ui.label("JarProbe", "brand-name");
         VBox brand = new VBox(0, name, tagline);
-        HBox bar = new HBox(14, Logo.create(38), brand, Ui.hSpacer(), languageSwitch(), newScan, exportJson, export);
+        networkSettings.setOnAction(e -> home.showNetworkSettings());
+        networkSettings.managedProperty().bind(networkSettings.visibleProperty());
+        HBox bar = new HBox(14, Logo.create(38), brand, Ui.hSpacer(), networkSettings, languageSwitch(), newScan, exportJson, export);
         bar.getStyleClass().add("topbar");
         bar.setAlignment(Pos.CENTER_LEFT);
         return bar;
@@ -201,6 +204,7 @@ public final class JarProbeApp extends Application {
     }
 
     private void relabel() {
+        networkSettings.setText(Lang.t("Signatures · Modrinth","Сигнатуры · Modrinth"));
         newScan.setText(Lang.t("New check", "Новая проверка"));
         export.setText(Lang.t("Export HTML", "Экспорт HTML"));
         exportJson.setText(Lang.t("Export JSON", "Экспорт JSON"));
@@ -210,6 +214,7 @@ public final class JarProbeApp extends Application {
     private void show(Node view, boolean reportScreen) {
         content.getChildren().setAll(view);
         languageSwitch.setVisible(view == home);
+        networkSettings.setVisible(view == home);
         newScan.setVisible(reportScreen);
         export.setVisible(reportScreen);
         exportJson.setVisible(reportScreen);

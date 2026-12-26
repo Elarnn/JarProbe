@@ -42,7 +42,16 @@ public record ScanReport(
         UnverifiedMod unverified,
         List<LibraryGroup> libraries,
         Bloat bloat,
-        ServerActivity serverActivity) {
+        ServerActivity serverActivity,
+        Assessment assessment) {
+
+    public ScanReport(Target target, Verdict verdict, List<String> reasons, Run run,
+                      List<MethodCorrelation> confirmed, List<Finding> staticOnly, List<Finding> dynamicOnly,
+                      List<Finding> metadata, Map<RiskLevel, Long> totals, UnverifiedMod unverified,
+                      List<LibraryGroup> libraries, Bloat bloat, ServerActivity serverActivity) {
+        this(target, verdict, reasons, run, confirmed, staticOnly, dynamicOnly, metadata, totals, unverified,
+                libraries, bloat, serverActivity, Assessment.of(run, unverified, confirmed, staticOnly, dynamicOnly));
+    }
 
     /** Without the summary of the server's own activity: a run through java -jar and the tests that build a report by hand. */
     public ScanReport(Target target, Verdict verdict, List<String> reasons, Run run,
@@ -147,7 +156,17 @@ public record ScanReport(
      * @param server   non-null if the run through a loader server was requested (stage 17): how it went
      */
     public record Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
-                      long durationMillis, String workDir, boolean vmHidden, ServerMode server) {
+                      long durationMillis, String workDir, boolean vmHidden, ServerMode server,
+                      RunEvidence observation) {
+
+        public Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
+                   long durationMillis, String workDir, boolean vmHidden, ServerMode server) {
+            this(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server, null);
+        }
+
+        Run observed(RunEvidence evidence) {
+            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server, evidence);
+        }
 
         public static String vmHiddenTitle() {
             return Lang.t("Hiding the virtual machine: ON", "Скрытие виртуальной машины: ВКЛЮЧЕНО");
@@ -177,7 +196,7 @@ public record ScanReport(
         }
 
         Run withServer(ServerMode server) {
-            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server);
+            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server, observation);
         }
     }
 

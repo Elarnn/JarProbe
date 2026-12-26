@@ -6,6 +6,7 @@ dependencies {
     implementation(project(":core"))
     implementation("org.ow2.asm:asm:$asmVersion")
     implementation("org.ow2.asm:asm-tree:$asmVersion")
+    implementation("org.ow2.asm:asm-analysis:$asmVersion")
     // fabric.mod.json and mixin configs are JSON.
     implementation("com.fasterxml.jackson.core:jackson-databind:$jacksonVersion")
 }

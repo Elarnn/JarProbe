@@ -37,7 +37,7 @@ final class TextReport {
         line(out, Lang.t("File:    ", "Файл:    ") + report.target().path());
         line(out, "SHA-256: " + report.target().sha256());
         line(out, "");
-        line(out, Lang.t("VERDICT: ", "ВЕРДИКТ: ") + report.verdict().title().toUpperCase(Locale.ROOT));
+        line(out, Lang.t("VERDICT: ", "ВЕРДИКТ: ") + report.verdict().title().toUpperCase(Locale.ROOT) + " · " + report.assessment().score().points() + "/100 · " + report.assessment().score().band());
         for (String reason : report.reasons()) {
             line(out, "  - " + reason);
         }
@@ -54,6 +54,10 @@ final class TextReport {
             line(out, "");
         }
         run(out, report.run());
+        for (var note : report.assessment().notes(report.run())) {
+            line(out, note.heading());
+            line(out, "  " + note.body());
+        }
 
         if (!report.metadata().isEmpty()) {
             section(out, Lang.t("About the mod", "Сведения о моде"));
@@ -77,7 +81,7 @@ final class TextReport {
                 findings(out, correlation.dynamicFindings(), processes);
             }
         }
-        standalone(out, Lang.t("Static analysis only (did not show up in the run)", "Только статика (при запуске не проявилось)"), report.staticOnly(), processes);
+        standalone(out, Lang.t("Static analysis only (did not show up in the run)", "Только статика (при запуске не проявилось)"), report.assessment().visible(report.staticOnly()), processes);
         standalone(out, Lang.t("Run only (not linked to static findings)", "Только динамика (не связано со статическими находками)"), report.dynamicOnly(), processes);
         libraries(out, report.libraries());
         serverActivity(out, report.serverActivity());

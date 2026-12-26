@@ -5,7 +5,7 @@ Licensed under the Mozilla Public License 2.0, see LICENSE.
 The JarProbe jars include the following third-party software. Each part stays under its own license; the full
 texts are in the licenses/ folder of the repository and in META-INF/licenses/ of every jar.
 
-ASM 9.11.1 (org.ow2.asm:asm, org.ow2.asm:asm-tree) - https://asm.ow2.io
+ASM 9.11.1 (org.ow2.asm:asm, org.ow2.asm:asm-tree, org.ow2.asm:asm-analysis) - https://asm.ow2.io
   Copyright (c) 2000-2011 INRIA, France Telecom
   BSD-3-Clause, see licenses/ASM-BSD-3-Clause.txt
   Inside agent.jar (which scanner.jar and jarprobe-gui.jar carry as jarprobe/agent.jar) the ASM classes are

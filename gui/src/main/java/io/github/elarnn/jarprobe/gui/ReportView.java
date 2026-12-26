@@ -95,11 +95,19 @@ final class ReportView extends StackPane {
         }
         page.add(new Row(BLOCK, () -> stats(report, timeline.size(), statics.size())));
         page.add(new Row(BLOCK, () -> runCard(report.run(), openLink, onInstallServer)));
+        for (var note : report.assessment().notes(report.run())) {
+            page.add(new Row(BLOCK, () -> {
+                VBox card = new VBox(6, Ui.wrapped(note.heading(), "option-title"), Ui.wrapped(note.body(), "note-text"));
+                card.getStyleClass().add("card");
+                return card;
+            }));
+        }
         if (!report.confirmed().isEmpty()) {
             correlations(page, report.confirmed());
         }
         timeline(page, ReportSections.timelineByProcess(report), timeline.size(), report.run());
-        statics(page, statics);
+        List<Finding> visible = report.assessment().visible(statics);
+        if (!visible.isEmpty() || statics.isEmpty()) statics(page, visible);
         if (!report.libraries().isEmpty()) {
             libraries(page, report.libraries());
         }
@@ -144,10 +152,12 @@ final class ReportView extends StackPane {
         Label file = Ui.label(Path.of(target.path()).getFileName().toString(), "hero-file");
         file.setGraphic(Icon.PACKAGE.node(16));
         VBox text = new VBox(4,
-                Ui.label(Lang.t("VERDICT", "ВЕРДИКТ"), "caption"),
+                Ui.label(Lang.t("VERDICT", "ВЕРДИКТ") + " · " + report.assessment().score().points() + "/100 · " + report.assessment().score().band(), "caption"),
                 Ui.label(report.verdict().title(), "hero-title"),
                 file,
                 Ui.wrapped(Format.fileSize(target.sizeBytes()) + "  ·  SHA-256 " + target.sha256(), "hero-meta", "mono"));
+        report.metadata().stream().filter(f -> f.evidence().stream().anyMatch(x -> x.startsWith("modrinth=")))
+                .findFirst().ifPresent(f -> text.getChildren().add(Ui.wrapped(f.description(),"hero-meta")));
         text.setMinWidth(0);
         HBox.setHgrow(text, Priority.ALWAYS);
         if (!report.reasons().isEmpty()) {

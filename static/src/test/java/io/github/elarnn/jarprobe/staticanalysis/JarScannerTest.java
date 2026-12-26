@@ -60,6 +60,13 @@ class JarScannerTest {
     }
 
     @Test
+    void debugProbesNameAloneDoesNotExemptUnknownBytecode() throws IOException {
+        List<Finding> findings = scan("other.jar", zip("DebugProbesKt.bin", Fixtures.bytes(MethodReferences.class)));
+        assertEquals(RiskLevel.HIGH, only(findings, "Байткод класса спрятан").risk());
+        only(findings, "Ссылка на Runtime.exec()");
+    }
+
+    @Test
     void describesFindingsInEnglishWhenTheLanguageIsEnglish() throws IOException {
         Lang before = Lang.current();
         Lang.set(Lang.EN);

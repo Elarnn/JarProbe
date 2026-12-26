@@ -105,6 +105,82 @@ the Run button:
 Before the run Gradle builds `scanner.jar` (`:cli:jar`), then IDEA asks in a dialog which jar to check. The text
 report is printed to the run console; JSON and HTML are saved to `build/reports/jarprobe/`.
 
+## Offline signatures
+
+JarProbe checks the SHA-256 of the entire input before any dynamic run. An exact match
+scores 100 and skips execution, including the server runner. The static report includes the
+family or campaign, reference and database origin. The bundled indicators come from
+[McAfee Labs](https://www.mcafee.com/blogs/other-blogs/mcafee-labs/weedhack-minecraft-malware-as-a-service-campaign-research/),
+[FortiGuard Labs](https://www.fortinet.com/blog/threat-research/new-strrat-rat-phishing-campaign),
+[Malwation](https://www.malwation.com/blog/inside-silentnet-analysis-of-a-java-based-infostealer-with-blockchain-based-c2),
+[Check Point Research](https://research.checkpoint.com/2025/minecraft-mod-malware-stargazers/)
+and individual [MalwareBazaar](https://bazaar.abuse.ch/browse/signature/SilentNet/) records.
+Only JAR indicators are included. A campaign label identifies the published distribution campaign.
+It does not imply that all releases of a named mod are affected.
+
+Add trusted entries in ~/.jarprobe/signatures.tsv or specify -Djarprobe.signatures=PATH
+before -jar. Use UTF-8, one entry per line and three tab-separated fields in order.
+The fields are 64 hexadecimal SHA-256 digits, family or campaign name and source.
+Lines starting with # are comments. The bundled database takes priority.
+Invalid custom entries stop the scan. Correct the indicated line before retrying.
+The hash lookup itself is offline. Optional network features are described below.
+Modified files need their own signatures. An unknown hash provides no assurance of safety.
+
+## Signature updates and release verification
+
+The GUI checks for signature updates at startup when the last successful sync is at least
+24 hours old. Disable this in the home screen for offline use. The refresh button and
+`java -jar scanner.jar update-signatures` trigger a manual check. Updates are validated
+and stored separately in `~/.jarprobe/updates.tsv`. An interrupted or invalid download
+leaves the previous file intact. Exact matches prefer bundled, then local, then updated data.
+
+By default the updater reads the public JAR indicator tables from Malwation and Check Point
+linked above. These are research articles and may change rarely. To also request recent
+family metadata from [MalwareBazaar](https://bazaar.abuse.ch/api/), supply
+`-Djarprobe.bazaarKeyFile=PATH` before `-jar` with a private file containing your Auth-Key.
+Only JAR records with matching family names are imported. The key is sent only to the API.
+Keep keys outside any untrusted test VM. Alternatively `-Djarprobe.feed=https://host/path.tsv`
+selects a trusted HTTPS feed in the same format as the local file, replacing the default
+sources. The feed is a full snapshot, limited to 4 MiB. No executable files are fetched.
+
+For optional Modrinth verification use the home switch or
+`java -jar scanner.jar scan example.jar --static-only --modrinth`.
+This sends SHA-512 to the [version lookup API](https://docs.modrinth.com/api/operations/versionfromhash/).
+Exact malware signature hits skip the query. A publication match requires matching size and
+SHA-512. It confirms the published bytes and does not override risk. A missing release and
+an unavailable service are reported separately. An unknown file with independent injection
+indicators warrants review. Absence from the catalog alone is not evidence of modification.
+
+Static family profiles are tentative. They use groups of markers and API calls scoped to one
+package within one archive. The SilentNet profiles reflect patterns in previously labelled
+samples. Other rules use indicators from the reports above and the
+[Fractureiser investigation](https://github.com/trigram-mrp/fractureiser/blob/main/docs/tech.md).
+Profiles do not prove execution, prevent a run or replace exact SHA-256 identification.
+
+## Risk scores
+
+The GUI, text and HTML reports show a five-band score. JSON keeps the compatible four-state
+`verdict` and adds `assessment.score.points` and `assessment.score.band`.
+
+| Points | Band | Legacy verdict |
+| --- | --- | --- |
+| 0–14 | SAFE | CLEAN |
+| 15–34 | LOW_RISK | REVIEW |
+| 35–59 | SUSPICIOUS | SUSPICIOUS |
+| 60–84 | HIGH_RISK | DANGEROUS |
+| 85–100 | MALICIOUS | DANGEROUS |
+
+The score ranks the strongest signal or supported combination. Duplicates do not increase it.
+It is an ordinal heuristic. Even SAFE only describes the evidence seen in this scan.
+A failed or partial observed run can put a floor under the score. Check coverage separately.
+
+The static scanner follows selected JVM value producers and local variables within a method.
+It checks for sensitive file contents reaching a network output and downloaded paths used by
+a process. Unsupported transformations, calls across methods and reflection can break a trace.
+The mod checks group entry points and sensitive operations by archive and package. A package
+match is circumstantial evidence. It does not establish that any data was actually sent.
+Nested JARs are evaluated separately for these combinations.
+
 ## The window (GUI)
 
 ```
@@ -366,7 +442,9 @@ invisible. JarProbe does not give up in that case:
 - A separate case is a class newer than ASM supports: this is not a trick, so the risk is MEDIUM and the wording is an
   honest "the bytecode was not parsed", not "broken".
 - Classes are found by the `CAFEBABE` signature, not only by the `.class` extension: a class disguised as an image or a
-  `.bin` is parsed too (and the disguise itself is a HIGH finding).
+  `.bin` is parsed too. The unusual extension is HIGH except for exact SHA-256 matches of known Kotlin
+  `DebugProbesKt.bin` resources. All rules still inspect those classes.
+- An entry over 64 MiB receives a MEDIUM coverage warning (`coverage=ENTRY_TOO_LARGE`). Its contents are skipped.
 - `InvokeDynamicDensityRule`: the density of dynamic linking in one class. `invokedynamic` through a **non-standard
   bootstrap method** (8 calls or more) is HIGH - that is how obfuscators hiding call targets work. Ordinary lambdas
   and string concatenation are counted separately and give MEDIUM only at 40+ calls making up more than half of all
@@ -395,7 +473,7 @@ looks exactly at that.
   nodes change, so what fires is not a single host but their set. The rule collects strings across the whole jar and
   gives one finding at the end of the scan (the `StaticRule.finish()` hook).
 - **A connectivity check before a self-relaunch** (`BehaviorRules`): a connection to a public DNS (`1.1.1.1`,
-  `8.8.8.8`, `9.9.9.9`, …) plus starting a second JVM with the same jar - HIGH. The relaunch argument itself
+  `8.8.8.8`, `9.9.9.9`, …) followed within 30 seconds by a self-relaunch from the same PID is HIGH. The relaunch argument itself
   (`-restarted` and the like) is not a sign: honest launchers do that too.
 - **A listening socket on localhost** (`LocalServerSocketRule`): a `ServerSocket` bound to `127.0.0.1`, `localhost`,
   `::1` or `InetAddress.getLoopbackAddress()` - a LOW note: usually it guards against a second start rather than being
@@ -403,6 +481,20 @@ looks exactly at that.
 
 All addresses in the tests and samples are fake (the `.invalid` domain) or point to localhost; JarProbe never opens
 addresses found in a jar.
+
+## How JarProbe weighs evidence
+
+- A sensitive path literal alone is MEDIUM in the report. An observed read or read/write attempt on a matching
+  path is HIGH, even when the path was assembled at runtime. A file reference and a connection elsewhere in the
+  archive do not establish data theft. Hooks at method entry record attempts and cannot establish success.
+- Correlations require compatible findings in the same class and method. The method key omits the descriptor,
+  so overloaded methods can still overlap. A socket connection cannot verify a specific webhook or request body.
+  A non-IP endpoint (port `-1`) does not confirm an IP connection.
+- A single file-derived URL in a recognized `URLClassLoader` pattern is MEDIUM. A file can still contain
+  downloaded code. JarProbe keeps the finding and examines class definitions separately.
+- `chain=WRITE_SCRIPT_EXEC` marks a CRITICAL static pattern linking `Files.write` to a Windows script host
+  argument through the same path producer. This checks a limited sequence in one method. It cannot establish
+  whether the program reached that code at runtime.
 
 ## Noise in the report
 
@@ -462,6 +554,44 @@ and shows what exactly it folded.
 - **A foreign program from a user folder.** Starting a process that is not `java`/`javaw` and lies in `AppData`, `Temp`,
   `ProgramData`, `Downloads`, `~/.cache` and similar places gives a separate CRITICAL finding
   (`derived=FOREIGN_PROGRAM_FROM_USER_PLACE`): that is how a brought-along interpreter is started.
+
+## Coverage and behavior labels
+
+The window, HTML, console, and JSON report show an assessment. `run.observation` counts raw agent events,
+events attributed to a class from the archive, and child JVMs with events. The readiness signal is a line in
+the first 64 KiB of the console log. Treat it as a diagnostic, since the inspected application can write to
+that log too. Class matching uses binary names and may include bundled libraries. A main frame is shown
+only when it appears in a recorded stack. No external connectivity probe is performed.
+
+`assessment.coverage` can be STATIC_ONLY, NO_AGENT, FAILED, PARTIAL, or OBSERVED. OBSERVED means the agent
+reported activity involving the target. It makes no claim about branches that did not run. An attempted
+run with incomplete observation cannot yield CLEAN in a new scan. Risk can still be high on static evidence.
+
+`assessment.threats` lists hypotheses with their source and an example location. Compound indicators in
+one method include mining protocol strings, process and socket streams, screen capture with HTTP POST,
+or a sensitive path with a file read, webhook and POST. They do not prove data flow. Separate labels cover
+a possible dropper, a downloader, class definition, access to sensitive files, external processes and startup writes.
+
+Three or more unconfirmed obfuscation findings of the same kind are summarized in human-readable reports.
+`assessment.obfuscation` includes the maximum risk, counts and example classes. The underlying rows remain
+in JSON. Critical findings and confirmed correlations stay visible individually.
+
+## Regression benchmark
+
+Run `./gradlew :benchmark:test` to check the labeled synthetic cases in
+`benchmark/src/test/resources/cases.json`. Results go to `benchmark/build/reports/benchmark.json`.
+For a comparison, save that file separately and run the following command with absolute paths.
+
+```text
+./gradlew :benchmark:test -PjarprobeBaseline=/path/previous.json -PjarprobeReports=/path/reports
+```
+
+The optional folder should contain only exported JarProbe JSON reports. The benchmark never runs their
+targets. It replays visible findings and recomputes derived behavior, correlations and verdicts. Old reports
+cannot recover missed events, collapsed library details, or new bytecode checks. External reports have
+no expected label and are excluded from pass and error counts. The changed count compares matching IDs
+to the baseline, otherwise to the original report verdict. The high threshold is SUSPICIOUS or DANGEROUS.
+Timings cover a single in-memory replay and can vary with JVM warmup.
 
 ## License
 

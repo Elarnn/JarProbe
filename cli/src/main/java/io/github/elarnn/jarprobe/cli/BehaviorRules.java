@@ -16,6 +16,11 @@ import io.github.elarnn.jarprobe.core.Source;
 import io.github.elarnn.jarprobe.staticanalysis.rules.DeadDropHosts;
 import io.github.elarnn.jarprobe.staticanalysis.rules.DeadDropHosts.HostPattern;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,6 +32,8 @@ import java.util.Set;
  * went and what it did right after. The agent records facts, these rules read the sequence of facts.
  */
 final class BehaviorRules {
+
+    private static final Duration PROBE_WINDOW = Duration.ofSeconds(30);
 
     /** Resolvers to which programs knock just to find out whether there is internet at all. */
     private static final Set<String> PUBLIC_DNS = Set.of("1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4",
@@ -50,14 +57,23 @@ final class BehaviorRules {
     static List<Finding> derive(List<Finding> dynamicFindings, List<HostPattern> deadDropHosts) {
         List<Finding> derived = new ArrayList<>();
         Set<String> seenHosts = new LinkedHashSet<>();
+        Map<String, Map<String, Instant>> probes = new HashMap<>();
         Set<String> probedResolvers = new LinkedHashSet<>();
         Set<String> foreignLaunches = new LinkedHashSet<>();
         Finding relaunch = null;
 
         for (Finding finding : dynamicFindings) {
             String host = ReportSections.evidence(finding, "host=");
-            if (host != null && PUBLIC_DNS.contains(host)) {
-                probedResolvers.add(host + ":" + ReportSections.evidence(finding, "port="));
+            String pid = ReportSections.evidence(finding, "pid=");
+            String event = ReportSections.evidence(finding, "event=");
+            Instant time = "NETWORK_CONNECT".equals(event) || "SELF_RELAUNCH".equals(event)
+                    ? timestamp(finding) : null;
+            if (!"NETWORK_CONNECT".equals(event) || "-1".equals(ReportSections.evidence(finding, "port="))) {
+                host = null;
+            }
+            if (host != null && PUBLIC_DNS.contains(host) && time != null && pid != null) {
+                probes.computeIfAbsent(pid, ignored -> new java.util.LinkedHashMap<>())
+                        .put(host + ":" + ReportSections.evidence(finding, "port="), time);
             }
             if (host != null && seenHosts.add(host)) {
                 HostPattern match = DeadDropHosts.inHost(host, deadDropHosts);
@@ -83,8 +99,14 @@ final class BehaviorRules {
                                         + " — так запускают принесённый с собой код вне JVM"),
                         List.of("program=" + program, "command=" + command, "derived=FOREIGN_PROGRAM_FROM_USER_PLACE")));
             }
-            if ("SELF_RELAUNCH".equals(ReportSections.evidence(finding, "event="))) {
-                relaunch = finding;
+            if ("SELF_RELAUNCH".equals(event) && pid != null && time != null && relaunch == null) {
+                for (var probe : probes.getOrDefault(pid, Map.of()).entrySet()) {
+                    if (!probe.getValue().isAfter(time)
+                            && Duration.between(probe.getValue(), time).compareTo(PROBE_WINDOW) <= 0) {
+                        probedResolvers.add(probe.getKey());
+                        relaunch = finding;
+                    }
+                }
             }
         }
 
@@ -92,6 +114,7 @@ final class BehaviorRules {
         if (relaunch != null && !probedResolvers.isEmpty()) {
             List<String> evidence = new ArrayList<>();
             probedResolvers.forEach(resolver -> evidence.add("resolver=" + resolver));
+            evidence.add("pid=" + ReportSections.evidence(relaunch, "pid="));
             evidence.add("relaunch=" + ReportSections.evidence(relaunch, "command="));
             evidence.add("derived=CONNECTIVITY_CHECK_BEFORE_RELAUNCH");
             derived.add(new Finding(Source.DYNAMIC, Category.PROCESS, RiskLevel.HIGH,
@@ -103,6 +126,15 @@ final class BehaviorRules {
                                     + ") и самоперезапуск в новой JVM — так готовят запуск следующей стадии"), evidence));
         }
         return derived;
+    }
+
+    private static Instant timestamp(Finding finding) {
+        String time = ReportSections.evidence(finding, "time=");
+        try {
+            return time == null ? null : Instant.parse(time);
+        } catch (DateTimeParseException ignored) {
+            return null;
+        }
     }
 
     /** The program of a command if it is not Java and lies in a user place, otherwise null. */

@@ -22,6 +22,9 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashSet;
@@ -40,6 +43,24 @@ public final class JarScanner {
 
     static final int MAX_DEPTH = 8;
     static final int MAX_ENTRY_BYTES = 64 * 1024 * 1024;
+
+    // Exact DebugProbesKt.bin resources from org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm.
+    private static final Set<String> DEBUG_PROBES = Set.of(
+            "ab6d48d5d868c733cd03345f8aabae3d905bd6f0fc661117a8bdfea6c51b9274", // 1.3.9
+            "439c927ce45ff204855d4724d1f877b65b1e6a55cb535b30f749bc56f8983bdd", // 1.4.3
+            "2607dd7a7379d775a8b8c011f0336576f57320617e9d6a5e152b52dbcdc9ddae", // 1.5.0
+            "cd3da36122413f84be484c77cde4a77729f9e8f81a285408d073300c8385ca3a"); // 1.10.2
+
+    private static boolean knownDebugProbes(String name, byte[] content) {
+        if (!"DebugProbesKt.bin".equals(name)) {
+            return false;
+        }
+        try {
+            return DEBUG_PROBES.contains(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     private static final byte[] CLASS_MAGIC = {(byte) 0xCA, (byte) 0xFE, (byte) 0xBA, (byte) 0xBE};
     private static final byte[] ZIP_MAGIC = {'P', 'K', 3, 4};
@@ -119,15 +140,16 @@ public final class JarScanner {
         // The size limit protects against zip bombs: we read no more than the limit.
         byte[] content = in.readNBytes(MAX_ENTRY_BYTES + 1);
         if (content.length > MAX_ENTRY_BYTES) {
-            findings.add(diagnostic(RiskLevel.LOW, location,
+            findings.add(diagnostic(RiskLevel.MEDIUM, location,
                     Lang.t("The file is larger than " + (MAX_ENTRY_BYTES >> 20) + " MB - not scanned",
-                            "Файл больше " + (MAX_ENTRY_BYTES >> 20) + " МБ — не сканировался")));
+                            "Файл больше " + (MAX_ENTRY_BYTES >> 20) + " МБ — не сканировался") + " (" + location + ")",
+                    List.of("coverage=ENTRY_TOO_LARGE")));
             return;
         }
 
         boolean classExtension = name.endsWith(".class");
         if (classExtension || startsWith(content, CLASS_MAGIC)) {
-            if (!classExtension) {
+            if (!classExtension && !knownDebugProbes(name, content)) {
                 findings.add(diagnostic(RiskLevel.HIGH, location,
                         Lang.t("Class bytecode is hidden in a file without the .class extension",
                                 "Байткод класса спрятан в файле без расширения .class")));

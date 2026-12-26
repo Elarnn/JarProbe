@@ -9,6 +9,8 @@
 package io.github.elarnn.jarprobe.staticanalysis;
 
 import io.github.elarnn.jarprobe.staticanalysis.rules.AnalysisEvasionRule;
+import io.github.elarnn.jarprobe.staticanalysis.rules.FlowRule;
+import io.github.elarnn.jarprobe.staticanalysis.rules.ModIntegrityRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.Base64BlobRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.BlockchainDropRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.DangerousApiCallRule;
@@ -25,6 +27,8 @@ import io.github.elarnn.jarprobe.staticanalysis.rules.SensitivePathRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.StagedPayloadRule;
 import io.github.elarnn.jarprobe.staticanalysis.rules.SuspiciousStringRule;
 
+import io.github.elarnn.jarprobe.staticanalysis.rules.ThreatIndicatorsRule;
+
 import java.util.List;
 
 /** The default rule set. To add a new rule it is enough to add it to this list. */
@@ -38,6 +42,9 @@ public final class DefaultRules {
                 new DangerousApiCallRule(),
                 new SuspiciousStringRule(),
                 new SensitivePathRule(),
+                new ThreatIndicatorsRule(),
+                new FlowRule(),
+                new ModIntegrityRule(),
                 new Base64BlobRule(),
                 new StagedPayloadRule(),
                 new BlockchainDropRule(),

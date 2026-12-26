@@ -55,9 +55,9 @@ class ScanTest {
     void netSample() throws Exception {
         ScanReport report = scan("net-sample");
 
-        assertEquals(Verdict.SUSPICIOUS, report.verdict());
+        assertEquals(Verdict.REVIEW, report.verdict());
         MethodCorrelation main = only(report, "net.NetSample", "main");
-        assertEquals(RiskLevel.HIGH, main.risk());
+        assertEquals(RiskLevel.MEDIUM, main.risk());
         assertEquals(Category.NETWORK, main.dynamicFindings().get(0).category());
     }
 
@@ -69,6 +69,10 @@ class ScanTest {
         MethodCorrelation main = only(report, "file.FileSample", "main");
         assertEquals(5, main.staticFindings().size());
         assertEquals(5, main.dynamicFindings().size());
+        assertEquals(Assessment.Coverage.OBSERVED, report.assessment().coverage());
+        assertTrue(report.run().observation().agentReady());
+        assertTrue(report.run().observation().mainOnStack());
+        assertEquals(5, report.run().observation().targetEvents());
     }
 
     @Test
@@ -185,6 +189,7 @@ class ScanTest {
         List<Finding> relaunches = events.stream()
                 .filter(f -> "SELF_RELAUNCH".equals(ReportSections.evidence(f, "event="))).toList();
         assertEquals(2, relaunches.size(), events.toString());
+        assertEquals(2, report.run().observation().childProcesses());
         assertTrue(relaunches.stream().allMatch(f -> f.risk() == RiskLevel.HIGH && f.category() == Category.PROCESS));
 
         Map<String, String> labels = ReportSections.processLabels(report);

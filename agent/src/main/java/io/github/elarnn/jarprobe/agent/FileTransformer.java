@@ -50,7 +50,7 @@ public final class FileTransformer implements ClassFileTransformer {
                             () -> nioOpenHook("WRITE")),
                     new AsmHooks.MethodHook("newByteChannel",
                             "(Ljava/nio/file/Path;[Ljava/nio/file/OpenOption;)Ljava/nio/channels/SeekableByteChannel;",
-                            () -> nioOpenHook("CHANNEL")));
+                            FileTransformer::channelHook));
             default -> null;
         };
     }
@@ -70,6 +70,15 @@ public final class FileTransformer implements ClassFileTransformer {
         hook.add(new VarInsnNode(Opcodes.ILOAD, 2));
         hook.add(new MethodInsnNode(Opcodes.INVOKESTATIC, RECORDER, "onRandomAccessFileOpen",
                 "(Ljava/lang/String;I)V", false));
+        return hook;
+    }
+
+    private static InsnList channelHook() {
+        InsnList hook = new InsnList();
+        hook.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        hook.add(new VarInsnNode(Opcodes.ALOAD, 1));
+        hook.add(new MethodInsnNode(Opcodes.INVOKESTATIC, RECORDER, "onChannelOpen",
+                "(Ljava/nio/file/Path;[Ljava/nio/file/OpenOption;)V", false));
         return hook;
     }
 
