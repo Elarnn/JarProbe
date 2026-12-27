@@ -124,7 +124,9 @@
 /* ---------- start screen ---------- */
 .home, .home > .viewport, .home .home-content { -fx-background-color: transparent; }
 .home { -fx-background-insets: 0; -fx-padding: 0; -fx-border-width: 0; }
-.home-content { -fx-padding: 22 32 22 32; }
+.home-content { -fx-padding: 16 32; }
+.home .card { -fx-padding: 15 21; }
+.home .check-box { -fx-text-fill: -mc-text; }
 
 .drop-zone {
     -fx-background-color: rgba(26, 16, 9, 0.55);
@@ -133,7 +135,7 @@
     -fx-border-style: dashed;
     -fx-border-width: 3;
     -fx-border-radius: 0;
-    -fx-padding: 26 24 26 24;
+    -fx-padding: 15 24;
     -fx-spacing: 8;
     -fx-cursor: hand;
 }

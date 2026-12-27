@@ -26,8 +26,44 @@ Ready builds are on the [Releases](https://github.com/Elarnn/JarProbe/releases) 
   It carries JavaFX for Windows; on Linux and macOS build the window from source (see [Build](#build)).
 - `jarprobe-<version>.zip` - the command line for any OS: `scanner.jar` and the `jarprobe` / `jarprobe.cmd` launchers.
 
-> **Warning:** dynamic analysis really runs the checked jar on this computer with your rights - the agent only
-> watches and blocks nothing. Check suspicious files in a virtual machine or with `--static-only`.
+> **Local execution warning** — Local mode runs the JAR with your permissions. It can access files,
+> credentials and the network. The agent observes activity and does not block it. For unknown files start
+> with static analysis. Keep a separate disposable VM for high-risk samples.
+
+## JarProbe Sandbox
+
+The GUI defaults to Sandbox. Drop a single JAR and confirm setup. Standalone applications run under Java 21.
+For Fabric, Forge and NeoForge the scanner selects a prepared loader server. Explicitly client-only Fabric mods
+receive static findings. Folder scans remain static. To use your own VM, select Local and acknowledge the warning.
+Switching environments clears that acknowledgment.
+
+On Windows the sandbox requires an existing **WSL 2 distribution named Ubuntu**, x86-64, a non-root default user,
+systemd user services and unprivileged user namespaces. Tested on Ubuntu 24.04. A native Ubuntu host can use
+the same script. WSL itself and operating system features are never installed silently.
+
+```text
+java -jar scanner.jar sandbox-setup
+java -jar scanner.jar scan example.jar --sandbox --json scan.json
+java -jar scanner.jar scan addon.jar --sandbox --server-template D:/servers/fabric-1.21.1-0.16.10
+```
+
+The optional setup command runs the readiness check without a sample. The first sandbox run fetches pinned
+Bubblewrap and Temurin JRE packages over HTTPS and checks both SHA-256 values before extracting them to
+`~/.cache/jarprobe` inside Linux. No root privileges, VM snapshots, guest passwords or Docker engine are needed.
+The CLI retains its existing **local** default when neither `--sandbox` nor `--static-only` is supplied.
+With `--sandbox`, a skipped run returns exit code 2 and keeps the static report. There is no local retry.
+
+The worker starts with a new network and PID namespace, a read-only runtime and staged inputs, temporary
+storage in RAM, a 3 GiB memory ceiling, a 256-task limit and a runtime deadline. The host accepts a bounded
+JSON result, never a guest file path. Operating system isolation and agent logging are not proof of safety.
+Linux-specific limitations include no Windows APIs, no graphical Minecraft client and no internet for the sample.
+A mod that needs a network service may act differently. Agent output is untrusted.
+
+Use a dedicated **offline-ready Linux server template** without credentials or personal data, with an accepted
+Minecraft EULA and all required libraries. The staged template is visible to the sample, including dependency JARs.
+The input template must be under 1 GiB and contain no symlinks. Automatic server installation is separate from
+sandbox setup. The sandbox never runs server installers on the host. An absent template leaves a diagnostic
+in the static report.
 
 ## Modules
 
@@ -267,7 +303,7 @@ jarprobe scan mod.jar --server-template ~/servers/fabric-1.20.1  # one template,
 
 The window has the same: the "Run mode" switch, the library folder (`~/.jarprobe/servers` by default) and an
 optional separate template; the explanation of the library is folded under "How it works". The mode is off by
-default, and the scan goes as usual ("Static + run").
+default for local runs. Sandbox mode recognizes supported mods automatically.
 
 **Add-ons and libraries**
 

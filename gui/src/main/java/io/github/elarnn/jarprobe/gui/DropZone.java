@@ -44,7 +44,7 @@ final class DropZone extends VBox {
         getStyleClass().add("drop-zone");
         setAlignment(Pos.CENTER);
 
-        StackPane icon = Ui.iconTile(Icon.UPLOAD, 84, 38, "drop-icon");
+        StackPane icon = Ui.iconTile(Icon.UPLOAD, 64, 32, "drop-icon");
         title = Ui.label(dropTitle(), "drop-title");
         Label hint = Ui.label(Lang.t("Fabric, Forge and NeoForge mods, plugins and ordinary Java applications", "Моды Fabric, Forge и NeoForge, плагины и обычные Java-приложения"), "drop-hint");
         Label or = Ui.label(Lang.t("or", "или"), "drop-or");

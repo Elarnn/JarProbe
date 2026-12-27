@@ -268,9 +268,10 @@ final class ReportView extends StackPane {
         VBox text = new VBox(6, Ui.label(Lang.t("Run", "Запуск"), "card-title"), Ui.wrapped(Format.runSummary(run), "run-summary"));
         text.setMinWidth(0);
         HBox.setHgrow(text, Priority.ALWAYS);
+        if (run.sandbox()) text.getChildren().add(Ui.wrapped(run.sandboxNote(), "option-hint"));
         if (run.server() != null) {
             // The server run is always visible: either the mod's code really ran here, or it did not run at all.
-            Label server = Ui.wrapped(run.server().heading() + Lang.t(" - ", " — ") + run.server().text(), "option-warning");
+            Label server = Ui.wrapped(run.server().heading() + Lang.t(" - ", " — ") + run.server().text(run.sandbox()), "option-warning");
             server.setGraphic(Icon.ALERT.node(16));
             text.getChildren().add(server);
             String site = run.server().officialSite();

@@ -84,6 +84,7 @@ public final class JarProbeApp extends Application {
     private Thread runningThread;
     /** The official lists are being asked before the scan; a second click must not start another question. */
     private boolean planning;
+    private boolean sandboxConfirmed;
     private ScanReport report;
     private Path reportedJar;
     private Scan.Options reportedOptions;
@@ -273,6 +274,23 @@ public final class JarProbeApp extends Application {
 
     void startScan(Path jar) {
         Scan.Options options = home.options();
+        if (!options.staticOnly() && !options.sandbox() && !home.localAllowed()) {
+            home.requestConsent();
+            toast(Icon.ALERT, Lang.t("Confirm local execution first.", "Подтвердите запуск без изоляции."), true);
+            return;
+        }
+        if (options.sandbox() && !sandboxConfirmed) {
+            var accept = new javafx.scene.control.ButtonType(Lang.t("Continue", "Продолжить"));
+            var dialog = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION,
+                    Lang.t("Requires Ubuntu x64 with systemd. On Windows use WSL 2. Java 21 and Bubblewrap are downloaded once from Adoptium and Ubuntu and verified by SHA-256. Mods need a prepared Linux server template. No fallback to local execution.",
+                    "Нужна Ubuntu x64 с systemd. На Windows используется WSL 2. JarProbe один раз загрузит Java 21 и Bubblewrap из Adoptium и Ubuntu и сверит SHA-256. Для модов нужен готовый шаблон сервера под Linux. Перехода на локальный запуск не будет."),
+                    accept, javafx.scene.control.ButtonType.CANCEL);
+            dialog.initOwner(stage);
+            dialog.setTitle("JarProbe Sandbox");
+            dialog.setHeaderText(Lang.t("Prepare and check the sandbox?", "Подготовить и проверить песочницу?"));
+            if (dialog.showAndWait().orElse(null) != accept) return;
+            sandboxConfirmed = true;
+        }
         if (wantsServerInstall(options)) {
             // Stage 17c: ask about the missing server BEFORE the scan, not after it - a scan without the server run is useless.
             offerInstall(jar, options);
@@ -341,7 +359,7 @@ public final class JarProbeApp extends Application {
 
     /** The scan goes through the server of the loader, with a library of the user's own and nothing allowed yet. */
     private static boolean wantsServerInstall(Scan.Options options) {
-        return options.viaServer() && !options.staticOnly() && options.serverTemplate() == null
+        return !options.sandbox() && options.viaServer() && !options.staticOnly() && options.serverTemplate() == null
                 && !options.installServer();
     }
 

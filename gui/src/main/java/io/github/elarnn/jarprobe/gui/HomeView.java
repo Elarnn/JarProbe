@@ -50,6 +50,9 @@ final class HomeView extends ScrollPane {
     private final ToggleSwitch staticOnly = new ToggleSwitch();
     private final ToggleSwitch hideVm = new ToggleSwitch();
     private final ToggleGroup timeouts = new ToggleGroup();
+    private final ToggleButton isolated = new ToggleButton(Lang.t("Sandbox", "Песочница"));
+    private final ToggleButton local = new ToggleButton(Lang.t("Local", "Локально"));
+    private final CheckBox consent = new CheckBox(Lang.t("I understand the risks of running locally", "Я понимаю риски локального запуска"));
     private final ToggleGroup modes = new ToggleGroup();
     private final ToggleButton ordinaryMode = new ToggleButton(Lang.t("Static + run", "Статика + динамика"));
     private final ToggleButton serverMode = new ToggleButton(Lang.t("Through the loader server", "Через сервер загрузчика"));
@@ -74,7 +77,7 @@ final class HomeView extends ScrollPane {
 
         // The warning stands over the run settings and is said once: it goes away with the run.
         settingsCard = networkCard();
-        VBox column = new VBox(20, hero, new DropZone(onJar,onBatch), optionsCard(), warning(), modeCard(), hideVmCard());
+        VBox column = new VBox(12, hero, new DropZone(onJar,onBatch), optionsCard(), environment(), modeCard(), hideVmCard());
         column.setAlignment(Pos.TOP_CENTER);
         column.setMaxWidth(760);
         // Wrapped labels show "..." when the column is squeezed below its preferred height; scroll instead.
@@ -97,7 +100,8 @@ final class HomeView extends ScrollPane {
         int seconds = (int) timeouts.getSelectedToggle().getUserData();
         boolean run = !staticOnly.isSelected();
         return new Scan.Options(Duration.ofSeconds(seconds), staticOnly.isSelected(), null,
-                hideVm.isSelected() && run, serverMode.isSelected() && run, folder(template), folder(library)).withModrinth(modrinth.isSelected());
+                hideVm.isSelected() && run, serverMode.isSelected() && run, folder(template), folder(library)).withModrinth(modrinth.isSelected())
+                .withSandbox(run && !local.isSelected());
     }
 
     private final VBox settingsCard;
@@ -192,7 +196,7 @@ final class HomeView extends ScrollPane {
                 return;
             }
             // A real server starts for a minute or more: the long timeout comes with the mode, the short one returns.
-            int seconds = now == serverMode
+            int seconds = now == serverMode || isolated.isSelected()
                     ? (int) Scan.DEFAULT_SERVER_TIMEOUT.toSeconds() : (int) Scan.DEFAULT_TIMEOUT.toSeconds();
             timeouts.getToggles().stream()
                     .filter(toggle -> (int) toggle.getUserData() == seconds)
@@ -350,18 +354,57 @@ final class HomeView extends ScrollPane {
         return card;
     }
 
-    private HBox warning() {
-        Label text = Ui.wrapped(Lang.t("Dynamic analysis really runs the jar on this computer with your rights. The "
-                + "agent only watches and blocks nothing - check suspicious files in a virtual machine or in the "
-                + "\"Static analysis only\" mode.", "Динамический анализ реально запускает jar на этом компьютере "
-                + "с вашими правами. Агент только наблюдает и ничего не блокирует — подозрительные файлы проверяйте "
-                + "в виртуальной машине или в режиме «Только статический анализ»."), "note-text");
-        HBox.setHgrow(text, Priority.ALWAYS);
-        HBox note = new HBox(12, Icon.ALERT.node(20), text);
-        note.getStyleClass().add("note-warning");
-        note.setAlignment(Pos.CENTER_LEFT);
-        note.visibleProperty().bind(staticOnly.selectedProperty().not());
-        note.managedProperty().bind(note.visibleProperty());
-        return note;
+    boolean localAllowed() {
+        return local.isSelected() && consent.isSelected();
+    }
+
+    void requestConsent() {
+        setVvalue(1);
+        consent.requestFocus();
+    }
+
+    private VBox environment() {
+        var group = new ToggleGroup();
+        isolated.setToggleGroup(group);
+        local.setToggleGroup(group);
+        isolated.setSelected(true);
+        local.setId("local-mode");
+        isolated.setId("sandbox-mode");
+        consent.setId("local-consent");
+        var switches = new HBox(2, isolated, local);
+        switches.getStyleClass().add("segmented");
+        var row = new HBox(10, Ui.label(Lang.t("Environment", "Окружение"), "card-title"), Ui.hSpacer(), switches);
+        row.setAlignment(Pos.CENTER_LEFT);
+        var note = Ui.wrapped("", "note-text");
+        var warning = new HBox(12, Icon.ALERT.node(20), note);
+        warning.getStyleClass().add("note-warning");
+        HBox.setHgrow(note, Priority.ALWAYS);
+        consent.visibleProperty().bind(local.selectedProperty());
+        consent.managedProperty().bind(consent.visibleProperty());
+        Runnable update = () -> {
+            consent.setSelected(false);
+            int seconds = isolated.isSelected() || serverMode.isSelected()
+                    ? (int) Scan.DEFAULT_SERVER_TIMEOUT.toSeconds() : (int) Scan.DEFAULT_TIMEOUT.toSeconds();
+            timeouts.getToggles().stream().filter(toggle -> (int) toggle.getUserData() == seconds)
+                    .findFirst().ifPresent(toggle -> toggle.setSelected(true));
+            note.setText(local.isSelected()
+                    ? Lang.t("No isolation. The JAR runs with your permissions and can read passwords, change files and access the network. The agent only observes. Use a disposable VM.",
+                    "Без изоляции. JAR получит ваши права и сможет читать пароли, менять файлы и выходить в сеть. Агент только наблюдает. Используйте отдельную виртуальную машину.")
+                    : Lang.t("Ubuntu / WSL 2 · Linux, no external network. The first run downloads Java 21 and Bubblewrap. Windows-specific behavior may be missed.",
+                    "Ubuntu / WSL 2 без внешней сети. При первом запуске загрузятся Java 21 и Bubblewrap. Код для Windows может не сработать."));
+            ordinaryMode.setText(local.isSelected() ? Lang.t("Static + run", "Статика + динамика")
+                    : Lang.t("Auto", "Автовыбор"));
+        };
+        group.selectedToggleProperty().addListener((o, old, selected) -> {
+            if (selected == null) old.setSelected(true);
+            else update.run();
+        });
+        staticOnly.selectedProperty().addListener((o, old, selected) -> consent.setSelected(false));
+        update.run();
+        var box = new VBox(10, row, warning, consent);
+        box.getStyleClass().add("card");
+        box.visibleProperty().bind(staticOnly.selectedProperty().not());
+        box.managedProperty().bind(box.visibleProperty());
+        return box;
     }
 }

@@ -295,6 +295,32 @@ class WindowFlowTest {
         shotNode("6-noise-collapsed", view);
     }
 
+    private void allowTestFixture() {
+        var root = stage.getScene().getRoot();
+        var local = (ToggleButton) root.lookup("#local-mode");
+        if (!local.isSelected()) local.fire();
+        var consent = (javafx.scene.control.CheckBox) root.lookup("#local-consent");
+        if (!consent.isSelected()) consent.fire();
+    }
+
+    @Test
+    void sandboxDefaultAndLocalConsent() throws Exception {
+        fx(() -> {
+            var home = new HomeView(path -> {});
+            inScene(home, 1000, 1100);
+            assertTrue(home.options().sandbox());
+            ((ToggleButton) home.lookup("#local-mode")).fire();
+            assertFalse(home.options().sandbox());
+            assertFalse(home.localAllowed());
+            ((javafx.scene.control.CheckBox) home.lookup("#local-consent")).fire();
+            assertTrue(home.localAllowed());
+            ((ToggleButton) home.lookup("#sandbox-mode")).fire();
+            assertFalse(home.localAllowed());
+            assertTrue(home.options().sandbox());
+            return null;
+        });
+    }
+
     @Test
     void folderToReportAndBack() throws Exception {
         fx(() -> { app.startBatch(List.of(SAMPLES_DIR)); return null; });
@@ -340,6 +366,7 @@ class WindowFlowTest {
         assertFalse(buttonVisible("Экспорт JSON"), "экспорт JSON не должен быть виден до отчёта");
 
         fx(() -> {
+            allowTestFixture();
             app.startScan(SAMPLES_DIR.resolve("loader-sample.jar"));
             return null;
         });
@@ -389,7 +416,8 @@ class WindowFlowTest {
             shot("7-home-english", scene());
 
             fx(() -> {
-                app.startScan(SAMPLES_DIR.resolve("loader-sample.jar"));
+                allowTestFixture();
+            app.startScan(SAMPLES_DIR.resolve("loader-sample.jar"));
                 return null;
             });
             await(() -> lookup(".report").isPresent(), 120);
@@ -625,6 +653,7 @@ class WindowFlowTest {
             out.closeEntry();
         }
         fx(() -> {
+            allowTestFixture();
             app.startScan(mod);
             return null;
         });
@@ -645,6 +674,7 @@ class WindowFlowTest {
         pause(300);
         // The ordinary report has no such block - checked on the first test thread: a sample with Main-Class.
         fx(() -> {
+            allowTestFixture();
             app.startScan(SAMPLES_DIR.resolve("loader-sample.jar"));
             return null;
         });
