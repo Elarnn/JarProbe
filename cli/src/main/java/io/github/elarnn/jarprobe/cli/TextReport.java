@@ -99,15 +99,16 @@ final class TextReport {
 
     private static void run(StringBuilder out, ScanReport.Run run) {
         if (run.server() != null) {
-            line(out, run.server().heading() + " — " + run.server().text());
+            line(out, run.server().heading() + " — " + run.server().text(run.sandbox()));
         }
+        if (run.sandbox()) line(out, run.sandboxNote());
         if (!run.executed()) {
             line(out, Lang.t("Run: not performed - ", "Запуск: не выполнялся — ") + run.skippedReason());
             return;
         }
         String seconds = seconds(run);
         line(out, Lang.t("Run: ", "Запуск: ") + outcome(run, seconds));
-        line(out, Lang.t("Run folder: ", "Папка запуска: ") + run.workDir());
+        if (run.workDir() != null) line(out, Lang.t("Run folder: ", "Папка запуска: ") + run.workDir());
         if (run.vmHidden()) {
             line(out, ScanReport.Run.vmHiddenTitle() + " — " + ScanReport.Run.vmHiddenNote());
         }

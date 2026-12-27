@@ -33,6 +33,7 @@ public final class Main {
                   --json <file>       also save the report as JSON
                   --html <file>       also save a self-contained HTML report
                   --modrinth          send SHA-512 to Modrinth to check publication
+                  --sandbox           Ubuntu / WSL 2, automatic setup with verified downloads (sandbox-setup)
                   --static-only       do not run the jar, static analysis only
                   --hide-vm           the agent substitutes neutral os.name, java.vm.name, java.vm.vendor so that a
                                       virtual machine check does not stop the program (changes the observed environment)
@@ -66,6 +67,7 @@ public final class Main {
                   --json <файл>       дополнительно сохранить отчёт в JSON
                   --html <файл>       дополнительно сохранить самодостаточный HTML-отчёт
                   --modrinth          сверить SHA-512 с публикациями Modrinth
+                  --sandbox           Ubuntu / WSL 2, автозагрузка проверенных пакетов (sandbox-setup)
                   --static-only       не запускать jar, только статический анализ
                   --hide-vm           агент подставит нейтральные os.name, java.vm.name, java.vm.vendor, чтобы проверка
                                       виртуальной машины не остановила программу (меняет наблюдаемое окружение)
@@ -158,6 +160,17 @@ public final class Main {
                     return 1;
                 }
             }
+            if (args.length > 0 && args[0].equals("sandbox-setup")) {
+                try {
+                    LinuxSandbox.prepare(step -> print(err, step + System.lineSeparator()));
+                    print(out, Lang.t("Sandbox ready", "Песочница готова") + System.lineSeparator());
+                    return 0;
+                } catch (IOException | InterruptedException e) {
+                    if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+                    print(err, e.getMessage() + System.lineSeparator());
+                    return 2;
+                }
+            }
             return scan(args, out, err);
         } finally {
             Lang.set(before);
@@ -218,6 +231,7 @@ public final class Main {
         boolean viaServer = false;
         boolean modrinth = false;
         boolean staticOnly = false;
+        boolean sandbox = false;
         boolean hideVm = false;
         try {
             target = Path.of(args[1]);
@@ -227,6 +241,7 @@ public final class Main {
                     case "--json" -> json = Path.of(value(args, ++i));
                     case "--html" -> htmlFile = Path.of(value(args, ++i));
                     case "--modrinth" -> modrinth = true;
+                    case "--sandbox" -> sandbox = true;
                     case "--static-only" -> staticOnly = true;
                     case "--hide-vm" -> hideVm = true;
                     case "--server" -> viaServer = true;
@@ -251,6 +266,10 @@ public final class Main {
             return 1;
         }
         viaServer = viaServer || serverTemplate != null || serverTemplates != null || installServer;
+        if (sandbox && (installServer || staticOnly)) {
+            print(err, "--sandbox conflicts with --install-server / --static-only\n");
+            return 1;
+        }
         if (installServer && !eulaAccepted) {
             // The licence is accepted by the user, never by JarProbe: without the flag nothing is downloaded.
             print(err, Lang.t("Error: --install-server requires --accept-minecraft-eula - you accept the Minecraft "
@@ -262,8 +281,16 @@ public final class Main {
         }
         if (timeout == null) {
             timeout = viaServer ? Scan.DEFAULT_SERVER_TIMEOUT : Scan.DEFAULT_TIMEOUT;
+            if (sandbox) {
+                try {
+                    if (io.github.elarnn.jarprobe.cli.loader.ModLoaderDetector.detect(target).isPresent())
+                        timeout = Scan.DEFAULT_SERVER_TIMEOUT;
+                } catch (IOException ignored) {
+                    // Scan reports the unreadable file.
+                }
+            }
         }
-        if (!staticOnly) {
+        if (!staticOnly && !sandbox) {
             print(err, viaServer ? serverWarning() : runWarning());
             if (installServer) {
                 print(err, installWarning());
@@ -272,7 +299,7 @@ public final class Main {
 
         try {
             Scan.Options options = new Scan.Options(timeout, staticOnly, null, hideVm, viaServer, serverTemplate,
-                    serverTemplates, installServer, eulaAccepted).withModrinth(modrinth);
+                    serverTemplates, installServer, eulaAccepted).withModrinth(modrinth).withSandbox(sandbox);
             ScanReport report = Scan.run(target, options, phase -> {
             }, step -> print(err, step + System.lineSeparator()));
             print(out, TextReport.render(report));
@@ -284,7 +311,7 @@ public final class Main {
                 HtmlReport.write(report, htmlFile);
                 print(err, Lang.t("HTML report: ", "HTML-отчёт: ") + htmlFile.toAbsolutePath() + System.lineSeparator());
             }
-            return 0;
+            return sandbox && !report.run().executed() ? 2 : 0;
         } catch (IOException e) {
             print(err, Lang.t("Error scanning ", "Ошибка сканирования ") + target + ": " + e.getMessage() + System.lineSeparator());
             return 2;

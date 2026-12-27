@@ -160,7 +160,21 @@ public record ScanReport(
      */
     public record Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
                       long durationMillis, String workDir, boolean vmHidden, ServerMode server,
-                      RunEvidence observation) {
+                      RunEvidence observation, boolean sandbox) {
+
+        public Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
+                   long durationMillis, String workDir, boolean vmHidden, ServerMode server, RunEvidence observation) {
+            this(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server, observation, false);
+        }
+
+        Run inSandbox() {
+            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, null, vmHidden, server, observation, true);
+        }
+
+        public String sandboxNote() {
+            return Lang.t("Bubblewrap · Linux · network disabled · no local fallback",
+                    "Песочница Bubblewrap · Linux · без сети и без перехода к локальному запуску");
+        }
 
         public Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
                    long durationMillis, String workDir, boolean vmHidden, ServerMode server) {
@@ -168,7 +182,7 @@ public record ScanReport(
         }
 
         Run observed(RunEvidence evidence) {
-            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server, evidence);
+            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server, evidence, sandbox);
         }
 
         public static String vmHiddenTitle() {
@@ -199,7 +213,7 @@ public record ScanReport(
         }
 
         Run withServer(ServerMode server) {
-            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server, observation);
+            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server, observation, sandbox);
         }
     }
 
@@ -260,7 +274,9 @@ public record ScanReport(
             return fellBack() ? fallbackTitle() : title();
         }
 
-        public String text() {
+        public String text() { return text(false); }
+
+        public String text(boolean sandbox) {
             if (fellBack()) {
                 // A mod without Main-Class did not run at all then: the "verified nothing" notice says so separately.
                 return fallbackReason + Lang.t(". Instead the jar was run as usual (java -jar), the mod loader did "
@@ -281,7 +297,7 @@ public record ScanReport(
                             ": сервер НЕ дошёл до готовности, мод мог так и не загрузиться (смотрите вывод сервера "
                                     + "ниже и output.log). "))
                     + (choice == null ? "" : choice + ". ")
-                    + vmReminder()
+                    + (sandbox ? "" : vmReminder())
                     + (ready || console == null ? "" : Lang.t("\n\nWhat the server said before stopping:\n",
                     "\n\nЧто сказал сервер перед остановкой:\n") + console);
         }

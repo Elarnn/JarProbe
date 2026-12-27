@@ -151,7 +151,7 @@ public final class HtmlReport {
         html.append("<section class=\"run\"><h2>" + Lang.t("Run", "Запуск") + "</h2>\n<p>");
         if (run.server() != null) {
             html.append("<strong class=\"vm-hidden\">").append(escape(run.server().heading()))
-                    .append("</strong> &mdash; ").append(escape(run.server().text()));
+                    .append("</strong> &mdash; ").append(escape(run.server().text(run.sandbox())));
             if (run.server().officialSite() != null) {
                 // A fixed address of the loader, never one from the jar.
                 html.append(" <a href=\"").append(escape(run.server().officialSite()))
@@ -159,6 +159,7 @@ public final class HtmlReport {
             }
             html.append("<br>");
         }
+        if (run.sandbox()) html.append(escape(run.sandboxNote())).append("<br>");
         if (!run.executed()) {
             html.append(Lang.t("Not performed - ", "Не выполнялся — ")).append(escape(run.skippedReason()));
         } else {

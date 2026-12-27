@@ -58,7 +58,20 @@ public final class Scan {
      */
     public record Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
                           boolean viaServer, Path serverTemplate, Path serverTemplates,
-                          boolean installServer, boolean minecraftEulaAccepted, boolean modrinth) {
+                          boolean installServer, boolean minecraftEulaAccepted, boolean modrinth,
+                          boolean sandbox) {
+
+        public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm, boolean viaServer,
+                       Path serverTemplate, Path serverTemplates, boolean installServer, boolean minecraftEulaAccepted,
+                       boolean modrinth) {
+            this(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, serverTemplates, installServer,
+                    minecraftEulaAccepted, modrinth, false);
+        }
+
+        public Options withSandbox(boolean enabled) {
+            return new Options(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, serverTemplates,
+                    installServer, minecraftEulaAccepted, modrinth, enabled);
+        }
 
         public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm, boolean viaServer,
                        Path serverTemplate, Path serverTemplates, boolean installServer, boolean minecraftEulaAccepted) {
@@ -67,7 +80,7 @@ public final class Scan {
 
         public Options withModrinth(boolean enabled) {
             return new Options(timeout,staticOnly,workRoot,hideVm,viaServer,serverTemplate,serverTemplates,installServer,
-                    minecraftEulaAccepted,enabled);
+                    minecraftEulaAccepted,enabled,sandbox);
         }
 
         /** The server run from a prepared library, without the automatic install. */
@@ -85,7 +98,7 @@ public final class Scan {
         /** The same options with the automatic install allowed: the dialog of the window asked the user. */
         public Options withInstall(boolean eulaAccepted) {
             return new Options(timeout, staticOnly, workRoot, hideVm, true, serverTemplate, serverTemplates,
-                    true, eulaAccepted, modrinth);
+                    true, eulaAccepted, modrinth, sandbox);
         }
 
         /** Without hiding the virtual machine: the default. */
@@ -156,6 +169,12 @@ public final class Scan {
         DynamicRunner.Result result = null;
         ScanReport.ServerMode server = null;
         ScanReport.UnverifiedMod skippedMod = null;
+        if (signature == null && !options.staticOnly() && options.sandbox() && !options.viaServer()
+                && ModLoaderDetector.detect(target).isPresent()) {
+            options = new Options(options.timeout(),
+                    false, options.workRoot(), options.hideVm(), true, options.serverTemplate(), options.serverTemplates(),
+                    false, false, options.modrinth(), true);
+        }
         if (signature != null) {
             staticFindings.addFirst(signature.finding(info.sha256()));
             result = DynamicRunner.Result.skipped(Lang.t("Execution blocked by a SHA-256 signature",
@@ -170,6 +189,22 @@ public final class Scan {
                     Lang.t("Only static analysis was performed. Client code requires a Minecraft client.",
                             "Выполнена только статическая проверка. Для клиентского кода нужен клиент Minecraft."),
                     Lang.t("Client-only mod", "Клиентский мод"));
+        } else if (options.sandbox()) {
+            progress.accept(Phase.DYNAMIC_RUN);
+            try {
+                var isolated = LinuxSandbox.run(target, info.sha256(), options, detail);
+                result = new DynamicRunner.Result(isolated.run(), isolated.events(), null);
+                server = isolated.run().server();
+                skippedMod = isolated.unverified();
+                staticFindings.addAll(isolated.dumps());
+            } catch (IOException e) {
+                String reason = Lang.t("Sandbox failed. No local retry. ", "Сбой песочницы. Локального запуска не было. ")
+                        + e.getMessage();
+                result = DynamicRunner.Result.skipped(reason);
+                skippedMod = new ScanReport.UnverifiedMod("JAR", reason,
+                        Lang.t("Only static findings are available.", "Доступны только результаты статического анализа."),
+                        Lang.t("Sandbox unavailable", "Песочница недоступна"));
+            }
         } else {
             if (options.viaServer()) {
                 try {
@@ -212,7 +247,8 @@ public final class Scan {
         ScanReport.Run run = server == null ? result.run() : result.run().withServer(server);
         // On a loader's server most of the events are the server's own start: only those with the mod on the stack count.
         Set<String> modClasses = run.ranOnServer() ? ServerNoise.classesOf(target) : null;
-        if (run.executed()) {
+        if (options.sandbox() && !options.staticOnly()) run = run.inSandbox();
+        if (run.executed() && !options.sandbox()) {
             run = run.observed(RunEvidence.collect(target, run, result.findings(), modClasses));
         }
         return ReportBuilder.build(info, staticFindings, run, dynamicFindings,
@@ -260,7 +296,7 @@ public final class Scan {
     }
 
     /** A mod without Main-Class: java -jar did not execute its code, so nothing can be called "clean" based on such a run. */
-    private static ScanReport.UnverifiedMod unverifiedMod(Path target, Options options, ScanReport.ServerMode server,
+    static ScanReport.UnverifiedMod unverifiedMod(Path target, Options options, ScanReport.ServerMode server,
                                                           List<Finding> staticFindings, String runDir) throws IOException {
         if (options.staticOnly()) {
             return null;
