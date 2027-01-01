@@ -164,7 +164,7 @@ class WindowFlowTest {
     void homeHasNoScrollBarOnATallWindow() throws Exception {
         HomeView home = fx(() -> {
             HomeView view = new HomeView(path -> { });
-            inScene(view, 1000, 1000);
+            inScene(view, 1000, 1100);
             return view;
         });
 
@@ -337,23 +337,22 @@ class WindowFlowTest {
     }
 
     @Test
-    void networkSettingsOpenWithoutChangingHomeLayout() throws Exception {
-        var window = fx(() -> {
-            button("Сигнатуры · Modrinth").fire();
-            return javafx.stage.Window.getWindows().stream().filter(w -> w instanceof Stage s
-                    && s.getOwner()==stage && s.isShowing()).findFirst().orElseThrow();
+    void modrinthChoiceIsRememberedOnTheHomeScreen() throws Exception {
+        fx(() -> {
+            var home = new HomeView(path -> {});
+            inScene(home, 1000, 1100);
+            var modrinth = (ToggleSwitch) home.lookup("#modrinth");
+            assertFalse(home.options().modrinth());
+            modrinth.toggle();
+            try {
+                assertTrue(home.options().modrinth());
+                assertTrue(new HomeView(path -> {}).options().modrinth());
+            } finally {
+                modrinth.toggle();
+            }
+            assertFalse(new HomeView(path -> {}).options().modrinth());
+            return null;
         });
-        try {
-            pause(300);
-            var shot = fx(() -> {
-                var root = window.getScene().getRoot();
-                assertEquals(2, root.lookupAll(".check-box").size());
-                return window.getScene().snapshot(null);
-            });
-            write("1c-signatures",shot);
-        } finally {
-            fx(() -> { window.hide(); return null; });
-        }
     }
 
     @Test
@@ -455,7 +454,7 @@ class WindowFlowTest {
         });
         List<ToggleSwitch> toggles = fx(() -> home.lookupAll(".toggle-switch").stream()
                 .map(node -> (ToggleSwitch) node).toList());
-        assertEquals(2, toggles.size());
+        assertEquals(3, toggles.size());
         ToggleSwitch staticOnly = toggles.get(0);
         ToggleSwitch hideVm = toggles.get(1);
 

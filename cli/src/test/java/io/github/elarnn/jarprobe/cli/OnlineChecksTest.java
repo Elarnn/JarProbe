@@ -9,9 +9,6 @@
 package io.github.elarnn.jarprobe.cli;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import java.nio.file.*;
-import java.util.*;
 import java.io.IOException;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -38,31 +35,5 @@ class OnlineChecksTest {
     @Test void rejectUntrustedTransport() {
         assertThrows(IOException.class, () -> WebData.get("http://example.invalid/feed.tsv"));
         assertThrows(IOException.class, () -> WebData.get("file:///tmp/test.tsv"));
-    }
-
-    @Test void atomicUpdateKeepsLastGoodCopy(@TempDir Path temp) throws Exception {
-        Path db = temp.resolve("updates.tsv");
-        String row = "a".repeat(64)+"\tExample\tLab";
-        SignatureUpdates.install(db,row+"\n"+row);
-        assertEquals(List.of(row),Files.readAllLines(db));
-        for (String invalid : List.of("# header","malformed",row+"\n"+row.replace("Example","Different"))) {
-            assertThrows(IOException.class, () -> SignatureUpdates.install(db,invalid));
-            assertEquals(List.of(row),Files.readAllLines(db));
-        }
-        SignatureUpdates.install(db,row.replace("Example","Corrected"));
-        assertTrue(Files.readString(db).contains("Corrected"));
-    }
-
-    @Test void bazaarUsesTypedJarRecordsOnly() throws Exception {
-        var rows = new HashMap<String,String>();
-        var json = """
-                {"query_status":"ok","data":[
-                 {"file_type":"jar","signature":"Silentnet","sha256_hash":"%s"},
-                 {"file_type":"exe","signature":"SilentNet","sha256_hash":"%s"},
-                 {"file_type":"jar","signature":"Other","sha256_hash":"%s"}]}
-                """.formatted("1".repeat(64),"2".repeat(64),"3".repeat(64));
-        SignatureUpdates.collectFamily(rows,"SilentNet",json);
-        assertEquals(Set.of("1".repeat(64)),rows.keySet());
-        assertThrows(IOException.class,()->SignatureUpdates.collectFamily(rows,"SilentNet","{}"));
     }
 }

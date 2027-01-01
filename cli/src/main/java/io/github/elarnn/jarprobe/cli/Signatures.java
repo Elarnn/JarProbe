@@ -16,17 +16,17 @@ import java.util.*;
 import java.util.regex.Pattern;
 
 /** Offline, exact whole-file SHA-256 matches. Never trust a database supplied inside the target JAR. */
-final class Signatures {
+public final class Signatures {
     private static final Pattern HASH = Pattern.compile("[0-9a-fA-F]{64}");
+    private static final Pattern DATE = Pattern.compile("# Updated (\\d{4}-\\d{2}-\\d{2})");
     private static final Pattern FAMILY = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{N} ._/-]{0,80}");
-    record Match(String family, String source, boolean local, boolean update) {
-        Match(String family, String source, boolean local) { this(family,source,local,false); }
+    record Match(String family, String source, boolean local) {
         Finding finding(String hash) {
-            String origin = update ? Lang.t("update", "обновление") : local ? Lang.t("local", "локальная") : Lang.t("bundled", "встроенная");
+            String origin = local ? Lang.t("local", "локальная") : Lang.t("bundled", "встроенная");
             return new Finding(Source.STATIC, Category.FILE, RiskLevel.CRITICAL, null, null,
                     Lang.t("Exact SHA-256 match · ", "Точное совпадение SHA-256 · ") + family + " · " + origin + " · " + source,
                     List.of("hypothesis=KNOWN_HASH","family="+family,"sha256="+hash,"reference="+source,
-                            "database="+(update ? "update" : local ? "local" : "bundled")));
+                            "database="+(local ? "local" : "bundled")));
         }
     }
 
@@ -39,17 +39,29 @@ final class Signatures {
             if (builtIn != null) return builtIn;
         }
         if (custom != null || !Files.notExists(file)) try (var input = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            var match = find(input,sha256,true);
-            if (match != null) return match;
+            return find(input,sha256,true);
         } catch (IOException e) {
             throw new IOException("JarProbe signatures " + file + " — " + e.getMessage(), e);
         }
-        Path cache = SignatureUpdates.cache();
-        if (Files.notExists(cache)) return null;
-        try (var input = Files.newBufferedReader(cache, StandardCharsets.UTF_8)) {
-            var match = find(input,sha256,false);
-            return match == null ? null : new Match(match.family(),match.source(),false,true);
+        return null;
+    }
+
+    /** The bundled database changes only with a release: the date in its header shows how old it is. */
+    public static String summary() {
+        int count = 0;
+        String date = "?";
+        try (var stream = Signatures.class.getResourceAsStream("/jarprobe/signatures.tsv")) {
+            if (stream == null) throw new IOException("Missing bundled JarProbe signatures");
+            for (String line : new String(stream.readAllBytes(), StandardCharsets.UTF_8).lines().toList()) {
+                var header = DATE.matcher(line);
+                if (header.matches()) date = header.group(1);
+                else if (!line.isBlank() && !line.startsWith("#")) count++;
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
+        return Lang.t("Bundled signatures: ", "Встроенных сигнатур: ") + count
+                + Lang.t(", updated ", ", обновлены ") + date;
     }
 
     static Match find(BufferedReader input, String sha256, boolean local) throws IOException {

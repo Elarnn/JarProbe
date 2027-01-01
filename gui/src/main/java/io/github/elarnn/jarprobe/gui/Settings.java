@@ -20,7 +20,7 @@ import java.util.Optional;
 import java.util.Properties;
 
 /**
- * What the window remembers between starts: language and network preferences, in ~/.jarprobe/settings.properties.
+ * What the window remembers between starts: the language and the Modrinth choice, in ~/.jarprobe/settings.properties.
  * The system property jarprobe.settings points elsewhere (the tests keep it in their build folder).
  */
 final class Settings {

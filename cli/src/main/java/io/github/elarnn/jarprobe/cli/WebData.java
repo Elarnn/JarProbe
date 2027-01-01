@@ -26,13 +26,6 @@ final class WebData {
         return send(HttpRequest.newBuilder(uri).GET());
     }
 
-    static Reply family(String family, String key) throws IOException, InterruptedException {
-        if (!key.matches("[A-Za-z0-9._~-]{8,256}")) throw new IOException("Invalid Auth-Key format");
-        return send(HttpRequest.newBuilder(URI.create("https://mb-api.abuse.ch/api/v1/"))
-                .header("Auth-Key",key).header("Content-Type","application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString("query=get_siginfo&limit=250&signature="+family)));
-    }
-
     private static Reply send(HttpRequest.Builder builder) throws IOException, InterruptedException {
         var request = builder.timeout(Duration.ofSeconds(15))
                 .header("User-Agent","Elarnn-JarProbe/1.0 (github.com/Elarnn/JarProbe)").build();

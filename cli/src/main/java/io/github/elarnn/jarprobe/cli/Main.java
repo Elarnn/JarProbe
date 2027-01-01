@@ -24,7 +24,6 @@ public final class Main {
         return Lang.t("""
                 Usage:
                   java -jar scanner.jar batch <folder> [--modrinth] [--json <file>]
-                  java -jar scanner.jar update-signatures
                   java -jar scanner.jar scan <file.jar> [--timeout <seconds>] [--json <file>] [--html <file>] [--static-only]
                        [--hide-vm] [--server] [--server-templates <folder>] [--server-template <folder>]
                        [--install-server --accept-minecraft-eula] [--lang en|ru]
@@ -58,7 +57,6 @@ public final class Main {
                 """, """
                 Использование:
                   java -jar scanner.jar batch <folder> [--modrinth] [--json <file>]
-                  java -jar scanner.jar update-signatures
                   java -jar scanner.jar scan <файл.jar> [--timeout <секунд>] [--json <файл>] [--html <файл>] [--static-only]
                        [--hide-vm] [--server] [--server-templates <папка>] [--server-template <папка>]
                        [--install-server --accept-minecraft-eula] [--lang en|ru]
@@ -178,16 +176,6 @@ public final class Main {
     }
 
     private static int scan(String[] args, PrintStream out, PrintStream err) {
-        if (args.length == 1 && args[0].equals("update-signatures")) {
-            try {
-                print(out,SignatureUpdates.refresh()+System.lineSeparator());
-                return 0;
-            } catch (IOException | IllegalArgumentException | InterruptedException ex) {
-                if (ex instanceof InterruptedException) Thread.currentThread().interrupt();
-                print(err,Lang.t("Update failed · ","Ошибка обновления · ")+ex.getMessage()+System.lineSeparator());
-                return 2;
-            }
-        }
         if (args.length>=2 && args[0].equals("batch")) {
             try {
                 boolean check = false;

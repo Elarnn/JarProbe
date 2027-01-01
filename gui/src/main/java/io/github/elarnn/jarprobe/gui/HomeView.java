@@ -9,8 +9,7 @@
 package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.Scan;
-import io.github.elarnn.jarprobe.cli.SignatureUpdates;
-import javafx.application.Platform;
+import io.github.elarnn.jarprobe.cli.Signatures;
 import javafx.scene.control.CheckBox;
 import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
 import io.github.elarnn.jarprobe.core.Lang;
@@ -42,11 +41,7 @@ final class HomeView extends ScrollPane {
 
     private static final int[] TIMEOUTS = {10, 20, 60, 120, 300};
 
-    private final CheckBox modrinth = new CheckBox(Lang.t("Compare SHA-512 with Modrinth","Сверять SHA-512 с Modrinth"));
-    private final CheckBox auto = new CheckBox(Lang.t("Check for updates at startup · once daily",
-            "Проверять обновления при запуске · раз в сутки"));
-    private final Button refresh = Ui.button(Lang.t("Update signatures","Обновить сигнатуры"),Icon.REFRESH,false);
-    private final Label status = Ui.wrapped("", "option-hint");
+    private final ToggleSwitch modrinth = new ToggleSwitch();
     private final ToggleSwitch staticOnly = new ToggleSwitch();
     private final ToggleSwitch hideVm = new ToggleSwitch();
     private final ToggleGroup timeouts = new ToggleGroup();
@@ -76,8 +71,8 @@ final class HomeView extends ScrollPane {
         hero.setAlignment(Pos.CENTER);
 
         // The warning stands over the run settings and is said once: it goes away with the run.
-        settingsCard = networkCard();
-        VBox column = new VBox(12, hero, new DropZone(onJar,onBatch), optionsCard(), environment(), modeCard(), hideVmCard());
+        VBox column = new VBox(12, hero, new DropZone(onJar,onBatch), optionsCard(), environment(), modeCard(), hideVmCard(), modrinthCard(),
+                Ui.label(Signatures.summary(), "subtitle"));
         column.setAlignment(Pos.TOP_CENTER);
         column.setMaxWidth(760);
         // Wrapped labels show "..." when the column is squeezed below its preferred height; scroll instead.
@@ -104,77 +99,30 @@ final class HomeView extends ScrollPane {
                 .withSandbox(run && !local.isSelected());
     }
 
-    private final VBox settingsCard;
-    private javafx.stage.Stage settingsWindow;
+    /** Off by default: the only thing on this screen that goes to the network during a static check. */
+    private HBox modrinthCard() {
+        Label title = Ui.label(Lang.t("Compare with Modrinth", "Сверять с Modrinth"), "option-title");
+        Label hint = Ui.wrapped(Lang.t("Only the SHA-512 is sent. A match does not mean the file is safe.",
+                "Отправится только SHA-512. Совпадение не гарантирует безопасность."), "option-hint");
+        VBox text = new VBox(4, title, hint);
+        text.setOnMouseClicked(e -> modrinth.toggle());
+        HBox.setHgrow(text, Priority.ALWAYS);
 
-    void showNetworkSettings() {
-        if (settingsWindow == null) {
-            var window = new javafx.stage.Stage();
-            window.initOwner(getScene().getWindow());
-            window.initModality(javafx.stage.Modality.WINDOW_MODAL);
-            window.setTitle(Lang.t("Signatures and provenance","Сигнатуры и происхождение"));
-            var close = Ui.button(Lang.t("Done","Готово"),Icon.CHECK_CIRCLE,true);
-            close.setOnAction(e -> window.close());
-            close.setCancelButton(true);
-            settingsCard.getChildren().add(new HBox(Ui.hSpacer(),close));
-            var root = new StackPane(settingsCard);
-            root.getStyleClass().add("progress-screen");
-            var scene = new javafx.scene.Scene(root,590,440);
-            scene.getStylesheets().addAll(getScene().getStylesheets());
-            window.setScene(scene);
-            window.setMinWidth(530);
-            window.setMinHeight(425);
-            settingsWindow = window;
-        }
-        settingsWindow.show();
-    }
+        modrinth.setId("modrinth");
+        if (Settings.enabled("modrinth", false)) modrinth.toggle();
+        modrinth.selectedProperty().addListener((obs, old, now) -> {
+            try {
+                Settings.save(Settings.file(), "modrinth", Boolean.toString(now));
+            } catch (java.io.IOException | IllegalArgumentException e) {
+                // The choice still holds for this window, it is only not remembered.
+                hint.setText(Lang.t("Could not save setting", "Не удалось сохранить настройку"));
+            }
+        });
 
-    private VBox networkCard() {
-        preference(auto,"autoUpdate",System.getProperty("jarprobe.settings")==null);
-        preference(modrinth,"modrinth",false);
-        var note = Ui.wrapped(Lang.t("Modrinth receives only the file hash. A match confirms publication, not safety.",
-                "Modrinth получает только хеш. Совпадение подтверждает публикацию. Проверка угроз продолжается."),"option-hint");
-        var card = new VBox(10,Ui.label(Lang.t("Signatures and provenance","Сигнатуры и происхождение"),"option-title"),
-                status,refresh,auto,Ui.wrapped(Lang.t("The last successful update remains available offline.",
-                "Последняя успешная синхронизация доступна без сети."),"option-hint"),modrinth,note);
-        card.getStyleClass().addAll("card","options");
-        card.setMaxHeight(Region.USE_PREF_SIZE);
-        auto.getStyleClass().add("option-title");
-        modrinth.getStyleClass().add("option-title");
-        refresh.setOnAction(e -> synchronize(true));
-        synchronize(false);
+        HBox card = new HBox(14, modrinth, text);
+        card.getStyleClass().addAll("card", "options");
+        card.setAlignment(Pos.CENTER_LEFT);
         return card;
-    }
-
-    private void preference(CheckBox box,String key,boolean fallback) {
-        box.setSelected(Settings.enabled(key,fallback));
-        box.setOnAction(e -> {
-            try { Settings.save(Settings.file(),key,Boolean.toString(box.isSelected())); }
-            catch (java.io.IOException | IllegalArgumentException error) {
-                box.setSelected(!box.isSelected());
-                status.setText(Lang.t("Could not save setting","Не удалось сохранить настройку"));
-            }
-        });
-    }
-
-    private void synchronize(boolean manual) {
-        refresh.setDisable(true);
-        boolean update = manual || auto.isSelected() && SignatureUpdates.due();
-        status.setText(update ? Lang.t("Checking for updates…","Проверка обновлений…") : Lang.t("Reading signatures…","Чтение базы…"));
-        Thread.startVirtualThread(() -> {
-            String result;
-            try { result = update ? SignatureUpdates.refresh() : SignatureUpdates.status(); }
-            catch (Exception ex) {
-                String previous;
-                try { previous = SignatureUpdates.status(); } catch (Exception ignored) { previous = ""; }
-                result = previous + Lang.t(" · Error · "," · Ошибка · ") + ex.getMessage();
-            }
-            String text = result;
-            Platform.runLater(() -> {
-                status.setText(text);
-                refresh.setDisable(false);
-            });
-        });
     }
 
     private static Path folder(TextField field) {

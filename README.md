@@ -159,25 +159,15 @@ before -jar. Use UTF-8, one entry per line and three tab-separated fields in ord
 The fields are 64 hexadecimal SHA-256 digits, family or campaign name and source.
 Lines starting with # are comments. The bundled database takes priority.
 Invalid custom entries stop the scan. Correct the indicated line before retrying.
-The hash lookup itself is offline. Optional network features are described below.
+The hash lookup is offline and JarProbe never updates the database by itself: new hashes come
+with a new version, and the home screen shows the date of the bundled database. To block a fresh
+sample before the next release, add its hash to the local file.
 Modified files need their own signatures. An unknown hash provides no assurance of safety.
 
-## Signature updates and release verification
+Before a release: add new JAR indicators from the sources above to
+`cli/src/main/resources/jarprobe/signatures.tsv` and set the date in its `# Updated` line.
 
-The GUI checks for signature updates at startup when the last successful sync is at least
-24 hours old. Disable this in the home screen for offline use. The refresh button and
-`java -jar scanner.jar update-signatures` trigger a manual check. Updates are validated
-and stored separately in `~/.jarprobe/updates.tsv`. An interrupted or invalid download
-leaves the previous file intact. Exact matches prefer bundled, then local, then updated data.
-
-By default the updater reads the public JAR indicator tables from Malwation and Check Point
-linked above. These are research articles and may change rarely. To also request recent
-family metadata from [MalwareBazaar](https://bazaar.abuse.ch/api/), supply
-`-Djarprobe.bazaarKeyFile=PATH` before `-jar` with a private file containing your Auth-Key.
-Only JAR records with matching family names are imported. The key is sent only to the API.
-Keep keys outside any untrusted test VM. Alternatively `-Djarprobe.feed=https://host/path.tsv`
-selects a trusted HTTPS feed in the same format as the local file, replacing the default
-sources. The feed is a full snapshot, limited to 4 MiB. No executable files are fetched.
+## Release verification
 
 For optional Modrinth verification use the home switch or
 `java -jar scanner.jar scan example.jar --static-only --modrinth`.

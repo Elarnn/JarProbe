@@ -52,6 +52,10 @@ class SignaturesTest {
         assertFalse(seen.isEmpty());
     }
 
+    @Test void summaryShowsTheReleaseDateOfTheBundledDatabase() {
+        assertTrue(Signatures.summary().matches(".*\\b[1-9]\\d*\\b.*\\d{4}-\\d{2}-\\d{2}"), Signatures.summary());
+    }
+
     @Test void shippedIndicators() throws Exception {
         assertEquals("SilentNet",Signatures.lookup("be181fda1892fb98a22967486f153b70b2435c01c88229070b1a830c7620d0c7").family());
         assertEquals("Stargazers Minecraft campaign",Signatures.lookup("5590eaa4f11a6ed4351bc983e47d9dfd91245b89f3108bfd8b7f86e40d00b9fa").family());
