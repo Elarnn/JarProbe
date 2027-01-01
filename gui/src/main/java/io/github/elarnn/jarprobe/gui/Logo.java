@@ -9,7 +9,6 @@
 package io.github.elarnn.jarprobe.gui;
 
 import javafx.scene.Node;
-import javafx.scene.SnapshotParameters;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelWriter;
@@ -86,10 +85,18 @@ final class Logo {
         return logo;
     }
 
-    /** Window icon of the required size - a snapshot of the same icon. */
-    static Image image(double size) {
-        SnapshotParameters parameters = new SnapshotParameters();
-        parameters.setFill(Color.TRANSPARENT);
-        return create(size).snapshot(parameters, null);
+    /**
+     * Window icon: a square with the logo in the middle. It is drawn and not taken as a snapshot of the node: JavaFX on
+     * Windows silently ignores a snapshot and leaves the window with the icon of the system.
+     */
+    static Image image(int size) {
+        int scale = size / PIXELS.length;
+        int left = (size - PIXELS[0].length() * scale) / 2;
+        int top = (size - PIXELS.length * scale) / 2;
+        WritableImage icon = new WritableImage(size, size);
+        WritableImage logo = bitmap(scale);
+        icon.getPixelWriter().setPixels(left, top, (int) logo.getWidth(), (int) logo.getHeight(),
+                logo.getPixelReader(), 0, 0);
+        return icon;
     }
 }

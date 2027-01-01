@@ -137,7 +137,7 @@ public final class JarProbeApp extends Application {
                 "no stylesheet " + STYLESHEET).toExternalForm());
         scene.addEventFilter(KeyEvent.ANY, overlay::filterKey);
         stage.setTitle("JarProbe");
-        stage.getIcons().addAll(Logo.image(32), Logo.image(64), Logo.image(256));
+        stage.getIcons().addAll(Logo.image(20), Logo.image(40), Logo.image(64), Logo.image(256));
         stage.setMinWidth(Math.min(MIN_WIDTH, screen.getWidth()));
         stage.setMinHeight(Math.min(MIN_HEIGHT, screen.getHeight()));
         stage.setScene(scene);
