@@ -15,6 +15,21 @@ Plugins usually get static analysis only: most have no entry point to run on the
 |---|---|
 | ![Home screen](docs/home.png) | ![Report](docs/report.png) |
 
+## Detection results
+
+| Test files | Result | Scores |
+|---|---|---|
+| **Real malware**: stealers and infected mods | **4 of 4 rated dangerous** | 90–100 |
+| The same files without the hash database | **4 of 4 rated dangerous** | 78–90 |
+| **Clean popular mods**: Sodium, Iris, Fabric API and others | **0 of 15 rated dangerous** | 6–45 |
+
+Dangerous means a score of 60 or more. One clean mod, the profiler spark, was marked SUSPICIOUS with 45; the other 14
+scored 32 or less.
+
+<sub>Static analysis only, December 2026 – January 2027. Three of the malicious files are listed in MalwareBazaar, the
+fourth is from our own collection. The sample is small and the rules were tuned on these files, so expect weaker
+results on new malware.</sub>
+
 ## Download
 
 Get a build from the [Releases](https://github.com/Elarnn/JarProbe/releases) page. Java 21 is needed.
