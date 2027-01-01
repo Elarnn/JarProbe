@@ -63,7 +63,7 @@ final class ServerRunner {
     /** The line a vanilla server prints when the world is loaded, under every loader: Done (12.345s)! For help... */
     private static final Pattern READY = Pattern.compile("Done \\(\\d+[.,]?\\d*s\\)!");
     /** After the server is ready, mods still get time for what they do on the first ticks. */
-    private static final Duration AFTER_READY = Duration.ofSeconds(10);
+    static final Duration AFTER_READY = Duration.ofSeconds(10);
     private static final Duration POLL_INTERVAL = Duration.ofMillis(200);
     /** How much of the console the report keeps when the server did not get ready. */
     private static final int CONSOLE_LINES = 25;
@@ -506,7 +506,7 @@ final class ServerRunner {
     }
 
     /** Processes the agent saw in this run (child JVMs of the mod) that outlived the server. */
-    private static void killLeftovers(Path events, Instant startedAt) {
+    static void killLeftovers(Path events, Instant startedAt) {
         for (long pid : AgentEvents.pids(events)) {
             if (pid == ProcessHandle.current().pid()) {
                 continue;
@@ -571,7 +571,7 @@ final class ServerRunner {
     }
 
     /** The server console, its own log, crash reports and the class dumps leave the copy before it is deleted. */
-    private static void collect(Path serverCopy, Path workDir) {
+    static void collect(Path serverCopy, Path workDir) {
         if (serverCopy == null) {
             return;
         }
@@ -612,7 +612,7 @@ final class ServerRunner {
     }
 
     /** Best effort: a file still held by a dying process on Windows is tried once more a moment later. */
-    private static void deleteTree(Path dir) throws InterruptedException {
+    static void deleteTree(Path dir) throws InterruptedException {
         if (dir == null || !Files.exists(dir)) {
             return;
         }

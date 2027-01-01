@@ -115,7 +115,7 @@ final class TextReport {
         }
         line(out, Lang.t("  program output - output.log, agent findings - events.jsonl, class dumps - ",
                 "  вывод программы — output.log, находки агента — events.jsonl, дампы классов — ")
-                + (run.ranOnServer() ? "jarprobe-dumps" : "cwd/jarprobe-dumps"));
+                + (run.ranOnServer() || run.client() != null ? "jarprobe-dumps" : "cwd/jarprobe-dumps"));
     }
 
     /** The heading of the folded findings of library packages: the text, HTML and the window say the same. */

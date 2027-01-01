@@ -67,6 +67,19 @@ class DownloadCacheTest {
     }
 
     @Test
+    void windowsClientsAreListedApart() throws IOException {
+        file("clients/fabric-1.21.1-0.16.14/client.info", "1.21.1\n0.16.14\n17");
+        Path windows = file("clients/windows/fabric-1.21.1-0.16.14/client.info", "1.21.1\n0.16.14\n17");
+
+        List<DownloadCache.Item> items = cache().list();
+        assertEquals(2, items.size());
+        assertTrue(items.get(1).title().endsWith("Windows"));
+        cache().delete(items.get(1));
+        assertFalse(Files.exists(windows));
+        assertEquals(List.of(items.get(0)), cache().list());
+    }
+
+    @Test
     void deletesTheChosenFolderAndNothingElse() throws IOException {
         file("servers/fabric-a/eula.txt", "# JarProbe");
         file("servers/fabric-b/eula.txt", "# JarProbe");

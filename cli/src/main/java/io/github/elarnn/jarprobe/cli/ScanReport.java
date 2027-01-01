@@ -105,6 +105,14 @@ public record ScanReport(
             this(modKind, reason, advice, modTitle());
         }
 
+        /** The jar was started, but nothing confirms that the agent watched it. */
+        static UnverifiedMod notObserved() {
+            return new UnverifiedMod("JAR",
+                    Lang.t("Agent startup or log could not be verified.", "Нет подтверждения запуска агента или журнала."),
+                    Lang.t("Do not treat this as a clean run.", "Отсутствие событий не подтверждает безопасность."),
+                    Lang.t("Incomplete observation", "Неполное наблюдение"));
+        }
+
         /** The mod was put into its loader's server, but the server never got ready, so the mod may not have loaded. */
         public static UnverifiedMod serverNotReady(String loader) {
             return new UnverifiedMod(loader,
@@ -153,7 +161,7 @@ public record ScanReport(
     /** Reaching a texture atlas is evidence of client startup, not proof that the mod executed. */
     public record ClientMode(String minecraft, String loaderVersion, boolean ready, String console) {
         public String summary() {
-            return "Minecraft " + minecraft + " · Fabric " + loaderVersion + Lang.t(" · background client", " · фоновый клиент")
+            return "Minecraft " + minecraft + " · Fabric " + loaderVersion + Lang.t(" · client", " · клиент")
                     + (ready ? Lang.t(" · texture atlas created", " · атлас текстур создан")
                              : Lang.t(" · startup not confirmed", " · запуск не подтверждён"));
         }

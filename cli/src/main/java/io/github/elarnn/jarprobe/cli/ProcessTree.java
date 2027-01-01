@@ -80,7 +80,8 @@ final class ProcessTree {
         root.waitFor(KILL_WAIT_SECONDS, TimeUnit.SECONDS);
     }
 
-    private void refresh() {
+    /** Remembers the descendants started so far; for a caller that waits for something else than the end of the root. */
+    void refresh() {
         root.descendants().forEach(handle -> known.putIfAbsent(handle.pid(), handle));
         for (ProcessHandle handle : new ArrayList<>(known.values())) {
             handle.descendants().forEach(child -> known.putIfAbsent(child.pid(), child));

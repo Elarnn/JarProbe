@@ -11,6 +11,7 @@ package io.github.elarnn.jarprobe.gui;
 import io.github.elarnn.jarprobe.cli.Scan;
 import io.github.elarnn.jarprobe.cli.Signatures;
 import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
+import io.github.elarnn.jarprobe.cli.loader.install.ClientInstaller;
 import io.github.elarnn.jarprobe.core.Lang;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -108,7 +109,7 @@ final class HomeView extends ScrollPane {
 
     /** Stage 17: the mod runs inside a copy of the user's loader server instead of java -jar. */
     boolean clientSelected() {
-        return clientMode.isSelected() && isolated.isSelected() && !staticOnly.isSelected();
+        return clientMode.isSelected() && !staticOnly.isSelected();
     }
 
     private VBox modeCard() {
@@ -117,11 +118,14 @@ final class HomeView extends ScrollPane {
         segmented.setMinWidth(Region.USE_PREF_SIZE);
         ordinaryMode.setToggleGroup(modes);
         clientMode.setToggleGroup(modes);
+        ordinaryMode.setId("ordinary-mode");
         clientMode.setId("client-mode");
-        clientMode.disableProperty().bind(local.selectedProperty());
-        local.selectedProperty().addListener((o,old,selected) -> {
-            if (selected && clientMode.isSelected()) ordinaryMode.setSelected(true);
-        });
+        if (!ClientInstaller.localSupported()) {
+            clientMode.disableProperty().bind(local.selectedProperty());
+            local.selectedProperty().addListener((o,old,selected) -> {
+                if (selected && clientMode.isSelected()) ordinaryMode.setSelected(true);
+            });
+        }
         serverMode.setToggleGroup(modes);
         ordinaryMode.setSelected(true);
         modes.selectedToggleProperty().addListener((obs, old, now) -> {
@@ -129,8 +133,8 @@ final class HomeView extends ScrollPane {
                 old.setSelected(true);
                 return;
             }
-            // A real server starts for a minute or more: the long timeout comes with the mode, the short one returns.
-            int seconds = now == serverMode || isolated.isSelected()
+            // A real server or client starts for a minute or more: the long timeout comes with the mode, the short one returns.
+            int seconds = now != ordinaryMode || isolated.isSelected()
                     ? (int) Scan.DEFAULT_SERVER_TIMEOUT.toSeconds() : (int) Scan.DEFAULT_TIMEOUT.toSeconds();
             timeouts.getToggles().stream()
                     .filter(toggle -> (int) toggle.getUserData() == seconds)
@@ -289,7 +293,7 @@ final class HomeView extends ScrollPane {
         warning.visibleProperty().bind(local.selectedProperty());
         warning.managedProperty().bind(warning.visibleProperty());
         Runnable update = () -> {
-            int seconds = isolated.isSelected() || serverMode.isSelected()
+            int seconds = isolated.isSelected() || !ordinaryMode.isSelected()
                     ? (int) Scan.DEFAULT_SERVER_TIMEOUT.toSeconds() : (int) Scan.DEFAULT_TIMEOUT.toSeconds();
             timeouts.getToggles().stream().filter(toggle -> (int) toggle.getUserData() == seconds)
                     .findFirst().ifPresent(toggle -> toggle.setSelected(true));

@@ -44,7 +44,7 @@ On Linux and macOS build the window from source (see [Build](#build)).
 ## Usage
 
 **Window:** drop a jar and start the check. A folder or several jars get static analysis only, except Fabric mods
-checked with **Sandbox → Client**. The report can be exported to HTML and JSON.
+checked in the **Client** mode. The report can be exported to HTML and JSON.
 
 **Command line:**
 
@@ -88,19 +88,25 @@ Isolation is not proof that a file is safe.
   analysed, and the agent follows the program into every Java process it starts.
 - **Obfuscation.** Method names assembled at runtime, hidden reflection calls and unusual amounts of `invokedynamic`.
 
-## Running mods in a background client
+## Running mods in a client
 
 Client-only mods do not start on a server, so JarProbe can download a Minecraft client and run the mod in it. This
-works in the window only, for Fabric mods, in the sandbox.
+works in the window only, for Fabric mods, in the sandbox or locally.
 
-1. Choose **Sandbox → Client** and drop one or several jars. In **Auto** mode the client is offered by itself when a
-   single mod is client-only.
+1. Choose **Sandbox** or **Local**, then **Client**, and drop one or several jars. In the sandbox, **Auto** mode offers
+   the client by itself when a single mod is client-only.
 2. Accept the Minecraft EULA. You need to own Minecraft Java Edition.
 3. JarProbe picks the Minecraft and Fabric versions that fit the mod and downloads them from the official servers,
-   with Fabric API and a virtual display. The next mod that fits the same client starts without downloading it again.
+   with Fabric API. The next mod that fits the same client starts without downloading it again.
 
-Each jar starts separately, with no game window, no account and no internet. The run ends when the client has loaded
-or the time is up. Minecraft 1.19 and newer that runs on Java 21 is supported; clients are stored in
+Each jar starts separately and without your account. The run ends when the client has loaded or the time is up.
+
+- **Sandbox:** no game window and no internet.
+- **Local:** a small game window opens and closes by itself. Nothing is isolated, so use a disposable virtual machine.
+  Needs 64-bit Windows or Linux with OpenGL 3.2: in VirtualBox turn on **Display → 3D Acceleration** and install Guest
+  Additions.
+
+Minecraft 1.19 and newer that runs on Java 21 is supported; clients are stored in
 `~/.jarprobe/clients`. If a mod needs other mods, put them into `jarprobe-deps/` inside the client folder.
 
 ## Running mods through a server

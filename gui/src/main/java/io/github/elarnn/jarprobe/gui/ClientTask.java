@@ -20,7 +20,7 @@ final class ClientTask extends Task<List<BatchScan.Row>> {
     }
 
     @Override protected List<BatchScan.Row> call() throws Exception {
-        var installer = new ClientInstaller();
+        var installer = new ClientInstaller(!options.sandbox());
         var rows = new ArrayList<BatchScan.Row>();
         for (Path jar : inputs) {
             if (isCancelled()) break;
@@ -35,7 +35,7 @@ final class ClientTask extends Task<List<BatchScan.Row>> {
                 }
                 Path client;
                 try {
-                    client = installer.prepare(jar,ClientInstaller.cache(),true,s -> updateMessage(name+s));
+                    client = installer.prepare(jar,ClientInstaller.cache(!options.sandbox()),true,s -> updateMessage(name+s));
                 } catch (IOException ex) {
                     if (isCancelled()) break;
                     rows.add(new BatchScan.Row(jar.toString(),Scan.run(jar,statics),ex.getMessage()));

@@ -70,9 +70,11 @@ public final class DownloadCache {
                 }
             }
         }
-        for (Path dir : folders(clients, leftovers)) {
-            if (dir.getFileName().toString().startsWith("fabric-")) {
-                items.add(item(Kind.CLIENT, dir, clientTitle(dir)));
+        for (Path root : List.of(clients, clients.resolve(ClientInstaller.WINDOWS_DIR))) {
+            for (Path dir : folders(root, leftovers)) {
+                if (dir.getFileName().toString().startsWith("fabric-")) {
+                    items.add(item(Kind.CLIENT, dir, clientTitle(dir) + (root.equals(clients) ? "" : " · Windows")));
+                }
             }
         }
         for (Path dir : folders(javas, leftovers)) {

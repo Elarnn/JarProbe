@@ -61,8 +61,8 @@ public final class Scan {
                           boolean installServer, boolean minecraftEulaAccepted, boolean sandbox,
                           Path clientTemplate) {
         public Options {
-            if (clientTemplate != null && (!sandbox || viaServer || staticOnly))
-                throw new IllegalArgumentException("The client requires a dedicated sandbox run");
+            if (clientTemplate != null && (viaServer || staticOnly))
+                throw new IllegalArgumentException("The client requires a run of its own");
         }
 
         public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean viaServer,
@@ -72,9 +72,10 @@ public final class Scan {
                     minecraftEulaAccepted, sandbox, null);
         }
 
+        /** The mod runs in a prepared client: in the sandbox or on this machine, as these options say. */
         public Options withClient(Path template) {
-            return new Options(timeout, false, null, false, null, null, false, false,
-                    true, java.util.Objects.requireNonNull(template));
+            return new Options(timeout, false, workRoot, false, null, null, false, false,
+                    sandbox, java.util.Objects.requireNonNull(template));
         }
 
         public Options withSandbox(boolean enabled) {
@@ -219,6 +220,18 @@ public final class Scan {
                         Lang.t("Only static findings are available.", "Доступны только результаты статического анализа."),
                         Lang.t("Sandbox unavailable", "Песочница недоступна"));
             }
+        } else if (options.clientTemplate() != null) {
+            progress.accept(Phase.DYNAMIC_RUN);
+            try {
+                result = ClientRunner.runLocal(target, options.clientTemplate(), options.workRoot(), options.timeout(), detail);
+                skippedMod = ClientRunner.problem(result.run());
+            } catch (IOException e) {
+                String reason = Lang.t("The client did not start. ", "Клиент не запустился. ") + e.getMessage();
+                result = DynamicRunner.Result.skipped(reason);
+                skippedMod = new ScanReport.UnverifiedMod("Fabric", reason,
+                        Lang.t("Only static findings are available.", "Доступны только результаты статического анализа."),
+                        Lang.t("Client unavailable", "Клиент недоступен"));
+            }
         } else {
             if (options.viaServer()) {
                 try {
@@ -265,6 +278,9 @@ public final class Scan {
         if (run.executed() && !options.sandbox()) {
             run = run.observed(RunEvidence.collect(target, run, result.findings(), modClasses),
                     RunEvidence.vmHidden(result.findings(), modClasses));
+            if (run.client() != null && !run.observation().agentReady()) {
+                skippedMod = ScanReport.UnverifiedMod.notObserved();
+            }
         }
         return ReportBuilder.build(info, staticFindings, run, dynamicFindings,
                 signature != null || run.client() != null || skippedMod != null ? skippedMod : unverifiedMod(target, options, server, staticFindings, run.workDir()), Libraries.DEFAULT, modClasses);

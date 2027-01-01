@@ -91,6 +91,7 @@ public final class JarProbeApp extends Application {
     private boolean planning;
     private boolean sandboxConfirmed;
     private boolean clientConfirmed;
+    private boolean localClientConfirmed;
     private ScanReport report;
     private Path reportedJar;
     private Scan.Options reportedOptions;
@@ -294,15 +295,10 @@ public final class JarProbeApp extends Application {
     }
 
     private void startClient(List<Path> inputs, Scan.Options options) {
-        if (inputs.isEmpty() || running != null || !options.sandbox()) return;
-        if (!clientConfirmed) {
-            Question question = new Question(Lang.t("Run in a background client?", "Запустить в фоновом клиенте?"),
-                    overlay::close)
-                    .point(Icon.DOWNLOAD, Lang.t("JarProbe downloads the client, Fabric, Java and Xvfb it needs.",
-                            "JarProbe загрузит нужные версии клиента, Fabric, Java и Xvfb."))
-                    .point(Icon.SHIELD, Lang.t("Each JAR runs separately in Ubuntu / WSL 2 without a game window, "
-                            + "account data or external network. JAR files: ", "Каждый JAR запускается отдельно в Ubuntu / WSL 2, без окна "
-                            + "игры, данных аккаунта и внешней сети. Файлов: ") + inputs.size())
+        if (inputs.isEmpty() || running != null) return;
+        boolean local = !options.sandbox();
+        if (local ? !localClientConfirmed : !clientConfirmed) {
+            Question question = (local ? localClientQuestion(inputs.size()) : sandboxClientQuestion(inputs.size()))
                     .point(Icon.FILE_TEXT, Lang.t("For licensed Minecraft Java users. You accept the Minecraft EULA "
                             + "for this session.", "Для владельцев Minecraft Java. Вы принимаете EULA Minecraft на этот сеанс."))
                     .link(Lang.t("Open the text of the Minecraft licence", "Открыть текст лицензии Minecraft"),
@@ -311,7 +307,8 @@ public final class JarProbeApp extends Application {
                     .accept(Lang.t("I accept the EULA", "Принимаю EULA"), Icon.CHECK_CIRCLE);
             overlay.ask(question, () -> {
                 if (question.accepted()) {
-                    clientConfirmed = true;
+                    if (local) localClientConfirmed = true;
+                    else clientConfirmed = true;
                     startClient(inputs, options);
                 }
             });
@@ -325,7 +322,8 @@ public final class JarProbeApp extends Application {
         status.textProperty().bind(task.messageProperty());
         var cancel = Ui.button(Lang.t("Cancel","Отмена"),Icon.X,false);
         cancel.setOnAction(e -> task.cancel(true));
-        var panel = new VBox(16, Ui.label(Lang.t("Background client · Fabric", "Фоновый клиент · Fabric"),"title-lg"),
+        var panel = new VBox(16, Ui.label(local ? Lang.t("Client · Fabric", "Клиент · Fabric")
+                : Lang.t("Background client · Fabric", "Фоновый клиент · Fabric"),"title-lg"),
                 status,bar,cancel);
         panel.getStyleClass().add("card");
         panel.setMaxSize(680,Region.USE_PREF_SIZE);
@@ -349,6 +347,27 @@ public final class JarProbeApp extends Application {
         runningThread.setDaemon(true);
         show(new StackPane(panel),false);
         runningThread.start();
+    }
+
+    private Question sandboxClientQuestion(int files) {
+        return new Question(Lang.t("Run in a background client?", "Запустить в фоновом клиенте?"), overlay::close)
+                .point(Icon.DOWNLOAD, Lang.t("JarProbe downloads the client, Fabric, Java and Xvfb it needs.",
+                        "JarProbe загрузит нужные версии клиента, Fabric, Java и Xvfb."))
+                .point(Icon.SHIELD, Lang.t("Each JAR runs separately in Ubuntu / WSL 2 without a game window, "
+                        + "account data or external network. JAR files: ", "Каждый JAR запускается отдельно в Ubuntu / WSL 2, без окна "
+                        + "игры, данных аккаунта и внешней сети. Файлов: ") + files);
+    }
+
+    private Question localClientQuestion(int files) {
+        return new Question(Lang.t("Run in a client on this computer?", "Запустить в клиенте на этом компьютере?"), overlay::close)
+                .point(Icon.ALERT, Lang.t("No isolation: the mod gets your permissions and the network. Use a disposable "
+                        + "virtual machine. JAR files: ", "Без изоляции: мод получит ваши права и доступ в сеть. Используйте "
+                        + "отдельную виртуальную машину. Файлов: ") + files)
+                .point(Icon.DOWNLOAD, Lang.t("JarProbe downloads the client and Fabric, and Java 21 if it is missing.",
+                        "JarProbe загрузит нужные версии клиента и Fabric, а также Java 21, если её нет."))
+                .point(Icon.PLAY, Lang.t("A small game window opens for each JAR and closes by itself. In a virtual "
+                        + "machine turn on 3D acceleration.", "Для каждого JAR откроется небольшое окно игры и само закроется. "
+                        + "В виртуальной машине включите 3D-ускорение."));
     }
 
     void startScan(Path jar) {

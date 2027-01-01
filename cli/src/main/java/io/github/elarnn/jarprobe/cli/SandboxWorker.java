@@ -77,10 +77,7 @@ public final class SandboxWorker {
             var seen = RunEvidence.collect(input, run, result.findings(), modClasses);
             run = run.observed(seen, RunEvidence.vmHidden(result.findings(), modClasses));
             if (!seen.agentReady() || !Files.isRegularFile(Path.of(run.workDir(), "events.jsonl"))) {
-                unverified = new ScanReport.UnverifiedMod("JAR",
-                        Lang.t("Agent startup or log could not be verified.", "Нет подтверждения запуска агента или журнала."),
-                        Lang.t("Do not treat this as a clean run.", "Отсутствие событий не подтверждает безопасность."),
-                        Lang.t("Incomplete observation", "Неполное наблюдение"));
+                unverified = ScanReport.UnverifiedMod.notObserved();
             }
         }
         List<Finding> dumps = result.dumpsDir() == null ? List.of() : scanner.scanClassFiles(result.dumpsDir()).stream()

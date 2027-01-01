@@ -10,14 +10,43 @@ import java.util.*;
 import java.util.function.Consumer;
 import static io.github.elarnn.jarprobe.core.Lang.t;
 
-/** Data-only client provisioning. No paths or download addresses from the sample. */
+/**
+ * Data-only client provisioning. No paths or download addresses from the sample.
+ * The sandbox always gets a Linux client; a local run gets one with the natives of this system.
+ */
 public final class ClientInstaller {
+    static final String WINDOWS_DIR = "windows";
+    private static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
+    private static final JavaRuntimes.Need JAVA = new JavaRuntimes.Need(21, 21, 21, "Java 21");
+
+    private final boolean local;
     private final Sources sources = Sources.OFFICIAL;
     private final Downloads downloads = new Downloads(sources);
     private final ObjectMapper json = new ObjectMapper();
     private final SandboxFabric fabric = new SandboxFabric();
 
+    /** @param local for a run on this machine, not in the sandbox */
+    public ClientInstaller(boolean local) {
+        this.local = local;
+    }
+
     public static Path cache() { return Path.of(System.getProperty("user.home"), ".jarprobe", "clients"); }
+
+    /** Clients with Windows natives lie apart, so that the sandbox never picks one of them. */
+    public static Path cache(boolean local) {
+        return local && WINDOWS ? cache().resolve(WINDOWS_DIR) : cache();
+    }
+
+    /** Whether a client can run on this machine without the sandbox. */
+    public static boolean localSupported() {
+        return List.of("windows", "linux").contains(String.valueOf(JavaInstaller.system()))
+                && "x64".equals(JavaInstaller.architecture());
+    }
+
+    /** The Java of a local client: the same version as in the sandbox. */
+    public static Optional<Path> java() {
+        return JavaRuntimes.discover().pick(JAVA, null).map(JavaRuntimes.Install::executable);
+    }
 
     public Path prepare(Path jar, Path cache, boolean accepted, Consumer<String> status)
             throws IOException, InterruptedException {
@@ -26,13 +55,20 @@ public final class ClientInstaller {
                 t("No compatible client metadata", "Нет метаданных для клиентского запуска"))).requirements();
         if (mod.loader() != LoaderType.FABRIC || !mod.java().allows(Version.of("21")))
             throw new IOException(t("Requires Fabric and Java 21 compatibility", "Нужен Fabric с поддержкой Java 21"));
+        if (local && !localSupported())
+            throw new IOException(t("A local client needs 64-bit Windows or Linux", "Для локального клиента нужна 64-битная Windows или Linux"));
+        if (local && java().isEmpty()) {
+            var javas = new JavaInstaller(sources);
+            javas.install(javas.plan(21, JavaRuntimes.managedDir()).orElseThrow(() -> new IOException(
+                    t("Java 21 was not found", "Java 21 не найдена"))), status);
+        }
         Files.createDirectories(cache);
         var existing = cached(cache,mod);
         if (existing.isPresent()) return existing.get();
         status.accept(t("Selecting Minecraft and Fabric", "Подбор Minecraft и Fabric"));
         var plan = fabric.select(mod, cache).orElseThrow(() -> new IOException("No compatible Minecraft client"));
         if (plan.minecraft().compareTo(Version.of("1.19")) < 0)
-            throw new IOException("Minecraft 1.19+ required for Linux natives");
+            throw new IOException(t("The client needs Minecraft 1.19 or newer", "Для клиента нужен Minecraft 1.19 или новее"));
         Path tmp = Files.createTempDirectory(cache, ".client-");
         try {
             install(plan, tmp, status);
@@ -94,7 +130,7 @@ public final class ClientInstaller {
         }
         int count = 0;
         for (var lib : version.path("libraries")) {
-            if (!linux(lib)) continue;
+            if (!fits(lib, local && WINDOWS)) continue;
             JsonNode artifact = lib.path("downloads").path("artifact");
             String file = artifact.path("path").asText().replaceFirst("^.*/", "");
             if (!file.matches("[A-Za-z0-9_+.-]+[.]jar")) throw new IOException("Invalid library name");
@@ -136,16 +172,17 @@ public final class ClientInstaller {
                 || name.equals("minecraft/lang/en_us.json") || name.startsWith("minecraft/icons/");
     }
 
-    static boolean linux(JsonNode lib) {
+    static boolean fits(JsonNode lib, boolean windows) {
+        String system = windows ? "windows" : "linux";
         boolean allowed = !lib.has("rules");
         for (var rule : lib.path("rules")) {
             var os = rule.path("os");
-            if (rule.has("features") || !"linux".equals(os.path("name").asText("linux"))
+            if (rule.has("features") || !system.equals(os.path("name").asText(system))
                     || !"amd64".equals(os.path("arch").asText("amd64"))) continue;
             allowed = "allow".equals(rule.path("action").asText());
         }
-        return allowed && !lib.path("name").asText().contains("linux-aarch64")
-                && !lib.path("name").asText().contains("linux-aarch_64");
+        // The rules name only the system: the processor is in the name of the library.
+        return allowed && !lib.path("name").asText().matches(".*(linux-aarch_?64|windows-(x86|arm64))$");
     }
 
     private void fetch(JsonNode data, Path file) throws IOException, InterruptedException {

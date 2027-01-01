@@ -12,6 +12,7 @@ import io.github.elarnn.jarprobe.cli.Scan;
 import io.github.elarnn.jarprobe.cli.loader.LoaderType;
 import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
 import io.github.elarnn.jarprobe.cli.loader.Version;
+import io.github.elarnn.jarprobe.cli.loader.install.ClientInstaller;
 import io.github.elarnn.jarprobe.cli.loader.install.DownloadCache;
 import io.github.elarnn.jarprobe.cli.loader.install.InstallPlan;
 import io.github.elarnn.jarprobe.cli.ScanReport;
@@ -307,7 +308,7 @@ class WindowFlowTest {
     }
 
     @Test
-    void clientModeIsSandboxOnly() throws Exception {
+    void clientModeWorksInBothEnvironments() throws Exception {
         fx(() -> {
             var home = new HomeView(path -> {});
             inScene(home, 1000, 1100);
@@ -318,9 +319,13 @@ class WindowFlowTest {
             assertFalse(home.options().viaServer());
             assertTrue(home.options().sandbox());
             ((ToggleButton) home.lookup("#local-mode")).fire();
-            assertTrue(client.isDisabled());
-            assertFalse(home.clientSelected());
-            assertFalse(client.isSelected());
+            boolean supported = ClientInstaller.localSupported();
+            assertEquals(supported, home.clientSelected());
+            assertEquals(!supported, client.isDisabled());
+            if (supported) {
+                assertFalse(home.options().sandbox());
+                assertEquals(Scan.DEFAULT_SERVER_TIMEOUT, home.options().timeout());
+            }
             return null;
         });
     }
@@ -600,8 +605,30 @@ class WindowFlowTest {
             assertTrue(find(".question").isEmpty());
             assertTrue(find(".drop-zone").isPresent(), "the scan started without consent");
         }
+        if (ClientInstaller.localSupported()) {
+            // The consent to the sandbox says nothing about a run on this machine: it has a question of its own.
+            fx(() -> {
+                ((ToggleButton) lookup("#client-mode").orElseThrow()).setSelected(true);
+                ((ToggleButton) lookup("#local-mode").orElseThrow()).fire();
+                app.startScan(SAMPLES_DIR.resolve("fabric-mod-sample.jar"));
+                return null;
+            });
+            pause(200);
+            assertTrue(find(".question").isPresent(), "a local client started without a question");
+            shot("1g-question-client-local", scene());
+            fx(() -> {
+                button("Отмена").fire();
+                return null;
+            });
+            assertTrue(find(".drop-zone").isPresent(), "the scan started without consent");
+        }
         fx(() -> {
-            ((ToggleButton) lookup("#local-mode").orElseThrow()).fire();
+            // The window is shared with the other tests.
+            ((ToggleButton) lookup("#ordinary-mode").orElseThrow()).setSelected(true);
+            ToggleButton local = (ToggleButton) lookup("#local-mode").orElseThrow();
+            if (!local.isSelected()) {
+                local.fire();
+            }
             return null;
         });
     }
