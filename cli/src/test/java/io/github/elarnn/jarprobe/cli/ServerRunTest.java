@@ -316,7 +316,7 @@ class ServerRunTest {
     }
 
     private static Scan.Options serverOptions(Path workRoot, Path template, Path library) {
-        return new Scan.Options(TIMEOUT, false, workRoot, false, true, template, library);
+        return new Scan.Options(TIMEOUT, false, workRoot, true, template, library);
     }
 
     /** A Fabric server in the library; only the runnable one is FakeServer, the others are never started. */

@@ -455,7 +455,7 @@ class WindowFlowTest {
     }
 
     @Test
-    void hideVmToggleIsOffByDefaultWarnsAndGoesIntoScanOptions() throws Exception {
+    void localRunIsWarnedAboutOnceAndNotWithoutARun() throws Exception {
         HomeView home = fx(() -> {
             HomeView view = new HomeView(path -> { });
             inScene(view, 1000, 900);
@@ -463,13 +463,9 @@ class WindowFlowTest {
         });
         List<ToggleSwitch> toggles = fx(() -> home.lookupAll(".toggle-switch").stream()
                 .map(node -> (ToggleSwitch) node).toList());
-        assertEquals(2, toggles.size());
+        assertEquals(1, toggles.size());
         ToggleSwitch staticOnly = toggles.get(0);
-        ToggleSwitch hideVm = toggles.get(1);
 
-        assertFalse(fx(() -> home.options().hideVm()), "по умолчанию опция выключена");
-        assertTrue(fx(() -> home.lookupAll(".option-warning").stream().anyMatch(node -> node.isVisible())),
-                "рядом с переключателем нет предупреждения");
         // That the code runs on this machine is said once, in the yellow block over the run settings.
         fx(() -> {
             ((ToggleButton) home.lookup("#local-mode")).fire();
@@ -479,17 +475,9 @@ class WindowFlowTest {
         assertTrue(fx(() -> isShowing(home.lookup(".note-warning"))));
 
         fx(() -> {
-            hideVm.toggle();
-            return null;
-        });
-        assertTrue(fx(() -> home.options().hideVm()));
-
-        // Without a run there is nothing to hide the machine from.
-        fx(() -> {
             staticOnly.toggle();
             return null;
         });
-        assertFalse(fx(() -> home.options().hideVm()));
         assertFalse(fx(() -> isShowing(home.lookup(".note-warning"))), "без запуска предупреждать не о чем");
     }
 
@@ -661,7 +649,7 @@ class WindowFlowTest {
     @Test
     void theInstallStepIsShownOnlyWhenTheInstallIsAllowed() throws Exception {
         Path jar = SAMPLES_DIR.resolve("fabric-mod-sample.jar");
-        Scan.Options server = new Scan.Options(Scan.DEFAULT_SERVER_TIMEOUT, false, null, false, true, null, null);
+        Scan.Options server = new Scan.Options(Scan.DEFAULT_SERVER_TIMEOUT, false, null, true, null, null);
         ProgressView plain = fx(() -> new ProgressView(jar, server, () -> { }));
         ProgressView installing = fx(() -> new ProgressView(jar, server.withInstall(true), () -> { }));
 

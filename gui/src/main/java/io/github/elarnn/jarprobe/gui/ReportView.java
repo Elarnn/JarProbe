@@ -305,7 +305,7 @@ final class ReportView extends StackPane {
             }
         }
         if (run.vmHidden()) {
-            // Enabling the option is always visible in the report: the program observed a changed environment.
+            // The program observed a changed environment: that is always visible in the report.
             Label hidden = Ui.wrapped(ScanReport.Run.vmHiddenTitle() + Lang.t(" - ", " — ") + ScanReport.Run.vmHiddenNote(),
                     "option-warning");
             hidden.setGraphic(Icon.ALERT.node(16));

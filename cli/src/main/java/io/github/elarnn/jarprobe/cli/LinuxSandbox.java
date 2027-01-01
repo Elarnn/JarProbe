@@ -96,7 +96,7 @@ public final class LinuxSandbox {
             List<String> args = new ArrayList<>(List.of("/bin/bash", "./sandbox.sh", unit, Long.toString(seconds)));
             if (options == null) args.add("probe");
             else args.addAll(List.of(Long.toString(options.timeout().toSeconds()), options.clientTemplate() == null ? Boolean.toString(options.viaServer()) : "client",
-                    Boolean.toString(options.hideVm()), Lang.russian() ? "ru" : "en"));
+                    Lang.russian() ? "ru" : "en"));
             String response = invoke(stage, unit, args, seconds + 440);
             if (options == null && !response.equals(READY)) throw new IOException("Sandbox probe failed");
             return response;

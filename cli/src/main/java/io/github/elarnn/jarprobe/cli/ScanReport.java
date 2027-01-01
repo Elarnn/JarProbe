@@ -163,8 +163,8 @@ public record ScanReport(
      * @param executed whether the jar was run; if not, the reason is in skippedReason
      * @param exitCode exit code; null if there was no run or it was interrupted by the timeout
      * @param workDir  run folder: agent events, program output, class dumps
-     * @param vmHidden the run was made with the option "hide the virtual machine": the program got substituted
-     *                 os.name, java.vm.name and java.vm.vendor, so the environment it observed was changed
+     * @param vmHidden the program read a system property that gives away a virtual machine and got an ordinary value
+     *                 instead, so the environment it observed was changed
      * @param server   non-null if the run through a loader server was requested (stage 17): how it went
      */
     public record Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
@@ -198,19 +198,24 @@ public record ScanReport(
         }
 
         Run observed(RunEvidence evidence) {
+            return observed(evidence, vmHidden);
+        }
+
+        Run observed(RunEvidence evidence, boolean vmHidden) {
             return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server, evidence, sandbox, client);
         }
 
         public static String vmHiddenTitle() {
-            return Lang.t("Hiding the virtual machine: ON", "Скрытие виртуальной машины: ВКЛЮЧЕНО");
+            return Lang.t("Virtual machine markers replaced", "Признаки виртуальной машины подменены");
         }
 
         public static String vmHiddenNote() {
-            return Lang.t("The agent substituted os.name, java.vm.name and java.vm.vendor for the checked program: the "
-                            + "observed environment was changed, the program may have behaved differently than on an "
-                            + "ordinary machine.",
-                    "Агент подменял os.name, java.vm.name и java.vm.vendor для проверяемой программы: наблюдаемое "
-                            + "окружение изменено, программа могла повести себя не так, как на обычной машине.");
+            return Lang.t("The program read system properties that give away a virtual machine, and the agent "
+                            + "returned ordinary values. Other signs of a virtual machine were not hidden, so the "
+                            + "program may still have behaved differently than on an ordinary machine.",
+                    "Программа прочитала системные свойства, которые выдают виртуальную машину, и агент вернул "
+                            + "обычные значения. Другие признаки виртуальной машины не скрывались, поэтому программа "
+                            + "всё равно могла повести себя не так, как на обычном компьютере.");
         }
 
         public Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,

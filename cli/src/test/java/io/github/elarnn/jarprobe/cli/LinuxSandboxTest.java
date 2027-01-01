@@ -30,7 +30,7 @@ class LinuxSandboxTest {
     @Test void noServerCannotFallBackToTheRunnableMainClass() throws Exception {
         Path jar = SAMPLES.resolve("fabric-mod-sample.jar");
         assertTrue(DynamicRunner.hasMainClass(jar));
-        var options = new Scan.Options(Duration.ofSeconds(5), false, temp, false, false, null, temp).withSandbox(true);
+        var options = new Scan.Options(Duration.ofSeconds(5), false, temp, false, null, temp).withSandbox(true);
         var report = Scan.run(jar, options);
         assertFalse(report.run().executed());
         assertTrue(report.run().sandbox());

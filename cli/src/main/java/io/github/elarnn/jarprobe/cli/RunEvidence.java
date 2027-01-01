@@ -61,6 +61,17 @@ public record RunEvidence(boolean agentReady, int events, int targetEvents, int 
         return new RunEvidence(ready(run.workDir()), events.size(), hits, pids.size(), mainSeen);
     }
 
+    /**
+     * The agent really replaced a value that gives away a virtual machine. In a server or a client (serverClasses is
+     * not null) only the reads of the mod count: Minecraft and its libraries read these properties themselves.
+     */
+    static boolean vmHidden(List<Finding> events, Set<String> serverClasses) {
+        return events.stream()
+                .filter(event -> ReportSections.evidence(event, "returned=") != null)
+                .anyMatch(event -> serverClasses == null || event.evidence().stream().anyMatch(line ->
+                        line.startsWith("at ") && serverClasses.contains(ServerNoise.frameClass(line))));
+    }
+
     private static boolean ready(String dir) {
         if (dir == null) {
             return false;

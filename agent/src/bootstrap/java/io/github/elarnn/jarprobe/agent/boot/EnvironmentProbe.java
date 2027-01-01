@@ -10,33 +10,30 @@ package io.github.elarnn.jarprobe.agent.boot;
 
 import java.util.Locale;
 import java.util.Properties;
+import java.util.regex.Pattern;
 
 /**
- * Reads of the environment properties that analysis evasion looks at (stage 13): os.name, java.vm.name,
+ * Reads of the environment properties that analysis evasion looks at (stage 13): os.name, os.version, java.vm.name,
  * java.vm.vendor. Lives on the bootstrap classpath, so classes of the code under inspection (of any loader) can call it
  * after PropertyTransformer redirects their System.getProperty and Properties.getProperty calls here.
  *
- * Every read of a watched property is reported to Recorder. With "hide the virtual machine" enabled, the code under
- * inspection gets neutral values instead of the real ones, so a VM check does not stop it. The JDK itself always
- * sees the real values: only the call sites in the code under inspection are redirected.
+ * A value that gives away a virtual machine is replaced with an ordinary one, so a check of these properties does not
+ * stop the code under inspection; any other value is returned as it is. Nothing else about the machine is hidden. The
+ * JDK itself always sees the real values: only the call sites in the code under inspection are redirected.
  */
 public final class EnvironmentProbe {
 
     static final String OS_NAME = "os.name";
+    static final String OS_VERSION = "os.version";
     static final String VM_NAME = "java.vm.name";
     static final String VM_VENDOR = "java.vm.vendor";
 
-    private static volatile boolean hideVm;
+    private static final Pattern VM_MARKER = Pattern.compile(
+            "virtualbox|vbox|vmware|qemu|kvm|parallels|hyper-v|bochs|(?<![a-z])xen(?![a-z])", Pattern.CASE_INSENSITIVE);
+    /** The kernel of WSL. Only for os.version: Microsoft is also the vendor of an ordinary OpenJDK build. */
+    private static final Pattern WSL_MARKER = Pattern.compile("microsoft|wsl", Pattern.CASE_INSENSITIVE);
 
     private EnvironmentProbe() {
-    }
-
-    public static void setHideVm(boolean hide) {
-        hideVm = hide;
-    }
-
-    public static boolean isHideVm() {
-        return hideVm;
     }
 
     public static String getProperty(String key) {
@@ -59,7 +56,12 @@ public final class EnvironmentProbe {
     }
 
     static boolean isWatched(String key) {
-        return OS_NAME.equals(key) || VM_NAME.equals(key) || VM_VENDOR.equals(key);
+        return OS_NAME.equals(key) || OS_VERSION.equals(key) || VM_NAME.equals(key) || VM_VENDOR.equals(key);
+    }
+
+    static boolean revealsVm(String key, String value) {
+        return value != null && (VM_MARKER.matcher(value).find()
+                || OS_VERSION.equals(key) && WSL_MARKER.matcher(value).find());
     }
 
     /**
@@ -69,9 +71,10 @@ public final class EnvironmentProbe {
     static String neutralValue(String key, String realValue) {
         return switch (key) {
             case OS_NAME -> {
-                String os = realValue == null ? "" : realValue.toLowerCase(Locale.ROOT);
+                String os = realValue.toLowerCase(Locale.ROOT);
                 yield os.contains("windows") ? "Windows 10" : os.contains("mac") ? "Mac OS X" : "Linux";
             }
+            case OS_VERSION -> realValue.split("-", 2)[0] + "-generic";
             case VM_NAME -> "Java HotSpot(TM) 64-Bit Server VM";
             case VM_VENDOR -> "Oracle Corporation";
             default -> realValue;
@@ -82,8 +85,12 @@ public final class EnvironmentProbe {
         if (!isWatched(key)) {
             return realValue;
         }
-        String returned = hideVm ? neutralValue(key, realValue) : realValue;
-        Recorder.onEnvironmentProperty(key, realValue, returned);
+        boolean reveals = revealsVm(key, realValue);
+        String returned = reveals ? neutralValue(key, realValue) : realValue;
+        // Ordinary libraries read the OS version all the time: it is worth a line only when it names a virtual machine.
+        if (reveals || !OS_VERSION.equals(key)) {
+            Recorder.onEnvironmentProperty(key, realValue, returned);
+        }
         return returned;
     }
 }

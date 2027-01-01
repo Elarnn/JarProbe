@@ -123,7 +123,6 @@ final class ServerRunner {
             throws Unavailable, IOException, InterruptedException {
         Plan plan = plan(target, options, progress, detail);
         Duration timeout = options.timeout();
-        boolean hideVm = options.hideVm();
         progress.accept(Scan.Phase.DYNAMIC_RUN);
         LoaderType loader = plan.template().loader();
         Path chosen = plan.template().dir();
@@ -157,7 +156,7 @@ final class ServerRunner {
                             "Зависимость заблокирована по SHA-256: ") + dependency.getFileName());
                 }
             }
-            String extra = (hideVm ? "hideVm=1" : "") + AgentJar.langArg();
+            String extra = AgentJar.langArg();
             env.configureAgent(agent, events, extra.isEmpty() ? null : extra.replaceFirst("^,", ""));
             env.start();
         } catch (BlockedDependency e) {
@@ -190,7 +189,7 @@ final class ServerRunner {
         boolean timedOut = !ready && exitCode == null;
 
         ScanReport.Run run = new ScanReport.Run(true, null, exitCode, timedOut, durationMillis,
-                workDir.toAbsolutePath().toString(), hideVm);
+                workDir.toAbsolutePath().toString());
         ScanReport.ServerMode mode = new ScanReport.ServerMode(loader.title(), chosen.toAbsolutePath().toString(),
                 ready, null, text(plan.template().minecraft()), text(plan.template().loaderVersion()), plan.java(),
                 plan.choice(), null, ready ? null : console(console, exitCode));

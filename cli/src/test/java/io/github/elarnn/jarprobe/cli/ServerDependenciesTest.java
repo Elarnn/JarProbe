@@ -60,7 +60,7 @@ class ServerDependenciesTest {
             Path json = fs.getPath("/fabric.mod.json");
             Files.writeString(json, Files.readString(json).replace("\"fabricloader\"", "\"base\":\">=2\", \"fabricloader\""));
         }
-        var report = Scan.run(target, new Scan.Options(Duration.ofSeconds(40), false, temp, false, true, server));
+        var report = Scan.run(target, new Scan.Options(Duration.ofSeconds(40), false, temp, true, server));
         assertTrue(report.run().server().ready(), report.run().server().text());
         assertNull(report.unverified());
         assertTrue(report.run().server().choice().contains("helper.jar"));
@@ -76,7 +76,7 @@ class ServerDependenciesTest {
         Path db = Files.writeString(temp.resolve("signatures.tsv"), Scan.digest(dep, "SHA-256") + "\tTestFamily\tFixture");
         String old = System.setProperty("jarprobe.signatures", db.toString());
         try {
-            var report = Scan.run(target, new Scan.Options(Duration.ofSeconds(5), false, temp, false, true, server));
+            var report = Scan.run(target, new Scan.Options(Duration.ofSeconds(5), false, temp, true, server));
             assertFalse(report.run().executed());
             assertNull(report.run().server());
             assertTrue(report.run().skippedReason().contains("base.jar"));
@@ -90,7 +90,7 @@ class ServerDependenciesTest {
 
     @Test void clientOnlySkipsServerAndStandaloneFallback() throws Exception {
         Path target = fabric(temp, "clientmod", "1", ",\"environment\":\"client\"");
-        var report = Scan.run(target, new Scan.Options(Duration.ofSeconds(5), false, temp, false, true, null));
+        var report = Scan.run(target, new Scan.Options(Duration.ofSeconds(5), false, temp, true, null));
         assertFalse(report.run().executed());
         assertNull(report.run().server());
         assertTrue(report.unverified().reason().contains("environment=client"));

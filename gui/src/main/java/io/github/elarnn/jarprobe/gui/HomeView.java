@@ -41,7 +41,6 @@ final class HomeView extends ScrollPane {
     private static final int[] TIMEOUTS = {10, 20, 60, 120, 300};
 
     private final ToggleSwitch staticOnly = new ToggleSwitch();
-    private final ToggleSwitch hideVm = new ToggleSwitch();
     private final ToggleGroup timeouts = new ToggleGroup();
     private final ToggleButton isolated = new ToggleButton(Lang.t("Sandbox", "Песочница"));
     private final ToggleButton local = new ToggleButton(Lang.t("Local", "Локально"));
@@ -69,7 +68,7 @@ final class HomeView extends ScrollPane {
         hero.setAlignment(Pos.CENTER);
 
         // The warning stands over the run settings and is said once: it goes away with the run.
-        VBox column = new VBox(12, hero, new DropZone(onJar,onBatch), optionsCard(), environment(), modeCard(), hideVmCard(),
+        VBox column = new VBox(12, hero, new DropZone(onJar,onBatch), optionsCard(), environment(), modeCard(),
                 Ui.label(Signatures.summary(), "subtitle"));
         column.setAlignment(Pos.TOP_CENTER);
         column.setMaxWidth(760);
@@ -86,14 +85,14 @@ final class HomeView extends ScrollPane {
     }
 
     /**
-     * Parameters for Scan - the same as the CLI flags --static-only, --timeout, --hide-vm, --server-templates and
+     * Parameters for Scan - the same as the CLI flags --static-only, --timeout, --server-templates and
      * --server-template.
      */
     Scan.Options options() {
         int seconds = (int) timeouts.getSelectedToggle().getUserData();
         boolean run = !staticOnly.isSelected();
         return new Scan.Options(Duration.ofSeconds(seconds), staticOnly.isSelected(), null,
-                hideVm.isSelected() && run, serverMode.isSelected() && run, folder(template), folder(library))
+                serverMode.isSelected() && run, folder(template), folder(library))
                 .withSandbox(run && !local.isSelected());
     }
 
@@ -264,28 +263,6 @@ final class HomeView extends ScrollPane {
         HBox card = new HBox(24, staticRow, timeoutBox);
         card.getStyleClass().addAll("card", "options");
         card.setAlignment(Pos.CENTER_LEFT);
-        return card;
-    }
-
-    private HBox hideVmCard() {
-        Label title = Ui.label(Lang.t("Hide the virtual machine", "Скрыть виртуальную машину"), "option-title");
-        Label hint = Ui.wrapped(Lang.t("The agent substitutes neutral os.name, java.vm.name and java.vm.vendor so that "
-                + "a virtual machine check does not stop the program.", "Агент подставит нейтральные "
-                + "os.name, java.vm.name и java.vm.vendor, чтобы проверка виртуалки не остановила программу."),
-                "option-hint");
-        Label caution = Ui.wrapped(Lang.t("The program may behave differently than on an ordinary machine - the "
-                + "report notes it.", "Программа может вести себя не так, как на обычной машине, — это отмечается "
-                + "в отчёте."), "option-warning");
-        caution.setGraphic(Icon.ALERT.node(16));
-        VBox text = new VBox(4, title, hint, caution);
-        text.setOnMouseClicked(e -> hideVm.toggle());
-        HBox.setHgrow(text, Priority.ALWAYS);
-
-        HBox card = new HBox(14, hideVm, text);
-        card.getStyleClass().addAll("card", "options");
-        card.setAlignment(Pos.CENTER_LEFT);
-        // Without a run there is nothing to hide the machine from.
-        card.disableProperty().bind(staticOnly.selectedProperty());
         return card;
     }
 

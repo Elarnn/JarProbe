@@ -39,7 +39,7 @@ public interface LoaderEnvironment {
         configureAgent(agentJar, eventsFile, null);
     }
 
-    /** @param extraArgs more agent options after output=, comma-separated (for example hideVm=1); null - none */
+    /** @param extraArgs more agent options after output=, comma-separated (for example lang=ru); null - none */
     void configureAgent(Path agentJar, Path eventsFile, String extraArgs) throws IOException;
 
     /** Starts the server in the working copy. */

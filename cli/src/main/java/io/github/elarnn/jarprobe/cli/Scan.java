@@ -47,8 +47,6 @@ public final class Scan {
 
     /**
      * @param workRoot where to create the run folder; null - the system temp folder
-     * @param hideVm   stage 13: the agent gives the program neutral os.name, java.vm.name and java.vm.vendor, so a virtual
-     *                 machine check does not stop it. Off by default: the option changes the environment the program observes
      * @param viaServer      stage 17: run the mod inside a copy of a loader server instead of java -jar
      * @param serverTemplate  the prepared server folder for viaServer; null - take one from the library
      * @param serverTemplates stage 17b: the library of templates; null - ~/.jarprobe/servers
@@ -58,8 +56,8 @@ public final class Scan {
      *                        --accept-minecraft-eula in the CLI). Without it nothing is downloaded and no eula.txt
      *                        is created: JarProbe never accepts the licence on their behalf
      */
-    public record Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
-                          boolean viaServer, Path serverTemplate, Path serverTemplates,
+    public record Options(Duration timeout, boolean staticOnly, Path workRoot, boolean viaServer,
+                          Path serverTemplate, Path serverTemplates,
                           boolean installServer, boolean minecraftEulaAccepted, boolean sandbox,
                           Path clientTemplate) {
         public Options {
@@ -67,54 +65,49 @@ public final class Scan {
                 throw new IllegalArgumentException("The client requires a dedicated sandbox run");
         }
 
-        public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm, boolean viaServer,
+        public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean viaServer,
                        Path serverTemplate, Path serverTemplates, boolean installServer, boolean minecraftEulaAccepted,
                        boolean sandbox) {
-            this(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, serverTemplates, installServer,
+            this(timeout, staticOnly, workRoot, viaServer, serverTemplate, serverTemplates, installServer,
                     minecraftEulaAccepted, sandbox, null);
         }
 
         public Options withClient(Path template) {
-            return new Options(timeout, false, null, false, false, null, null, false, false,
+            return new Options(timeout, false, null, false, null, null, false, false,
                     true, java.util.Objects.requireNonNull(template));
         }
 
         public Options withSandbox(boolean enabled) {
-            return new Options(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, serverTemplates,
+            return new Options(timeout, staticOnly, workRoot, viaServer, serverTemplate, serverTemplates,
                     installServer, minecraftEulaAccepted, enabled, clientTemplate);
         }
 
-        public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm, boolean viaServer,
+        public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean viaServer,
                        Path serverTemplate, Path serverTemplates, boolean installServer, boolean minecraftEulaAccepted) {
-            this(timeout,staticOnly,workRoot,hideVm,viaServer,serverTemplate,serverTemplates,installServer,minecraftEulaAccepted,false);
+            this(timeout,staticOnly,workRoot,viaServer,serverTemplate,serverTemplates,installServer,minecraftEulaAccepted,false);
         }
 
         /** The server run from a prepared library, without the automatic install. */
-        public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
+        public Options(Duration timeout, boolean staticOnly, Path workRoot,
                        boolean viaServer, Path serverTemplate, Path serverTemplates) {
-            this(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, serverTemplates, false, false);
+            this(timeout, staticOnly, workRoot, viaServer, serverTemplate, serverTemplates, false, false);
         }
 
         /** The server run with an explicit template or the default library. */
-        public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
+        public Options(Duration timeout, boolean staticOnly, Path workRoot,
                        boolean viaServer, Path serverTemplate) {
-            this(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, null);
+            this(timeout, staticOnly, workRoot, viaServer, serverTemplate, null);
         }
 
         /** The same options with the automatic install allowed: the dialog of the window asked the user. */
         public Options withInstall(boolean eulaAccepted) {
-            return new Options(timeout, staticOnly, workRoot, hideVm, true, serverTemplate, serverTemplates,
+            return new Options(timeout, staticOnly, workRoot, true, serverTemplate, serverTemplates,
                     true, eulaAccepted, sandbox);
         }
 
-        /** Without hiding the virtual machine: the default. */
-        public Options(Duration timeout, boolean staticOnly, Path workRoot) {
-            this(timeout, staticOnly, workRoot, false);
-        }
-
         /** The ordinary run with java -jar: the default mode. */
-        public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm) {
-            this(timeout, staticOnly, workRoot, hideVm, false, null);
+        public Options(Duration timeout, boolean staticOnly, Path workRoot) {
+            this(timeout, staticOnly, workRoot, false, null);
         }
     }
 
@@ -187,7 +180,7 @@ public final class Scan {
         if (signature == null && !options.staticOnly() && options.sandbox() && !options.viaServer() && options.clientTemplate() == null
                 && ModLoaderDetector.detect(target).isPresent()) {
             options = new Options(options.timeout(),
-                    false, options.workRoot(), options.hideVm(), true, options.serverTemplate(), options.serverTemplates(),
+                    false, options.workRoot(), true, options.serverTemplate(), options.serverTemplates(),
                     false, false, true);
         }
         if (signature != null) {
@@ -209,7 +202,7 @@ public final class Scan {
                 if (approved != null && options.installServer() && options.minecraftEulaAccepted()) {
                     progress.accept(Phase.SERVER_INSTALL);
                     new SandboxFabric().install(approved, true, detail);
-                    options = new Options(options.timeout(), false, options.workRoot(), false, true,
+                    options = new Options(options.timeout(), false, options.workRoot(), true,
                             approved.target(), options.serverTemplates(), false, false, true);
                 }
                 progress.accept(Phase.DYNAMIC_RUN);
@@ -248,7 +241,7 @@ public final class Scan {
             }
             if (result == null) {
                 progress.accept(Phase.DYNAMIC_RUN);
-                result = new DynamicRunner(options.workRoot()).run(target, options.timeout(), 0, options.hideVm());
+                result = new DynamicRunner(options.workRoot()).run(target, options.timeout());
             }
         }
         // Classes defined at runtime are not in the jar itself - they are visible only in the agent's dumps.
@@ -270,7 +263,8 @@ public final class Scan {
         Set<String> modClasses = run.ranOnServer() || run.client() != null ? ServerNoise.classesOf(target) : null;
         if (options.sandbox() && !options.staticOnly()) run = run.inSandbox();
         if (run.executed() && !options.sandbox()) {
-            run = run.observed(RunEvidence.collect(target, run, result.findings(), modClasses));
+            run = run.observed(RunEvidence.collect(target, run, result.findings(), modClasses),
+                    RunEvidence.vmHidden(result.findings(), modClasses));
         }
         return ReportBuilder.build(info, staticFindings, run, dynamicFindings,
                 signature != null || run.client() != null || skippedMod != null ? skippedMod : unverifiedMod(target, options, server, staticFindings, run.workDir()), Libraries.DEFAULT, modClasses);

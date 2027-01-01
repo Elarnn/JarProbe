@@ -25,7 +25,7 @@ public final class Main {
                 Usage:
                   java -jar scanner.jar batch <folder> [--json <file>]
                   java -jar scanner.jar scan <file.jar> [--timeout <seconds>] [--json <file>] [--html <file>] [--static-only]
-                       [--hide-vm] [--server] [--server-templates <folder>] [--server-template <folder>]
+                       [--server] [--server-templates <folder>] [--server-template <folder>]
                        [--install-server --accept-minecraft-eula] [--lang en|ru]
 
                   --timeout <seconds> how long to wait for the started jar to finish (20 by default, 300 with a server)
@@ -33,8 +33,6 @@ public final class Main {
                   --html <file>       also save a self-contained HTML report
                   --sandbox           Ubuntu / WSL 2, automatic setup with verified downloads (sandbox-setup)
                   --static-only       do not run the jar, static analysis only
-                  --hide-vm           the agent substitutes neutral os.name, java.vm.name, java.vm.vendor so that a
-                                      virtual machine check does not stop the program (changes the observed environment)
                   --server            Minecraft mods only: run the mod inside a copy of a prepared Fabric/Forge/NeoForge
                                       server from the template library: the newest one that fits the mod's requirements
                                       is taken (the template is not changed and not run; the loader of the mod and of
@@ -57,7 +55,7 @@ public final class Main {
                 Использование:
                   java -jar scanner.jar batch <folder> [--json <file>]
                   java -jar scanner.jar scan <файл.jar> [--timeout <секунд>] [--json <файл>] [--html <файл>] [--static-only]
-                       [--hide-vm] [--server] [--server-templates <папка>] [--server-template <папка>]
+                       [--server] [--server-templates <папка>] [--server-template <папка>]
                        [--install-server --accept-minecraft-eula] [--lang en|ru]
 
                   --timeout <секунд>  сколько ждать завершения запущенного jar (по умолчанию 20, с сервером 300)
@@ -65,8 +63,6 @@ public final class Main {
                   --html <файл>       дополнительно сохранить самодостаточный HTML-отчёт
                   --sandbox           Ubuntu / WSL 2, автозагрузка проверенных пакетов (sandbox-setup)
                   --static-only       не запускать jar, только статический анализ
-                  --hide-vm           агент подставит нейтральные os.name, java.vm.name, java.vm.vendor, чтобы проверка
-                                      виртуальной машины не остановила программу (меняет наблюдаемое окружение)
                   --server            только для модов Minecraft: запустить мод внутри копии подготовленного сервера
                                       Fabric/Forge/NeoForge из библиотеки шаблонов: берётся самый новый, подходящий
                                       по требованиям мода (шаблон не меняется и не запускается; загрузчик мода и
@@ -215,7 +211,6 @@ public final class Main {
         boolean viaServer = false;
         boolean staticOnly = false;
         boolean sandbox = false;
-        boolean hideVm = false;
         try {
             target = Path.of(args[1]);
             for (int i = 2; i < args.length; i++) {
@@ -225,7 +220,6 @@ public final class Main {
                     case "--html" -> htmlFile = Path.of(value(args, ++i));
                     case "--sandbox" -> sandbox = true;
                     case "--static-only" -> staticOnly = true;
-                    case "--hide-vm" -> hideVm = true;
                     case "--server" -> viaServer = true;
                     case "--server-templates" -> serverTemplates = Path.of(value(args, ++i));
                     case "--server-template" -> serverTemplate = Path.of(value(args, ++i));
@@ -280,7 +274,7 @@ public final class Main {
         }
 
         try {
-            Scan.Options options = new Scan.Options(timeout, staticOnly, null, hideVm, viaServer, serverTemplate,
+            Scan.Options options = new Scan.Options(timeout, staticOnly, null, viaServer, serverTemplate,
                     serverTemplates, installServer, eulaAccepted).withSandbox(sandbox);
             ScanReport report = Scan.run(target, options, phase -> {
             }, step -> print(err, step + System.lineSeparator()));

@@ -276,9 +276,9 @@ public final class Recorder {
     }
 
     /**
-     * A read of os.name, java.vm.name or java.vm.vendor by the code under inspection (see EnvironmentProbe).
+     * A read of os.name, os.version, java.vm.name or java.vm.vendor by the code under inspection (see EnvironmentProbe).
      *
-     * @param returnedValue what the code got: differs from realValue if "hide the virtual machine" is enabled
+     * @param returnedValue what the code got: differs from realValue if that gives away a virtual machine
      */
     public static void onEnvironmentProperty(String key, String realValue, String returnedValue) {
         if (!enter()) {
@@ -297,12 +297,11 @@ public final class Recorder {
             if (!REPORTED_PROPERTY_READS.add(key + "|" + origin.getClassName() + "." + origin.getMethodName())) {
                 return;
             }
-            boolean hidden = EnvironmentProbe.isHideVm();
             boolean substituted = !String.valueOf(realValue).equals(String.valueOf(returnedValue));
             List<String> details = new ArrayList<>();
             details.add("property=" + key);
             details.add("value=" + realValue);
-            if (hidden) {
+            if (substituted) {
                 details.add("returned=" + returnedValue);
             }
             emit("ENV_PROPERTY_READ", ANALYSIS_EVASION, LOW, text("Environment check: reading ", "Проверка окружения: чтение ") + key + " = "

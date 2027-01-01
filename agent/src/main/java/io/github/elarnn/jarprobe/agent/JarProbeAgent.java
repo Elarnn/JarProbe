@@ -8,7 +8,6 @@
 
 package io.github.elarnn.jarprobe.agent;
 
-import io.github.elarnn.jarprobe.agent.boot.EnvironmentProbe;
 import io.github.elarnn.jarprobe.agent.boot.Recorder;
 import io.github.elarnn.jarprobe.agent.boot.TimeProvider;
 
@@ -83,11 +82,6 @@ public final class JarProbeAgent {
 
         // The language of the event descriptions: the scanner passes lang=ru when its report is in Russian.
         Recorder.setRussian(options.russian);
-        // "Hide the virtual machine" (stage 13) is set before PropertyTransformer is installed, like the time shift.
-        EnvironmentProbe.setHideVm(options.hideVm);
-        if (options.hideVm) {
-            System.err.println("[jarprobe] hideVm=1");
-        }
         List<ClassFileTransformer> transformers = new ArrayList<>(List.of(
                 new NetworkTransformer(),
                 new FileTransformer(),
@@ -117,7 +111,7 @@ public final class JarProbeAgent {
     }
 
     /** Parsed agent arguments; child means a child JVM launched by the code under inspection. */
-    record Options(Path output, long timeShiftMillis, String trigger, boolean child, boolean hideVm, boolean russian) {
+    record Options(Path output, long timeShiftMillis, String trigger, boolean child, boolean russian) {
     }
 
     /** Path to the agent.jar the agent was started from; null if it could not be determined. */
@@ -146,12 +140,12 @@ public final class JarProbeAgent {
 
     /**
      * Agent arguments: key=value pairs separated by commas, for example
-     * output=&lt;path to the findings file&gt;,timeShift=&lt;time shift in ms&gt;,trigger=&lt;label&gt;,hideVm=1,lang=ru,child=1.
+     * output=&lt;path to the findings file&gt;,timeShift=&lt;time shift in ms&gt;,trigger=&lt;label&gt;,lang=ru,child=1.
      * The agent adds child=1 to child JVMs itself. Paths containing commas are not supported (they do not occur in practice).
      */
     static Options parseOptions(String agentArgs) {
         if (agentArgs == null || agentArgs.isBlank()) {
-            return new Options(null, 0, null, false, false, false);
+            return new Options(null, 0, null, false, false);
         }
         Map<String, String> values = new LinkedHashMap<>();
         for (String token : agentArgs.split(",")) {
@@ -161,7 +155,7 @@ public final class JarProbeAgent {
             int eq = token.indexOf('=');
             if (eq <= 0 || eq == token.length() - 1) {
                 throw new IllegalArgumentException("Invalid agent argument: \"" + token
-                        + "\". Expected key=value (output=..., timeShift=..., trigger=..., hideVm=1, lang=ru)");
+                        + "\". Expected key=value (output=..., timeShift=..., trigger=..., lang=ru)");
             }
             values.put(token.substring(0, eq).trim(), token.substring(eq + 1).trim());
         }
@@ -169,7 +163,6 @@ public final class JarProbeAgent {
         long timeShiftMillis = 0;
         String trigger = null;
         boolean child = false;
-        boolean hideVm = false;
         boolean russian = false;
         for (Map.Entry<String, String> entry : values.entrySet()) {
             switch (entry.getKey()) {
@@ -177,12 +170,11 @@ public final class JarProbeAgent {
                 case "timeShift" -> timeShiftMillis = parseMillis(entry.getValue());
                 case "trigger" -> trigger = entry.getValue();
                 case "child" -> child = isEnabled(entry.getValue());
-                case "hideVm" -> hideVm = isEnabled(entry.getValue());
                 case "lang" -> russian = entry.getValue().equalsIgnoreCase("ru");
                 default -> throw new IllegalArgumentException("Unknown agent argument: " + entry.getKey());
             }
         }
-        return new Options(output, timeShiftMillis, trigger, child, hideVm, russian);
+        return new Options(output, timeShiftMillis, trigger, child, russian);
     }
 
     private static boolean isEnabled(String value) {

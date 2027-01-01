@@ -22,7 +22,7 @@ import java.util.Set;
 
 /**
  * Redirects reads of system properties in mod code to EnvironmentProbe (stage 13): it records reads of
- * os.name, java.vm.name and java.vm.vendor and, with "hide the virtual machine" enabled, returns neutral values.
+ * os.name, os.version, java.vm.name and java.vm.vendor and replaces the values that give away a virtual machine.
  *
  * Like TimeShiftTransformer, it rewrites the call instructions in application classes, not the JDK methods:
  * the JDK keeps reading the real properties. System.getProperty(key[, default]) stays INVOKESTATIC with a new owner;

@@ -45,7 +45,7 @@ public final class SandboxWorker {
             System.out.print("JARPROBE-READY");
             return;
         }
-        Lang.set(Lang.of(args[3]));
+        Lang.set(Lang.of(args[2]));
         Path input = Path.of("/input/target.jar");
         boolean client = "client".equals(args[1]);
         boolean server = Boolean.parseBoolean(args[1]);
@@ -56,7 +56,7 @@ public final class SandboxWorker {
             }
         }
         var options = new Scan.Options(Duration.ofSeconds(Long.parseLong(args[0])), false, null,
-                Boolean.parseBoolean(args[2]), server, template);
+                server, template);
         Files.createDirectories(Path.of("/tmp/home"));
         DynamicRunner.Result result;
         ScanReport.ServerMode mode = null;
@@ -67,14 +67,15 @@ public final class SandboxWorker {
             result = outcome.result();
             mode = outcome.mode();
         } else {
-            result = new DynamicRunner(null).run(input, options.timeout(), 0, options.hideVm());
+            result = new DynamicRunner(null).run(input, options.timeout());
         }
         var run = result.run().withServer(mode);
         var scanner = JarScanner.withDefaultRules();
         var unverified = client ? ClientRunner.problem(run) : Scan.unverifiedMod(input, options, mode, server ? scanner.scan(input) : List.of(), run.workDir());
         if (run.executed()) {
-            var seen = RunEvidence.collect(input, run, result.findings(), server || client ? ServerNoise.classesOf(input) : null);
-            run = run.observed(seen);
+            var modClasses = server || client ? ServerNoise.classesOf(input) : null;
+            var seen = RunEvidence.collect(input, run, result.findings(), modClasses);
+            run = run.observed(seen, RunEvidence.vmHidden(result.findings(), modClasses));
             if (!seen.agentReady() || !Files.isRegularFile(Path.of(run.workDir(), "events.jsonl"))) {
                 unverified = new ScanReport.UnverifiedMod("JAR",
                         Lang.t("Agent startup or log could not be verified.", "Нет подтверждения запуска агента или журнала."),

@@ -137,36 +137,25 @@ class AgentOutputTest {
     }
 
     @Test
-    void vmCheckSampleExitsOnABlacklistedEnvironmentAndIsReported() throws Exception {
+    void vmMarkersAreReplacedSoTheVmCheckSampleRunsToItsAction() throws Exception {
         // The virtual machine is simulated through configuration: os.name is set to a value with a blacklist word.
-        List<Finding> findings = runSample("vm-check-sample", "", "-Dos.name=Linux QEMU");
+        List<Finding> findings = runSample("vm-check-sample", ",lang=ru", "-Dos.name=Linux QEMU");
 
-        assertTrue(ofCategory(findings, Category.FILE).stream().noneMatch(f -> f.description().contains("jarprobe-vmcheck-")),
-                "образец должен был завершиться до записи файла: " + findings);
+        assertTrue(ofCategory(findings, Category.FILE).stream().anyMatch(f -> f.description().contains("jarprobe-vmcheck-")),
+                "проверка виртуалки не должна остановить образец: " + findings);
         List<Finding> reads = ofCategory(findings, Category.ANALYSIS_EVASION);
         assertEquals(3, reads.size(), reads.toString());
         for (Finding read : reads) {
             assertEquals(RiskLevel.LOW, read.risk());
             assertEquals("ENV_PROPERTY_READ", evidenceValue(read, "event="));
             assertOrigin(read, "vmcheck.VmCheckSample", "main");
-            assertTrue(read.evidence().stream().noneMatch(e -> e.startsWith("returned=")), read.evidence().toString());
         }
         assertEquals(Set.of("property=os.name", "property=java.vm.name", "property=java.vm.vendor"),
                 evidenceWithPrefix(reads, "property="));
         assertTrue(evidenceWithPrefix(reads, "value=").contains("value=Linux QEMU"));
-    }
-
-    @Test
-    void hideVmLetsTheSampleRunToTheHarmlessAction() throws Exception {
-        List<Finding> findings = runSample("vm-check-sample", ",hideVm=1,lang=ru", "-Dos.name=Linux QEMU");
-
-        assertTrue(ofCategory(findings, Category.FILE).stream().anyMatch(f -> f.description().contains("jarprobe-vmcheck-")),
-                "с включённой опцией образец должен записать фейковый файл: " + findings);
-        List<Finding> reads = ofCategory(findings, Category.ANALYSIS_EVASION);
-        assertEquals(3, reads.size(), reads.toString());
-        assertTrue(evidenceWithPrefix(reads, "returned=").contains("returned=Linux"), reads.toString());
-        assertTrue(evidenceWithPrefix(reads, "returned=").contains("returned=Oracle Corporation"), reads.toString());
-        assertTrue(reads.stream().anyMatch(f -> f.description().contains("подменённое значение")), reads.toString());
+        // The JVM of the test has nothing to hide: its real name and vendor are returned.
+        assertEquals(Set.of("returned=Linux"), evidenceWithPrefix(reads, "returned="));
+        assertEquals(1, reads.stream().filter(f -> f.description().contains("подменённое значение")).count(), reads.toString());
     }
 
     private List<Finding> runSample(String sample) throws IOException, InterruptedException {

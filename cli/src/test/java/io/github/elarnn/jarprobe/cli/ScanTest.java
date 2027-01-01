@@ -14,6 +14,7 @@ import io.github.elarnn.jarprobe.cli.fixtures.SleepingRelauncher;
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
 import io.github.elarnn.jarprobe.core.RiskLevel;
+import io.github.elarnn.jarprobe.core.Source;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -293,7 +294,7 @@ class ScanTest {
     void vmCheckSampleIsFlaggedByStaticRuleAndConfirmedByTheRun() throws Exception {
         ScanReport report = scan("vm-check-sample");
 
-        assertFalse(report.run().vmHidden(), "опция по умолчанию выключена");
+        assertFalse(report.run().vmHidden(), "подменять было нечего");
         MethodCorrelation main = correlation(report, "vmcheck.VmCheckSample", "main");
         assertTrue(main.staticFindings().stream().anyMatch(f -> f.category() == Category.ANALYSIS_EVASION),
                 main.staticFindings().toString());
@@ -304,18 +305,14 @@ class ScanTest {
     }
 
     @Test
-    void hideVmOptionIsPassedToTheAgentAndMarkedInEveryReport() throws Exception {
-        ScanReport report = Scan.run(sample("vm-check-sample"),
-                new Scan.Options(Duration.ofSeconds(60), false, workRoot, true));
+    void replacedVmMarkerIsMarkedInEveryReport() throws Exception {
+        ScanReport report = Scan.run(jar("wsl.jar", WslReader.class.getName(), WslReader.class),
+                new Scan.Options(Duration.ofSeconds(60), false, workRoot));
 
         assertTrue(report.run().vmHidden());
-        List<Finding> reads = report.confirmed().stream()
-                .flatMap(c -> c.dynamicFindings().stream())
-                .filter(f -> f.category() == Category.ANALYSIS_EVASION)
-                .toList();
-        assertFalse(reads.isEmpty(), report.toString());
-        assertTrue(reads.stream().anyMatch(f -> f.evidence().stream().anyMatch(e -> e.startsWith("returned="))),
-                "агент должен был подменить значения: " + reads);
+        List<Finding> events = ReportSections.timeline(report);
+        assertTrue(events.stream().anyMatch(f -> "5.15.153.1-generic".equals(ReportSections.evidence(f, "returned="))),
+                events.toString());
 
         assertTrue(TextReport.render(report).contains(ScanReport.Run.vmHiddenTitle()));
         assertTrue(HtmlReport.render(report).contains("vm-hidden"));
@@ -325,12 +322,23 @@ class ScanTest {
     }
 
     @Test
-    void hideVmDoesNothingWithoutARun() throws Exception {
-        ScanReport report = Scan.run(sample("vm-check-sample"),
-                new Scan.Options(Duration.ofSeconds(60), true, workRoot, true));
+    void onAServerOnlyTheReadsOfTheModCount() {
+        Finding read = new Finding(Source.DYNAMIC, Category.ANALYSIS_EVASION, RiskLevel.LOW, "net.minecraft.Util", "os",
+                "read", List.of("returned=5.15.153.1-generic", "at net.minecraft.Util.os(Util.java:1)",
+                        "at com.example.Mod.onInitialize(Mod.java:5)"));
 
-        assertFalse(report.run().executed());
-        assertFalse(report.run().vmHidden());
+        assertTrue(RunEvidence.vmHidden(List.of(read), null));
+        assertTrue(RunEvidence.vmHidden(List.of(read), Set.of("com.example.Mod")));
+        assertFalse(RunEvidence.vmHidden(List.of(read), Set.of("com.example.Other")));
+        assertFalse(RunEvidence.vmHidden(List.of(), null));
+    }
+
+    /** Pretends to run on the kernel of WSL and reads its version, like a check for a virtual machine. */
+    public static final class WslReader {
+        public static void main(String[] args) {
+            System.setProperty("os.version", "5.15.153.1-microsoft-standard-WSL2");
+            System.out.println(System.getProperty("os.version"));
+        }
     }
 
     private ScanReport scan(String sample) throws IOException, InterruptedException {

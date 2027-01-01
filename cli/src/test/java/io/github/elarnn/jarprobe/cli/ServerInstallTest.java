@@ -171,7 +171,7 @@ class ServerInstallTest {
     }
 
     private Scan.Options options(boolean installServer, boolean eulaAccepted) throws IOException {
-        return new Scan.Options(TIMEOUT, false, Files.createDirectories(tempDir.resolve("runs")), false, true,
+        return new Scan.Options(TIMEOUT, false, Files.createDirectories(tempDir.resolve("runs")), true,
                 null, library, installServer, eulaAccepted);
     }
 
