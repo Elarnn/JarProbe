@@ -55,8 +55,22 @@ or files, and limits on memory, processes and time.
 - **Linux:** works on an Ubuntu host.
 - `jarprobe sandbox-setup` checks that everything is ready. The first run downloads Bubblewrap and a Java runtime.
 
-A single Fabric mod can also be started in a server or a background client; the window offers to prepare them and
-asks you to accept the Minecraft EULA first. Isolation is not proof that a file is safe.
+Isolation is not proof that a file is safe.
+
+## Running mods in a background client
+
+Client-only mods do not start on a server, so JarProbe can download a Minecraft client and run the mod in it. This
+works in the window only, for Fabric mods, in the sandbox.
+
+1. Choose **Sandbox → Client** and drop one or several jars. In **Auto** mode the client is offered by itself when a
+   single mod is client-only.
+2. Accept the Minecraft EULA. You need to own Minecraft Java Edition.
+3. JarProbe picks the Minecraft and Fabric versions that fit the mod and downloads them from the official servers,
+   with Fabric API and a virtual display. The next mod that fits the same client starts without downloading it again.
+
+Each jar starts separately, with no game window, no account and no internet. The run ends when the client has loaded
+or the time is up. Minecraft 1.19 and newer that runs on Java 21 is supported; clients are stored in
+`~/.jarprobe/clients`. If a mod needs other mods, put them into `jarprobe-deps/` inside the client folder.
 
 ## Running mods through a server
 
