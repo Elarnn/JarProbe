@@ -78,6 +78,16 @@ public final class VersionRange {
         return intervals.stream().anyMatch(interval -> interval.contains(version));
     }
 
+    /** Whether the mod named the oldest version it runs on. */
+    boolean hasFloor() {
+        return intervals.stream().allMatch(interval -> interval.min != null);
+    }
+
+    /** Whether the mod named the newest one. */
+    boolean hasCeiling() {
+        return intervals.stream().allMatch(interval -> interval.max != null);
+    }
+
     /** Versions both ranges accept: a mod with two required dependencies on Minecraft needs both. */
     public VersionRange and(VersionRange other) {
         List<Interval> both = new ArrayList<>();

@@ -28,6 +28,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -88,7 +89,7 @@ public final class ServerInstaller {
     }
 
     /**
-     * The newest stable server that fits the mod and can run on this machine. Only the version lists are read;
+     * The closest stable server that fits the mod and can run on this machine. Only the version lists are read;
      * nothing is downloaded or installed yet.
      *
      * @param library  the library of templates; null - ~/.jarprobe/servers
@@ -99,7 +100,9 @@ public final class ServerInstaller {
             throws IOException, InterruptedException {
         Path dir = library == null ? TemplateLibrary.defaultDir() : library;
         Map<Integer, JavaDownload> offered = new HashMap<>();
-        for (ServerCatalog.Option option : catalog.options(mod.loader())) {
+        List<ServerCatalog.Option> options = new ArrayList<>(catalog.options(mod.loader()));
+        options.sort(Comparator.comparing(ServerCatalog.Option::minecraft, mod.closest()));
+        for (ServerCatalog.Option option : options) {
             if (!mod.minecraft().allows(option.minecraft())) {
                 continue;
             }
@@ -235,6 +238,10 @@ public final class ServerInstaller {
                     + " finished, but there is no prepared server in " + temp.toAbsolutePath() + ": see " + LOG,
                     "Установщик " + plan.title() + " закончил работу, но подготовленного сервера в "
                     + temp.toAbsolutePath() + " нет: смотрите " + LOG)));
+            if (plan.loader() == LoaderType.FABRIC) {
+                // Most Fabric mods need it. The run takes it only for the mods that do.
+                new SandboxFabric(sources, URI.create(sources.fabricMaven())).fabricApi(plan, temp, progress);
+            }
             acceptEula(temp, plan);
             progress.accept(Lang.t("The server is ready, moving it into the template library: ",
                     "Сервер готов, переношу в библиотеку шаблонов: ") + target.toAbsolutePath());

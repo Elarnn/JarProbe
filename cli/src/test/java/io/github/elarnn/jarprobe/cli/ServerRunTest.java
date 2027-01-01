@@ -226,7 +226,7 @@ class ServerRunTest {
         // Minecraft 1.21.1 needs Java 21 or newer; the test JVM itself is one.
         assertTrue(server.java().matches("Java (2[1-9]|[3-9]\\d) \\(.*"), server.java());
         assertTrue(server.choice().contains("«my-fabric»"), server.choice());
-        assertTrue(server.choice().contains("подошло 2 из 5 шаблонов Fabric, взят самый новый"), server.choice());
+        assertTrue(server.choice().contains("подошло 2 из 5 шаблонов Fabric, взят самый подходящий"), server.choice());
         assertTrue(server.choice().contains(">=1.20.6 <1.21.2"), server.choice());
         assertNull(server.officialSite());
         assertTrue(server.ready(), "сервер не дошёл до строки готовности");

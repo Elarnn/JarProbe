@@ -59,6 +59,7 @@ public final class FakeSource implements AutoCloseable {
                  {"version": "0.15.11", "stable": true}]""");
         put("/fabric/installer", "[{\"url\": \"" + uri("/fabric/fabric-installer-1.0.1.jar")
                 + "\", \"version\": \"1.0.1\", \"stable\": true}]");
+        put("/maven/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml", "<metadata/>");
         put("/forge/promotions_slim.json", """
                 {"homepage": "https://files.minecraftforge.net/",
                  "promos": {"1.20.4-latest": "49.1.0", "1.20.4-recommended": "49.0.38", "1.21-latest": "51.0.33"}}""");
@@ -80,7 +81,8 @@ public final class FakeSource implements AutoCloseable {
     /** Where the lists and the mavens of this fake live; plain http on localhost, so https is not required. */
     public Sources sources() {
         return new Sources(uri("/mojang/version_manifest_v2.json"), uri("/fabric/game"), uri("/fabric/loader"),
-                uri("/fabric/installer"), uri("/forge/promotions_slim.json"), uri("/forge/").toString(),
+                uri("/fabric/installer"), uri("/maven/").toString(),
+                uri("/forge/promotions_slim.json"), uri("/forge/").toString(),
                 uri("/neoforge/maven-metadata.xml"), uri("/neoforge/").toString(),
                 URI.create("https://example.invalid/eula"),
                 Set.of(InetAddress.getLoopbackAddress().getHostAddress()), false);
@@ -90,7 +92,8 @@ public final class FakeSource implements AutoCloseable {
     public Sources sourcesWithJava() {
         Sources plain = sources();
         return new Sources(plain.minecraftVersions(), plain.fabricGame(), plain.fabricLoaders(),
-                plain.fabricInstallers(), plain.forgePromotions(), plain.forgeMaven(), plain.neoForgeVersions(),
+                plain.fabricInstallers(), plain.fabricMaven(), plain.forgePromotions(), plain.forgeMaven(),
+                plain.neoForgeVersions(),
                 plain.neoForgeMaven(), plain.minecraftEula(), plain.hosts(), plain.requireHttps(),
                 uri("/adoptium/").toString());
     }

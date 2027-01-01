@@ -97,6 +97,35 @@ class ServerInstallerTest {
     }
 
     @Test
+    void aModThatNamesOnlyItsOldestVersionGetsThatOne() throws Exception {
+        // Such a mod rarely survives the newest Minecraft: it was built against the one it names.
+        assertEquals("1.20.4", planned(null, null));
+        // The file name and the Java of the classes know better.
+        assertEquals("1.21.1", planned("1.21.1", null));
+        assertEquals("1.21.1", planned(null, 21));
+    }
+
+    private String planned(String fileMinecraft, Integer classJava) throws Exception {
+        ModRequirements mod = new ModRequirements(LoaderType.FABRIC, requirement(">=1.20.4"), requirement(">=0.15"),
+                none(), fileMinecraft, classJava);
+        return installer.plan(mod, library, javas("21.0.2")).orElseThrow().minecraft().toString();
+    }
+
+    @Test
+    void aFabricServerGetsFabricApi() throws Exception {
+        String api = "/maven/net/fabricmc/fabric-api/fabric-api/";
+        String jar = api + "0.1.0+1.21.1/fabric-api-0.1.0+1.21.1.jar";
+        source.put(api + "maven-metadata.xml",
+                "<versions><version>0.1.0+1.21.1</version><version>0.2.0+1.20.4</version></versions>");
+        source.put(jar, "abc");
+        source.publishSha1(jar, "a9993e364706816aba3e25717850c26c9cd0d89d");
+
+        ServerTemplate.Info info = installer.install(fabricPlan(), true, step -> { });
+
+        assertEquals("abc", Files.readString(info.dir().resolve("jarprobe-deps").resolve("fabric-api.jar")));
+    }
+
+    @Test
     void aVersionWithoutASuitableJavaIsNotOffered() throws Exception {
         ModRequirements mod = fabricMod(">=1.20.4 <1.21.2", ">=0.15");
 

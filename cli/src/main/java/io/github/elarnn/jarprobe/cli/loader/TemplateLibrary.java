@@ -23,16 +23,10 @@ import java.util.stream.Stream;
 /**
  * The library of server templates (stage 17b): a folder with one prepared server per subfolder, named like
  * &lt;loader&gt;-&lt;minecraft&gt;-&lt;loader version&gt; (fabric-1.20.1-0.15.11). The name is only a convention: the loader and
- * the versions are read from the contents of the subfolder (see {@link ServerTemplate}). For a mod the newest
- * template that fits its requirements is taken.
+ * the versions are read from the contents of the subfolder (see {@link ServerTemplate}). Among the templates
+ * that fit a mod the closest one is taken, see {@link ModRequirements#closest}.
  */
 public final class TemplateLibrary {
-
-    /** Newest Minecraft first, then the newest loader; templates with unknown versions go last. */
-    private static final Comparator<ServerTemplate.Info> NEWEST_FIRST = Comparator
-            .comparing(ServerTemplate.Info::minecraft, Comparator.nullsFirst(Comparator.<Version>naturalOrder()))
-            .thenComparing(ServerTemplate.Info::loaderVersion, Comparator.nullsFirst(Comparator.<Version>naturalOrder()))
-            .reversed();
 
     /** The choice and why it was made, in the words of the report. */
     public record Choice(ServerTemplate.Info template, String reason) {
@@ -68,11 +62,14 @@ public final class TemplateLibrary {
                 && mod.loaderVersion().allows(template.loaderVersion());
     }
 
-    /** The newest fitting template of the library. */
+    /** The closest fitting template, then the newest loader; templates with unknown versions go last. */
     public static Optional<Choice> choose(Path library, List<ServerTemplate.Info> templates, ModRequirements mod) {
         List<ServerTemplate.Info> fitting = templates.stream()
                 .filter(template -> fits(template, mod))
-                .sorted(NEWEST_FIRST)
+                .sorted(Comparator
+                        .comparing(ServerTemplate.Info::minecraft, Comparator.nullsLast(mod.closest()))
+                        .thenComparing(ServerTemplate.Info::loaderVersion,
+                                Comparator.nullsLast(Comparator.<Version>reverseOrder())))
                 .toList();
         if (fitting.isEmpty()) {
             return Optional.empty();
@@ -82,10 +79,10 @@ public final class TemplateLibrary {
         String reason = Lang.russian()
                 ? "Из библиотеки " + library.toAbsolutePath() + " выбран шаблон «" + chosen.dir().getFileName()
                 + "» — " + chosen.title() + ": " + requirements(mod) + "; подошло " + fitting.size() + " из "
-                + sameLoader + " шаблонов " + mod.loader().title() + ", взят самый новый"
+                + sameLoader + " шаблонов " + mod.loader().title() + ", взят самый подходящий"
                 : "The template \"" + chosen.dir().getFileName() + "\" was chosen from the library "
                 + library.toAbsolutePath() + " - " + chosen.title() + ": " + requirements(mod) + "; " + fitting.size()
-                + " of " + sameLoader + " " + mod.loader().title() + " templates fit, the newest was taken";
+                + " of " + sameLoader + " " + mod.loader().title() + " templates fit, the best match was taken";
         return Optional.of(new Choice(chosen, reason));
     }
 
@@ -130,7 +127,7 @@ public final class TemplateLibrary {
         }
         List<String> hints = mod.hints();
         if (!hints.isEmpty()) {
-            text += Lang.t(" (hints, they do not affect the choice: ", " (подсказки, на выбор не влияют: ")
+            text += Lang.t(" (hints: ", " (подсказки: ")
                     + String.join(", ", hints) + ")";
         }
         return text;

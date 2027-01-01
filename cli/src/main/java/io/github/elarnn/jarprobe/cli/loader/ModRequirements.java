@@ -18,6 +18,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
@@ -32,7 +33,7 @@ import java.util.zip.ZipFile;
  * What a mod needs from the server, by its own metadata (stage 17b): Fabric - depends on minecraft, fabricloader and
  * java in fabric.mod.json; Forge/NeoForge - the required dependencies on minecraft and forge/neoforge in mods.toml or
  * neoforge.mods.toml, and loaderVersion for Forge. The Minecraft version in the file name and the Java the classes
- * were compiled for are only hints: they go into the report, the choice of the server does not depend on them.
+ * were compiled for are only hints: they rule no server out, they only tell which of the fitting ones is closer.
  *
  * @param fileMinecraft the Minecraft version the file name mentions (jei-1.20.1-forge.jar); null - none
  * @param classJava     the newest Java the classes were compiled for; null - no classes
@@ -62,6 +63,14 @@ public record ModRequirements(LoaderType loader, Requirement minecraft, Requirem
         /** An unknown version on either side is no reason to refuse: only a known mismatch is. */
         public boolean allows(Version version) {
             return range == null || version == null || range.matches(version);
+        }
+
+        boolean hasFloor() {
+            return range != null && range.hasFloor();
+        }
+
+        boolean hasCeiling() {
+            return range != null && range.hasCeiling();
         }
 
         /** For the report: the range, a note that it was not understood, or that there is none. */
@@ -97,6 +106,21 @@ public record ModRequirements(LoaderType loader, Requirement minecraft, Requirem
             return Optional.of(new ModRequirements(declared.loader, declared.minecraft, declared.loaderVersion,
                     declared.java, fileMinecraft(jar), classJava(zip)));
         }
+    }
+
+    /**
+     * Fitting Minecraft versions, the one the mod was most likely made for first. Few mods name the newest version they
+     * run on, and the next Minecraft breaks them. The version in the file name goes first, then the oldest one the mod
+     * names when it names no newest; otherwise the newest fitting one.
+     */
+    public Comparator<Version> closest() {
+        Version hint = Version.parse(fileMinecraft).orElse(null);
+        boolean loaderCounts = loader != LoaderType.FABRIC;
+        boolean bounded = minecraft.hasCeiling() || loaderCounts && loaderVersion.hasCeiling();
+        boolean oldest = !bounded && (minecraft.hasFloor() || loaderCounts && loaderVersion.hasFloor());
+        return Comparator.comparing((Version version) -> !version.equals(hint))
+                .thenComparing(version -> classJava != null && JavaRuntimes.need(version).preferred() < classJava)
+                .thenComparing(oldest ? Comparator.<Version>naturalOrder() : Comparator.<Version>reverseOrder());
     }
 
     /** The hints for the report, when there are any. */

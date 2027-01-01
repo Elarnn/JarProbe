@@ -22,7 +22,7 @@ public final class SandboxFabric {
     private final ObjectMapper json = new ObjectMapper();
 
     public SandboxFabric() {
-        this(Sources.OFFICIAL, URI.create("https://maven.fabricmc.net/"));
+        this(Sources.OFFICIAL, URI.create(Sources.OFFICIAL.fabricMaven()));
     }
 
     SandboxFabric(Sources sources, URI maven) {

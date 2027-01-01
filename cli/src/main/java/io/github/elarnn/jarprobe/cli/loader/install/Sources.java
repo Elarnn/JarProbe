@@ -25,6 +25,7 @@ import java.util.Set;
  * @param fabricGame        the Minecraft versions Fabric supports
  * @param fabricLoaders     the versions of Fabric Loader
  * @param fabricInstallers  the versions of fabric-installer (the jar that prepares a server)
+ * @param fabricMaven       prefix of the Fabric maven, where Fabric API lies
  * @param forgePromotions   promotions_slim.json: the recommended and the latest Forge per Minecraft version
  * @param forgeMaven        prefix of the Forge maven, where the installer of a version lies
  * @param neoForgeVersions  maven-metadata.xml of NeoForge: all its versions
@@ -36,8 +37,8 @@ import java.util.Set;
  *                          null - Java is not downloaded
  */
 public record Sources(URI minecraftVersions, URI fabricGame, URI fabricLoaders, URI fabricInstallers,
-                      URI forgePromotions, String forgeMaven, URI neoForgeVersions, String neoForgeMaven,
-                      URI minecraftEula, Set<String> hosts, boolean requireHttps, String adoptiumAssets) {
+                      String fabricMaven, URI forgePromotions, String forgeMaven, URI neoForgeVersions,
+                      String neoForgeMaven, URI minecraftEula, Set<String> hosts, boolean requireHttps, String adoptiumAssets) {
 
     /** The addresses of Mojang, FabricMC, MinecraftForge and NeoForged - the only ones JarProbe downloads from. */
     public static final Sources OFFICIAL = new Sources(
@@ -45,6 +46,7 @@ public record Sources(URI minecraftVersions, URI fabricGame, URI fabricLoaders, 
             URI.create("https://meta.fabricmc.net/v2/versions/game"),
             URI.create("https://meta.fabricmc.net/v2/versions/loader"),
             URI.create("https://meta.fabricmc.net/v2/versions/installer"),
+            "https://maven.fabricmc.net/",
             URI.create("https://maven.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"),
             "https://maven.minecraftforge.net/net/minecraftforge/forge/",
             URI.create("https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml"),
@@ -61,10 +63,10 @@ public record Sources(URI minecraftVersions, URI fabricGame, URI fabricLoaders, 
 
     /** Without a source of Java builds: the install of a server then needs a Java that is already on the machine. */
     public Sources(URI minecraftVersions, URI fabricGame, URI fabricLoaders, URI fabricInstallers,
-                   URI forgePromotions, String forgeMaven, URI neoForgeVersions, String neoForgeMaven,
-                   URI minecraftEula, Set<String> hosts, boolean requireHttps) {
-        this(minecraftVersions, fabricGame, fabricLoaders, fabricInstallers, forgePromotions, forgeMaven,
-                neoForgeVersions, neoForgeMaven, minecraftEula, hosts, requireHttps, null);
+                   String fabricMaven, URI forgePromotions, String forgeMaven, URI neoForgeVersions,
+                   String neoForgeMaven, URI minecraftEula, Set<String> hosts, boolean requireHttps) {
+        this(minecraftVersions, fabricGame, fabricLoaders, fabricInstallers, fabricMaven, forgePromotions,
+                forgeMaven, neoForgeVersions, neoForgeMaven, minecraftEula, hosts, requireHttps, null);
     }
 
     public Sources {

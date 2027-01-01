@@ -83,7 +83,8 @@ class DownloadsTest {
     void withoutHttpsThereIsNoDownloadAtAll() {
         // The real Sources require https; the fake source on localhost is the only place plain http is allowed.
         Downloads strict = new Downloads(new Sources(sources.minecraftVersions(), sources.fabricGame(),
-                sources.fabricLoaders(), sources.fabricInstallers(), sources.forgePromotions(), sources.forgeMaven(),
+                sources.fabricLoaders(), sources.fabricInstallers(), sources.fabricMaven(),
+                sources.forgePromotions(), sources.forgeMaven(),
                 sources.neoForgeVersions(), sources.neoForgeMaven(), sources.minecraftEula(), sources.hosts(), true));
 
         IOException refused = assertThrows(IOException.class, () -> strict.text(source.uri("/fabric/loader")));
