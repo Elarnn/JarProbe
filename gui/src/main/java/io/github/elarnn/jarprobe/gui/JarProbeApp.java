@@ -357,11 +357,6 @@ public final class JarProbeApp extends Application {
             startClient(List.of(jar),options);
             return;
         }
-        if (!options.staticOnly() && !options.sandbox() && !home.localAllowed()) {
-            home.requestConsent();
-            toast(Icon.ALERT, Lang.t("Confirm local execution first.", "Подтвердите запуск без изоляции."), true);
-            return;
-        }
         if (options.sandbox() && !sandboxConfirmed) {
             Question question = new Question(Lang.t("Prepare and check the sandbox?", "Подготовить и проверить песочницу?"),
                     overlay::close)

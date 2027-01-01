@@ -10,7 +10,6 @@ package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.Scan;
 import io.github.elarnn.jarprobe.cli.Signatures;
-import javafx.scene.control.CheckBox;
 import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
 import io.github.elarnn.jarprobe.core.Lang;
 import javafx.geometry.Pos;
@@ -46,7 +45,6 @@ final class HomeView extends ScrollPane {
     private final ToggleGroup timeouts = new ToggleGroup();
     private final ToggleButton isolated = new ToggleButton(Lang.t("Sandbox", "Песочница"));
     private final ToggleButton local = new ToggleButton(Lang.t("Local", "Локально"));
-    private final CheckBox consent = new CheckBox(Lang.t("I understand the risks of running locally", "Я понимаю риски локального запуска"));
     private final ToggleGroup modes = new ToggleGroup();
     private final ToggleButton ordinaryMode = new ToggleButton(Lang.t("Static + run", "Статика + динамика"));
     private final ToggleButton clientMode = new ToggleButton(Lang.t("Client", "Клиент"));
@@ -291,15 +289,6 @@ final class HomeView extends ScrollPane {
         return card;
     }
 
-    boolean localAllowed() {
-        return local.isSelected() && consent.isSelected();
-    }
-
-    void requestConsent() {
-        setVvalue(1);
-        consent.requestFocus();
-    }
-
     private VBox environment() {
         var group = new ToggleGroup();
         isolated.setToggleGroup(group);
@@ -307,28 +296,26 @@ final class HomeView extends ScrollPane {
         isolated.setSelected(true);
         local.setId("local-mode");
         isolated.setId("sandbox-mode");
-        consent.setId("local-consent");
         var switches = new HBox(2, isolated, local);
         switches.getStyleClass().add("segmented");
         var row = new HBox(10, Ui.label(Lang.t("Environment", "Окружение"), "card-title"), Ui.hSpacer(), switches);
         row.setAlignment(Pos.CENTER_LEFT);
-        var note = Ui.wrapped("", "note-text");
+        var hint = Ui.wrapped(Lang.t("Ubuntu / WSL 2 · Linux, no external network. Java 21 and Bubblewrap are downloaded once. Auto offers the background client for client-only Fabric mods. Choose Client to test multiple JARs.",
+                "Ubuntu / WSL 2 без внешней сети. Java 21 и Bubblewrap загружаются один раз. Для клиентских модов Fabric автовыбор предложит фоновый клиент. Для нескольких JAR выберите «Клиент»."), "option-hint");
+        hint.visibleProperty().bind(isolated.selectedProperty());
+        hint.managedProperty().bind(hint.visibleProperty());
+        var note = Ui.wrapped(Lang.t("No isolation. The JAR runs with your permissions and can read passwords, change files and access the network. The agent only observes. Use a disposable VM.",
+                "Без изоляции. JAR получит ваши права и сможет читать пароли, менять файлы и выходить в сеть. Агент только наблюдает. Используйте отдельную виртуальную машину."), "note-text");
         var warning = new HBox(12, Icon.ALERT.node(20), note);
         warning.getStyleClass().add("note-warning");
         HBox.setHgrow(note, Priority.ALWAYS);
-        consent.visibleProperty().bind(local.selectedProperty());
-        consent.managedProperty().bind(consent.visibleProperty());
+        warning.visibleProperty().bind(local.selectedProperty());
+        warning.managedProperty().bind(warning.visibleProperty());
         Runnable update = () -> {
-            consent.setSelected(false);
             int seconds = isolated.isSelected() || serverMode.isSelected()
                     ? (int) Scan.DEFAULT_SERVER_TIMEOUT.toSeconds() : (int) Scan.DEFAULT_TIMEOUT.toSeconds();
             timeouts.getToggles().stream().filter(toggle -> (int) toggle.getUserData() == seconds)
                     .findFirst().ifPresent(toggle -> toggle.setSelected(true));
-            note.setText(local.isSelected()
-                    ? Lang.t("No isolation. The JAR runs with your permissions and can read passwords, change files and access the network. The agent only observes. Use a disposable VM.",
-                    "Без изоляции. JAR получит ваши права и сможет читать пароли, менять файлы и выходить в сеть. Агент только наблюдает. Используйте отдельную виртуальную машину.")
-                    : Lang.t("Ubuntu / WSL 2 · Linux, no external network. Java 21 and Bubblewrap are downloaded once. Auto offers the background client for client-only Fabric mods. Choose Client to test multiple JARs.",
-                    "Ubuntu / WSL 2 без внешней сети. Java 21 и Bubblewrap загружаются один раз. Для клиентских модов Fabric автовыбор предложит фоновый клиент. Для нескольких JAR выберите «Клиент»."));
             ordinaryMode.setText(local.isSelected() ? Lang.t("Static + run", "Статика + динамика")
                     : Lang.t("Auto", "Автовыбор"));
         };
@@ -336,9 +323,8 @@ final class HomeView extends ScrollPane {
             if (selected == null) old.setSelected(true);
             else update.run();
         });
-        staticOnly.selectedProperty().addListener((o, old, selected) -> consent.setSelected(false));
         update.run();
-        var box = new VBox(10, row, warning, consent);
+        var box = new VBox(10, row, hint, warning);
         box.getStyleClass().add("card");
         box.visibleProperty().bind(staticOnly.selectedProperty().not());
         box.managedProperty().bind(box.visibleProperty());

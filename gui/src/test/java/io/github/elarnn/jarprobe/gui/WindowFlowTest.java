@@ -300,12 +300,10 @@ class WindowFlowTest {
         shotNode("6-noise-collapsed", view);
     }
 
-    private void allowTestFixture() {
+    private void chooseLocalRun() {
         var root = stage.getScene().getRoot();
         var local = (ToggleButton) root.lookup("#local-mode");
         if (!local.isSelected()) local.fire();
-        var consent = (javafx.scene.control.CheckBox) root.lookup("#local-consent");
-        if (!consent.isSelected()) consent.fire();
     }
 
     @Test
@@ -328,19 +326,23 @@ class WindowFlowTest {
     }
 
     @Test
-    void sandboxDefaultAndLocalConsent() throws Exception {
+    void sandboxIsTheDefaultAndOnlyTheLocalRunIsWarnedAbout() throws Exception {
+        HomeView home = fx(() -> {
+            var view = new HomeView(path -> {});
+            inScene(view, 1000, 1100);
+            assertTrue(view.options().sandbox());
+            assertFalse(isShowing(view.lookup(".note-warning")));
+            ((ToggleButton) view.lookup("#local-mode")).fire();
+            assertFalse(view.options().sandbox());
+            assertTrue(isShowing(view.lookup(".note-warning")));
+            return view;
+        });
+        pause(200);
+        shotNode("1h-home-local", home);
         fx(() -> {
-            var home = new HomeView(path -> {});
-            inScene(home, 1000, 1100);
-            assertTrue(home.options().sandbox());
-            ((ToggleButton) home.lookup("#local-mode")).fire();
-            assertFalse(home.options().sandbox());
-            assertFalse(home.localAllowed());
-            ((javafx.scene.control.CheckBox) home.lookup("#local-consent")).fire();
-            assertTrue(home.localAllowed());
             ((ToggleButton) home.lookup("#sandbox-mode")).fire();
-            assertFalse(home.localAllowed());
             assertTrue(home.options().sandbox());
+            assertFalse(isShowing(home.lookup(".note-warning")));
             return null;
         });
     }
@@ -370,7 +372,7 @@ class WindowFlowTest {
         assertFalse(buttonVisible("Экспорт JSON"), "экспорт JSON не должен быть виден до отчёта");
 
         fx(() -> {
-            allowTestFixture();
+            chooseLocalRun();
             app.startScan(SAMPLES_DIR.resolve("loader-sample.jar"));
             return null;
         });
@@ -421,7 +423,7 @@ class WindowFlowTest {
             shot("7-home-english", scene());
 
             fx(() -> {
-                allowTestFixture();
+                chooseLocalRun();
             app.startScan(SAMPLES_DIR.resolve("loader-sample.jar"));
                 return null;
             });
@@ -469,6 +471,10 @@ class WindowFlowTest {
         assertTrue(fx(() -> home.lookupAll(".option-warning").stream().anyMatch(node -> node.isVisible())),
                 "рядом с переключателем нет предупреждения");
         // That the code runs on this machine is said once, in the yellow block over the run settings.
+        fx(() -> {
+            ((ToggleButton) home.lookup("#local-mode")).fire();
+            return null;
+        });
         assertEquals(1, fx(() -> home.lookupAll(".note-warning").size()));
         assertTrue(fx(() -> isShowing(home.lookup(".note-warning"))));
 
@@ -742,7 +748,7 @@ class WindowFlowTest {
             out.closeEntry();
         }
         fx(() -> {
-            allowTestFixture();
+            chooseLocalRun();
             app.startScan(mod);
             return null;
         });
@@ -763,7 +769,7 @@ class WindowFlowTest {
         pause(300);
         // The ordinary report has no such block - checked on the first test thread: a sample with Main-Class.
         fx(() -> {
-            allowTestFixture();
+            chooseLocalRun();
             app.startScan(SAMPLES_DIR.resolve("loader-sample.jar"));
             return null;
         });
