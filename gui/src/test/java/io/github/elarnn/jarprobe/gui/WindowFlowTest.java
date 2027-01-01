@@ -164,7 +164,7 @@ class WindowFlowTest {
     void homeHasNoScrollBarOnATallWindow() throws Exception {
         HomeView home = fx(() -> {
             HomeView view = new HomeView(path -> { });
-            inScene(view, 1000, 1100);
+            inScene(view, 1000, 1000);
             return view;
         });
 
@@ -356,25 +356,6 @@ class WindowFlowTest {
     }
 
     @Test
-    void modrinthChoiceIsRememberedOnTheHomeScreen() throws Exception {
-        fx(() -> {
-            var home = new HomeView(path -> {});
-            inScene(home, 1000, 1100);
-            var modrinth = (ToggleSwitch) home.lookup("#modrinth");
-            assertFalse(home.options().modrinth());
-            modrinth.toggle();
-            try {
-                assertTrue(home.options().modrinth());
-                assertTrue(new HomeView(path -> {}).options().modrinth());
-            } finally {
-                modrinth.toggle();
-            }
-            assertFalse(new HomeView(path -> {}).options().modrinth());
-            return null;
-        });
-    }
-
-    @Test
     void homeThenScanThenReportThenBackHome() throws Exception {
         pause(600);
         shot("1-home", scene());
@@ -473,7 +454,7 @@ class WindowFlowTest {
         });
         List<ToggleSwitch> toggles = fx(() -> home.lookupAll(".toggle-switch").stream()
                 .map(node -> (ToggleSwitch) node).toList());
-        assertEquals(3, toggles.size());
+        assertEquals(2, toggles.size());
         ToggleSwitch staticOnly = toggles.get(0);
         ToggleSwitch hideVm = toggles.get(1);
 

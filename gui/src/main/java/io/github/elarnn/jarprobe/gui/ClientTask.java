@@ -28,7 +28,7 @@ final class ClientTask extends Task<List<BatchScan.Row>> {
             updateProgress(rows.size(),inputs.size());
             updateMessage(name + t("Checking client", "Проверка клиента"));
             try {
-                var statics = new Scan.Options(options.timeout(),true,null).withModrinth(options.modrinth());
+                var statics = new Scan.Options(options.timeout(),true,null);
                 if (Scan.blockedBySignature(jar)) {
                     rows.add(new BatchScan.Row(jar.toString(), Scan.run(jar,statics),null));
                     continue;

@@ -66,6 +66,5 @@ class ClientInstallerTest {
         assertTrue(options.sandbox());
         assertFalse(options.viaServer());
         assertThrows(IllegalArgumentException.class, () -> options.withSandbox(false));
-        assertEquals(temp,options.withModrinth(true).clientTemplate());
     }
 }

@@ -41,7 +41,6 @@ final class HomeView extends ScrollPane {
 
     private static final int[] TIMEOUTS = {10, 20, 60, 120, 300};
 
-    private final ToggleSwitch modrinth = new ToggleSwitch();
     private final ToggleSwitch staticOnly = new ToggleSwitch();
     private final ToggleSwitch hideVm = new ToggleSwitch();
     private final ToggleGroup timeouts = new ToggleGroup();
@@ -72,7 +71,7 @@ final class HomeView extends ScrollPane {
         hero.setAlignment(Pos.CENTER);
 
         // The warning stands over the run settings and is said once: it goes away with the run.
-        VBox column = new VBox(12, hero, new DropZone(onJar,onBatch), optionsCard(), environment(), modeCard(), hideVmCard(), modrinthCard(),
+        VBox column = new VBox(12, hero, new DropZone(onJar,onBatch), optionsCard(), environment(), modeCard(), hideVmCard(),
                 Ui.label(Signatures.summary(), "subtitle"));
         column.setAlignment(Pos.TOP_CENTER);
         column.setMaxWidth(760);
@@ -96,34 +95,8 @@ final class HomeView extends ScrollPane {
         int seconds = (int) timeouts.getSelectedToggle().getUserData();
         boolean run = !staticOnly.isSelected();
         return new Scan.Options(Duration.ofSeconds(seconds), staticOnly.isSelected(), null,
-                hideVm.isSelected() && run, serverMode.isSelected() && run, folder(template), folder(library)).withModrinth(modrinth.isSelected())
+                hideVm.isSelected() && run, serverMode.isSelected() && run, folder(template), folder(library))
                 .withSandbox(run && !local.isSelected());
-    }
-
-    /** Off by default: the only thing on this screen that goes to the network during a static check. */
-    private HBox modrinthCard() {
-        Label title = Ui.label(Lang.t("Compare with Modrinth", "Сверять с Modrinth"), "option-title");
-        Label hint = Ui.wrapped(Lang.t("Only the SHA-512 is sent. A match does not mean the file is safe.",
-                "Отправится только SHA-512. Совпадение не гарантирует безопасность."), "option-hint");
-        VBox text = new VBox(4, title, hint);
-        text.setOnMouseClicked(e -> modrinth.toggle());
-        HBox.setHgrow(text, Priority.ALWAYS);
-
-        modrinth.setId("modrinth");
-        if (Settings.enabled("modrinth", false)) modrinth.toggle();
-        modrinth.selectedProperty().addListener((obs, old, now) -> {
-            try {
-                Settings.save(Settings.file(), "modrinth", Boolean.toString(now));
-            } catch (java.io.IOException | IllegalArgumentException e) {
-                // The choice still holds for this window, it is only not remembered.
-                hint.setText(Lang.t("Could not save setting", "Не удалось сохранить настройку"));
-            }
-        });
-
-        HBox card = new HBox(14, modrinth, text);
-        card.getStyleClass().addAll("card", "options");
-        card.setAlignment(Pos.CENTER_LEFT);
-        return card;
     }
 
     private static Path folder(TextField field) {

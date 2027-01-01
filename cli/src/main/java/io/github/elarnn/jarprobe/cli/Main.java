@@ -23,7 +23,7 @@ public final class Main {
     private static String usage() {
         return Lang.t("""
                 Usage:
-                  java -jar scanner.jar batch <folder> [--modrinth] [--json <file>]
+                  java -jar scanner.jar batch <folder> [--json <file>]
                   java -jar scanner.jar scan <file.jar> [--timeout <seconds>] [--json <file>] [--html <file>] [--static-only]
                        [--hide-vm] [--server] [--server-templates <folder>] [--server-template <folder>]
                        [--install-server --accept-minecraft-eula] [--lang en|ru]
@@ -31,7 +31,6 @@ public final class Main {
                   --timeout <seconds> how long to wait for the started jar to finish (20 by default, 300 with a server)
                   --json <file>       also save the report as JSON
                   --html <file>       also save a self-contained HTML report
-                  --modrinth          send SHA-512 to Modrinth to check publication
                   --sandbox           Ubuntu / WSL 2, automatic setup with verified downloads (sandbox-setup)
                   --static-only       do not run the jar, static analysis only
                   --hide-vm           the agent substitutes neutral os.name, java.vm.name, java.vm.vendor so that a
@@ -56,7 +55,7 @@ public final class Main {
                   --lang en|ru        the language of the messages and the report (English by default)
                 """, """
                 Использование:
-                  java -jar scanner.jar batch <folder> [--modrinth] [--json <file>]
+                  java -jar scanner.jar batch <folder> [--json <file>]
                   java -jar scanner.jar scan <файл.jar> [--timeout <секунд>] [--json <файл>] [--html <файл>] [--static-only]
                        [--hide-vm] [--server] [--server-templates <папка>] [--server-template <папка>]
                        [--install-server --accept-minecraft-eula] [--lang en|ru]
@@ -64,7 +63,6 @@ public final class Main {
                   --timeout <секунд>  сколько ждать завершения запущенного jar (по умолчанию 20, с сервером 300)
                   --json <файл>       дополнительно сохранить отчёт в JSON
                   --html <файл>       дополнительно сохранить самодостаточный HTML-отчёт
-                  --modrinth          сверить SHA-512 с публикациями Modrinth
                   --sandbox           Ubuntu / WSL 2, автозагрузка проверенных пакетов (sandbox-setup)
                   --static-only       не запускать jar, только статический анализ
                   --hide-vm           агент подставит нейтральные os.name, java.vm.name, java.vm.vendor, чтобы проверка
@@ -178,17 +176,15 @@ public final class Main {
     private static int scan(String[] args, PrintStream out, PrintStream err) {
         if (args.length>=2 && args[0].equals("batch")) {
             try {
-                boolean check = false;
                 Path output = null;
                 for (int i=2;i<args.length;i++) {
                     switch (args[i]) {
                         case "--json" -> output = Path.of(value(args,++i));
-                        case "--modrinth" -> check = true;
                         case "--lang" -> i++;
                         default -> throw new IllegalArgumentException(args[i]);
                     }
                 }
-                var rows = BatchScan.run(java.util.List.of(Path.of(args[1])),check,(i,n)->{});
+                var rows = BatchScan.run(java.util.List.of(Path.of(args[1])),(i,n)->{});
                 for (var row : rows) {
                     String result = row.error()!=null ? "ERROR "+row.error()
                             : row.points()+"/100 "+row.band()+" "+row.family();
@@ -217,7 +213,6 @@ public final class Main {
         boolean installServer = false;
         boolean eulaAccepted = false;
         boolean viaServer = false;
-        boolean modrinth = false;
         boolean staticOnly = false;
         boolean sandbox = false;
         boolean hideVm = false;
@@ -228,7 +223,6 @@ public final class Main {
                     case "--timeout" -> timeout = Duration.ofSeconds(positive(value(args, ++i)));
                     case "--json" -> json = Path.of(value(args, ++i));
                     case "--html" -> htmlFile = Path.of(value(args, ++i));
-                    case "--modrinth" -> modrinth = true;
                     case "--sandbox" -> sandbox = true;
                     case "--static-only" -> staticOnly = true;
                     case "--hide-vm" -> hideVm = true;
@@ -287,7 +281,7 @@ public final class Main {
 
         try {
             Scan.Options options = new Scan.Options(timeout, staticOnly, null, hideVm, viaServer, serverTemplate,
-                    serverTemplates, installServer, eulaAccepted).withModrinth(modrinth).withSandbox(sandbox);
+                    serverTemplates, installServer, eulaAccepted).withSandbox(sandbox);
             ScanReport report = Scan.run(target, options, phase -> {
             }, step -> print(err, step + System.lineSeparator()));
             print(out, TextReport.render(report));

@@ -165,8 +165,6 @@ final class ReportView extends StackPane {
         for (String line : report.identification().lines()) {
             text.getChildren().add(Ui.wrapped(line,"hero-meta"));
         }
-        report.metadata().stream().filter(f -> f.evidence().stream().anyMatch(x -> x.startsWith("modrinth=")))
-                .findFirst().ifPresent(f -> text.getChildren().add(Ui.wrapped(f.description(),"hero-meta")));
         text.setMinWidth(0);
         HBox.setHgrow(text, Priority.ALWAYS);
         if (!report.reasons().isEmpty()) {

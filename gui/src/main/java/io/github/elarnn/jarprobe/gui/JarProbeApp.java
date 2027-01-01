@@ -236,10 +236,9 @@ public final class JarProbeApp extends Application {
             startClient(inputs,home.options());
             return;
         }
-        boolean modrinth = home.options().modrinth();
         Task<List<BatchScan.Row>> task = new Task<>() {
             @Override protected List<BatchScan.Row> call() throws Exception {
-                return BatchScan.run(inputs,modrinth,(count,total)->{
+                return BatchScan.run(inputs,(count,total)->{
                     updateProgress(count,total);
                     updateMessage(count+" / "+total);
                 });
@@ -260,7 +259,7 @@ public final class JarProbeApp extends Application {
             finished();
             batch = new BatchView(task.getValue(),row -> {
                 newScan.setText(Lang.t("To results","К списку"));
-                showReport(row.report(),Path.of(row.file()),new Scan.Options(Scan.DEFAULT_TIMEOUT,true,null).withModrinth(modrinth));
+                showReport(row.report(),Path.of(row.file()),new Scan.Options(Scan.DEFAULT_TIMEOUT,true,null));
             },this::showHome);
             show(batch,false);
         });

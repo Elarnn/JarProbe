@@ -25,7 +25,7 @@ class BatchScanTest {
         Files.writeString(temp.resolve("broken.jar"),"bad zip");
         Files.writeString(temp.resolve("ignore.txt"),"abc");
         List<Integer> progress = new ArrayList<>();
-        var rows = BatchScan.run(List.of(temp,jar),false,(done,total)->progress.add(done));
+        var rows = BatchScan.run(List.of(temp,jar),(done,total)->progress.add(done));
         assertEquals(List.of(0,1,2),progress);
         assertEquals(2,rows.size());
         assertFalse(rows.getFirst().report().run().executed());
@@ -38,13 +38,13 @@ class BatchScanTest {
     }
 
     @Test void emptyFolder() {
-        assertThrows(IOException.class,()->BatchScan.run(List.of(temp),false,(a,b)->{}));
+        assertThrows(IOException.class,()->BatchScan.run(List.of(temp),(a,b)->{}));
     }
 
     @Test void interruptStopsBatch() throws Exception {
         Files.writeString(temp.resolve("one.jar"),"broken");
         try {
-            assertThrows(InterruptedException.class,()->BatchScan.run(List.of(temp),false,(a,b)->Thread.currentThread().interrupt()));
+            assertThrows(InterruptedException.class,()->BatchScan.run(List.of(temp),(a,b)->Thread.currentThread().interrupt()));
         } finally { Thread.interrupted(); }
     }
 }

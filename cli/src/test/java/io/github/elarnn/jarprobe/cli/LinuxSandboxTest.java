@@ -23,7 +23,7 @@ class LinuxSandboxTest {
 
     @Test void sandboxIsPreservedByEveryOptionCopy() {
         var options = new Scan.Options(Duration.ofSeconds(2), false, temp).withSandbox(true);
-        assertTrue(options.withModrinth(true).withInstall(true).sandbox());
+        assertTrue(options.withInstall(true).sandbox());
         assertFalse(options.withSandbox(false).sandbox());
     }
 

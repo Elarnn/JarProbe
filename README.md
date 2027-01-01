@@ -185,7 +185,7 @@ before -jar. Use UTF-8, one entry per line and three tab-separated fields in ord
 The fields are 64 hexadecimal SHA-256 digits, family or campaign name and source.
 Lines starting with # are comments. The bundled database takes priority.
 Invalid custom entries stop the scan. Correct the indicated line before retrying.
-The hash lookup is offline and JarProbe never updates the database by itself: new hashes come
+Static analysis sends nothing over the network. JarProbe never updates the database by itself: new hashes come
 with a new version, and the home screen shows the date of the bundled database. To block a fresh
 sample before the next release, add its hash to the local file.
 Modified files need their own signatures. An unknown hash provides no assurance of safety.
@@ -193,15 +193,7 @@ Modified files need their own signatures. An unknown hash provides no assurance 
 Before a release: add new JAR indicators from the sources above to
 `cli/src/main/resources/jarprobe/signatures.tsv` and set the date in its `# Updated` line.
 
-## Release verification
-
-For optional Modrinth verification use the home switch or
-`java -jar scanner.jar scan example.jar --static-only --modrinth`.
-This sends SHA-512 to the [version lookup API](https://docs.modrinth.com/api/operations/versionfromhash/).
-Exact malware signature hits skip the query. A publication match requires matching size and
-SHA-512. It confirms the published bytes and does not override risk. A missing release and
-an unavailable service are reported separately. An unknown file with independent injection
-indicators warrants review. Absence from the catalog alone is not evidence of modification.
+## Family profiles
 
 Static family profiles are tentative. They use groups of markers and API calls scoped to one
 package within one archive. The SilentNet profiles reflect patterns in previously labelled
@@ -219,7 +211,7 @@ button. The JSON export on the results screen saves every row, including errors.
     java -jar scanner.jar batch mods --json batch.json
 
 The CLI walks subdirectories without following symbolic links and skips duplicate normalized
-paths. Add --modrinth for the optional hash check. Scores are sorted highest first. A failed
+paths. Scores are sorted highest first. A failed
 archive has an error instead of a score, and the CLI returns 2 if any file failed.
 
 The identification section separates the SHA-256 label and source, tentative family profiles,

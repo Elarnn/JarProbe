@@ -25,7 +25,7 @@ public final class BatchScan {
         public String family() { return report == null ? "—" : report.identification().familyLabel(); }
     }
 
-    public static List<Row> run(List<Path> inputs, boolean modrinth, BiConsumer<Integer,Integer> progress)
+    public static List<Row> run(List<Path> inputs, BiConsumer<Integer,Integer> progress)
             throws IOException, InterruptedException {
         var paths = new TreeSet<Path>();
         var rows = new ArrayList<Row>();
@@ -47,7 +47,7 @@ public final class BatchScan {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
         }
         if (paths.isEmpty() && rows.isEmpty()) throw new IOException(Lang.t("No JAR files","В папке нет JAR-файлов"));
-        Scan.Options options = new Scan.Options(Scan.DEFAULT_TIMEOUT,true,null).withModrinth(modrinth);
+        Scan.Options options = new Scan.Options(Scan.DEFAULT_TIMEOUT,true,null);
         int n = 0;
         progress.accept(n,paths.size());
         for (Path path : paths) {

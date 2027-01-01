@@ -60,8 +60,8 @@ public final class Scan {
      */
     public record Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
                           boolean viaServer, Path serverTemplate, Path serverTemplates,
-                          boolean installServer, boolean minecraftEulaAccepted, boolean modrinth,
-                          boolean sandbox, Path clientTemplate) {
+                          boolean installServer, boolean minecraftEulaAccepted, boolean sandbox,
+                          Path clientTemplate) {
         public Options {
             if (clientTemplate != null && (!sandbox || viaServer || staticOnly))
                 throw new IllegalArgumentException("The client requires a dedicated sandbox run");
@@ -69,36 +69,24 @@ public final class Scan {
 
         public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm, boolean viaServer,
                        Path serverTemplate, Path serverTemplates, boolean installServer, boolean minecraftEulaAccepted,
-                       boolean modrinth, boolean sandbox) {
+                       boolean sandbox) {
             this(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, serverTemplates, installServer,
-                    minecraftEulaAccepted, modrinth, sandbox, null);
+                    minecraftEulaAccepted, sandbox, null);
         }
 
         public Options withClient(Path template) {
             return new Options(timeout, false, null, false, false, null, null, false, false,
-                    modrinth, true, java.util.Objects.requireNonNull(template));
-        }
-
-        public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm, boolean viaServer,
-                       Path serverTemplate, Path serverTemplates, boolean installServer, boolean minecraftEulaAccepted,
-                       boolean modrinth) {
-            this(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, serverTemplates, installServer,
-                    minecraftEulaAccepted, modrinth, false);
+                    true, java.util.Objects.requireNonNull(template));
         }
 
         public Options withSandbox(boolean enabled) {
             return new Options(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, serverTemplates,
-                    installServer, minecraftEulaAccepted, modrinth, enabled, clientTemplate);
+                    installServer, minecraftEulaAccepted, enabled, clientTemplate);
         }
 
         public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm, boolean viaServer,
                        Path serverTemplate, Path serverTemplates, boolean installServer, boolean minecraftEulaAccepted) {
             this(timeout,staticOnly,workRoot,hideVm,viaServer,serverTemplate,serverTemplates,installServer,minecraftEulaAccepted,false);
-        }
-
-        public Options withModrinth(boolean enabled) {
-            return new Options(timeout,staticOnly,workRoot,hideVm,viaServer,serverTemplate,serverTemplates,installServer,
-                    minecraftEulaAccepted,enabled,sandbox,clientTemplate);
         }
 
         /** The server run from a prepared library, without the automatic install. */
@@ -116,7 +104,7 @@ public final class Scan {
         /** The same options with the automatic install allowed: the dialog of the window asked the user. */
         public Options withInstall(boolean eulaAccepted) {
             return new Options(timeout, staticOnly, workRoot, hideVm, true, serverTemplate, serverTemplates,
-                    true, eulaAccepted, modrinth, sandbox);
+                    true, eulaAccepted, sandbox);
         }
 
         /** Without hiding the virtual machine: the default. */
@@ -193,13 +181,6 @@ public final class Scan {
         JarScanner scanner = JarScanner.withDefaultRules();
         List<Finding> staticFindings = new ArrayList<>(scanner.scan(target));
 
-        if (options.modrinth()) {
-            boolean altered = staticFindings.stream().anyMatch(f -> f.evidence().contains("hypothesis=INFECTED_MOD"));
-            staticFindings.add(signature == null
-                    ? Modrinth.lookup(digest(target,"SHA-512"),info.sizeBytes(),altered)
-                    : Modrinth.status("SKIPPED",Lang.t("Known malicious hash, lookup skipped",
-                            "Известный вредоносный хеш, запрос пропущен")));
-        }
         DynamicRunner.Result result = null;
         ScanReport.ServerMode server = null;
         ScanReport.UnverifiedMod skippedMod = null;
@@ -207,7 +188,7 @@ public final class Scan {
                 && ModLoaderDetector.detect(target).isPresent()) {
             options = new Options(options.timeout(),
                     false, options.workRoot(), options.hideVm(), true, options.serverTemplate(), options.serverTemplates(),
-                    false, false, options.modrinth(), true);
+                    false, false, true);
         }
         if (signature != null) {
             staticFindings.addFirst(signature.finding(info.sha256()));
@@ -229,7 +210,7 @@ public final class Scan {
                     progress.accept(Phase.SERVER_INSTALL);
                     new SandboxFabric().install(approved, true, detail);
                     options = new Options(options.timeout(), false, options.workRoot(), false, true,
-                            approved.target(), options.serverTemplates(), false, false, options.modrinth(), true);
+                            approved.target(), options.serverTemplates(), false, false, true);
                 }
                 progress.accept(Phase.DYNAMIC_RUN);
                 var isolated = LinuxSandbox.run(target, info.sha256(), options, detail);
