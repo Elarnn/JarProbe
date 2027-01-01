@@ -126,12 +126,14 @@
 .home { -fx-background-insets: 0; -fx-padding: 0; -fx-border-width: 0; }
 .home-content { -fx-padding: 16 32; }
 .home .card { -fx-padding: 15 21; }
-.home .check-box, .cache-dialog .check-box { -fx-text-fill: -mc-text; }
+.home .check-box, .cache-panel .check-box { -fx-text-fill: -mc-text; }
 
-/* ---------- downloaded files ---------- */
-.cache-list, .cache-list > .viewport { -fx-background-color: transparent; }
-.cache-list { -fx-background-insets: 0; -fx-padding: 0; -fx-border-width: 0; }
-.cache-list > .viewport > * > * { -fx-padding: 0 12 0 0; }
+/* ---------- questions and panels over the window ---------- */
+.overlay-dim { -fx-background-color: rgba(20, 12, 6, 0.65); }
+.cache-panel { -fx-effect: dropshadow(one-pass-box, rgba(0, 0, 0, 0.5), 0, 0, 6, 6); }
+.bare-scroll, .bare-scroll > .viewport { -fx-background-color: transparent; }
+.bare-scroll { -fx-background-insets: 0; -fx-padding: 0; -fx-border-width: 0; }
+.bare-scroll > .viewport > * > * { -fx-padding: 0 12 0 0; }
 
 .drop-zone {
     -fx-background-color: rgba(26, 16, 9, 0.55);

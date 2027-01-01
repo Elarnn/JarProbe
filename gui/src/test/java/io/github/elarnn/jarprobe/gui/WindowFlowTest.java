@@ -22,6 +22,7 @@ import io.github.elarnn.jarprobe.core.Lang;
 import io.github.elarnn.jarprobe.core.RiskLevel;
 import io.github.elarnn.jarprobe.core.Source;
 import javafx.application.Platform;
+import javafx.event.Event;
 import javafx.geometry.Orientation;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Group;
@@ -37,6 +38,8 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -527,7 +530,7 @@ class WindowFlowTest {
     }
 
     @Test
-    void theCacheDialogDeletesOnlyWhatIsTicked(@TempDir Path temp) throws Exception {
+    void theCachePanelDropsDownAndDeletesOnlyWhatIsTicked(@TempDir Path temp) throws Exception {
         // Folders of its own: the test never looks into the real ~/.jarprobe.
         Path server = Files.createDirectories(temp.resolve("servers/fabric-1.21.1-0.16.14"));
         Files.writeString(server.resolve("eula.txt"), "# JarProbe\neula=true");
@@ -536,14 +539,11 @@ class WindowFlowTest {
         Files.writeString(client.resolve("client.info"), "1.21.11\n0.20.1\n29");
         Files.write(client.resolve("client.jar"), new byte[5_000_000]);
         Files.createDirectories(temp.resolve("java/21"));
-        CacheDialog dialog = fx(() -> {
-            CacheDialog view = new CacheDialog(new DownloadCache(List.of(temp.resolve("servers")),
-                    temp.resolve("clients"), temp.resolve("java")));
-            // The same frame as CacheDialog.show gives it.
-            StackPane root = new StackPane(view);
-            root.getStyleClass().add("progress-screen");
-            inScene(root, 760, 700);
-            return view;
+        DownloadCache cache = new DownloadCache(List.of(temp.resolve("servers")), temp.resolve("clients"),
+                temp.resolve("java"));
+        CachePanel dialog = fx(() -> {
+            app.openCache(cache);
+            return (CachePanel) lookup(".cache-panel").orElseThrow();
         });
         await(() -> !dialog.busy(), 30);
 
@@ -554,7 +554,10 @@ class WindowFlowTest {
             return null;
         });
         assertFalse(fx(() -> dialog.deleteButton().isDisabled()));
-        write("1e-cache-dialog", fx(() -> dialog.getScene().snapshot(null)));
+        pause(300);
+        shot("1e-cache-panel", scene());
+        assertTrue(fx(() -> dialog.localToScene(dialog.getLayoutBounds()).getMaxY()) <= fx(() -> stage.getScene().getHeight()),
+                "the buttons of the panel are below the window");
         fx(() -> {
             dialog.deleteButton().fire();
             return null;
@@ -572,7 +575,41 @@ class WindowFlowTest {
         await(() -> !dialog.busy(), 30);
         assertFalse(Files.exists(server));
         assertTrue(fx(() -> dialog.boxes().isEmpty() && dialog.selectAll().isDisabled()));
-        write("1f-cache-dialog-empty", fx(() -> dialog.getScene().snapshot(null)));
+        pause(300);
+        shot("1f-cache-panel-empty", scene());
+        fx(() -> {
+            press(KeyCode.ESCAPE);
+            return null;
+        });
+        assertTrue(find(".cache-panel").isEmpty(), "Esc does not close the panel");
+    }
+
+    /** Only the questions themselves: accepting them would start the real sandbox. */
+    @Test
+    void theSandboxQuestionsAreShownInsideTheWindowAndCancelStartsNothing() throws Exception {
+        for (String mode : List.of("#sandbox-mode", "#client-mode")) {
+            fx(() -> {
+                ToggleButton toggle = (ToggleButton) lookup(mode).orElseThrow();
+                if (!toggle.isSelected()) {
+                    toggle.fire();
+                }
+                app.startScan(SAMPLES_DIR.resolve("fabric-mod-sample.jar"));
+                return null;
+            });
+            pause(200);
+            assertTrue(find(".question").isPresent(), "no question in the window: " + mode);
+            shot("1g-question" + mode.replace('#', '-'), scene());
+            fx(() -> {
+                button("Отмена").fire();
+                return null;
+            });
+            assertTrue(find(".question").isEmpty());
+            assertTrue(find(".drop-zone").isPresent(), "the scan started without consent");
+        }
+        fx(() -> {
+            ((ToggleButton) lookup("#local-mode").orElseThrow()).fire();
+            return null;
+        });
     }
 
     @Test
@@ -584,11 +621,11 @@ class WindowFlowTest {
                 URI.create("https://example.invalid/eula"));
         List<String> opened = new ArrayList<>();
         InstallDialog dialog = fx(() -> {
-            InstallDialog view = new InstallDialog(plan, opened::add);
-            // The same frame as InstallDialog.show gives it.
+            InstallDialog view = new InstallDialog(plan, opened::add, () -> { });
+            // About the smallest window: the long text scrolls, the buttons stay in sight.
             StackPane root = new StackPane(view);
             root.getStyleClass().add("progress-screen");
-            inScene(root, 760, 760);
+            inScene(root, 860, 530);
             return view;
         });
 
@@ -747,6 +784,10 @@ class WindowFlowTest {
                 .toExternalForm());
         view.applyCss();
         view.layout();
+    }
+
+    private static void press(KeyCode code) {
+        Event.fireEvent(stage.getScene(), new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
     }
 
     private static boolean explanationShowing(HomeView home) {

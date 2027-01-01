@@ -36,6 +36,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
@@ -52,6 +53,7 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * The JarProbe window. It only displays: scanning is Scan.run from cli, the HTML report is HtmlReport,
@@ -70,6 +72,7 @@ public final class JarProbeApp extends Application {
 
     private final StackPane content = new StackPane();
     private final StackPane toastLayer = new StackPane();
+    private final Overlay overlay = new Overlay();
     // The texts come in relabel(): the saved language is known only in start().
     private final Button clearCache = Ui.button("", Icon.TRASH, false);
     private final Button newScan = Ui.button("", Icon.REFRESH, false);
@@ -110,7 +113,7 @@ public final class JarProbeApp extends Application {
         clearCache.setOnAction(e -> {
             // While a scan is being prepared its server or client may be the one to delete.
             if (!planning) {
-                CacheDialog.show(stage, DownloadCache.of(home.templateLibrary()));
+                openCache(DownloadCache.of(home.templateLibrary()));
             }
         });
         for (Button button : new Button[] {clearCache, newScan, exportJson, export}) {
@@ -118,9 +121,10 @@ public final class JarProbeApp extends Application {
             button.managedProperty().bind(button.visibleProperty());
         }
 
-        BorderPane root = new BorderPane();
-        root.setTop(topBar());
-        root.setCenter(new StackPane(content, toastLayer));
+        BorderPane screens = new BorderPane();
+        screens.setTop(topBar());
+        screens.setCenter(new StackPane(content, toastLayer));
+        StackPane root = new StackPane(screens, overlay);
         toastLayer.setPickOnBounds(false);
         toastLayer.setMouseTransparent(true);
 
@@ -129,6 +133,7 @@ public final class JarProbeApp extends Application {
                 Math.min(PREFERRED_HEIGHT, screen.getHeight() - SCREEN_MARGIN));
         scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource(STYLESHEET),
                 "no stylesheet " + STYLESHEET).toExternalForm());
+        scene.addEventFilter(KeyEvent.ANY, overlay::filterKey);
         stage.setTitle("JarProbe");
         stage.getIcons().addAll(Logo.image(32), Logo.image(64), Logo.image(256));
         stage.setMinWidth(Math.min(MIN_WIDTH, screen.getWidth()));
@@ -158,6 +163,11 @@ public final class JarProbeApp extends Application {
             running.cancel(true);
             runningThread.join(10_000);
         }
+    }
+
+    void openCache(DownloadCache cache) {
+        CachePanel panel = new CachePanel(cache, overlay::close);
+        overlay.dropDown(panel, clearCache, panel::closable);
     }
 
     private Node topBar() {
@@ -286,19 +296,26 @@ public final class JarProbeApp extends Application {
     private void startClient(List<Path> inputs, Scan.Options options) {
         if (inputs.isEmpty() || running != null || !options.sandbox()) return;
         if (!clientConfirmed) {
-            var accept = new javafx.scene.control.ButtonType(Lang.t("I accept the EULA", "Принимаю EULA"));
-            var dialog = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION,
-                    Lang.t("For licensed Minecraft Java users. JarProbe downloads compatible clients, Fabric, Java and Xvfb as needed. "
-                            + "Each JAR runs separately in Ubuntu / WSL 2 without a game window, account data or external network. "
-                            + "Accept the Minecraft EULA for this session? https://aka.ms/MinecraftEULA",
-                            "Для владельцев Minecraft Java. JarProbe загрузит нужные версии клиента, Fabric, Java и Xvfb. "
-                            + "Каждый JAR запускается отдельно в Ubuntu / WSL 2 без окна игры, данных аккаунта и внешней сети. "
-                            + "Принять EULA Minecraft на этот сеанс? https://aka.ms/MinecraftEULA"),
-                    accept, javafx.scene.control.ButtonType.CANCEL);
-            dialog.initOwner(stage);
-            dialog.setHeaderText(Lang.t("Background client · ", "Фоновый клиент · ") + inputs.size() + " JAR");
-            if (dialog.showAndWait().orElse(null) != accept) return;
-            clientConfirmed = true;
+            Question question = new Question(Lang.t("Run in a background client?", "Запустить в фоновом клиенте?"),
+                    overlay::close)
+                    .point(Icon.DOWNLOAD, Lang.t("JarProbe downloads the client, Fabric, Java and Xvfb it needs.",
+                            "JarProbe загрузит нужные версии клиента, Fabric, Java и Xvfb."))
+                    .point(Icon.SHIELD, Lang.t("Each JAR runs separately in Ubuntu / WSL 2 without a game window, "
+                            + "account data or external network. JAR files: ", "Каждый JAR запускается отдельно в Ubuntu / WSL 2, без окна "
+                            + "игры, данных аккаунта и внешней сети. Файлов: ") + inputs.size())
+                    .point(Icon.FILE_TEXT, Lang.t("For licensed Minecraft Java users. You accept the Minecraft EULA "
+                            + "for this session.", "Для владельцев Minecraft Java. Вы принимаете EULA Minecraft на этот сеанс."))
+                    .link(Lang.t("Open the text of the Minecraft licence", "Открыть текст лицензии Minecraft"),
+                            () -> getHostServices().showDocument("https://aka.ms/MinecraftEULA"))
+                    .cancel()
+                    .accept(Lang.t("I accept the EULA", "Принимаю EULA"), Icon.CHECK_CIRCLE);
+            overlay.ask(question, () -> {
+                if (question.accepted()) {
+                    clientConfirmed = true;
+                    startClient(inputs, options);
+                }
+            });
+            return;
         }
         var task = new ClientTask(inputs, options);
         var bar = new javafx.scene.control.ProgressBar();
@@ -346,16 +363,27 @@ public final class JarProbeApp extends Application {
             return;
         }
         if (options.sandbox() && !sandboxConfirmed) {
-            var accept = new javafx.scene.control.ButtonType(Lang.t("Continue", "Продолжить"));
-            var dialog = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION,
-                    Lang.t("Requires Ubuntu x64 with systemd. On Windows use WSL 2. Java 21 and Bubblewrap are downloaded once from Adoptium and Ubuntu and verified by SHA-256. Fabric servers can be downloaded separately with your consent. Forge and NeoForge require a prepared server. No fallback to local execution.",
-                    "Нужна Ubuntu x64 с systemd. На Windows используется WSL 2. JarProbe один раз загрузит Java 21 и Bubblewrap из Adoptium и Ubuntu и сверит SHA-256. Для Fabric предложим загрузить сервер с вашего согласия. Forge и NeoForge требуют готовый шаблон. Перехода на локальный запуск не будет."),
-                    accept, javafx.scene.control.ButtonType.CANCEL);
-            dialog.initOwner(stage);
-            dialog.setTitle("JarProbe Sandbox");
-            dialog.setHeaderText(Lang.t("Prepare and check the sandbox?", "Подготовить и проверить песочницу?"));
-            if (dialog.showAndWait().orElse(null) != accept) return;
-            sandboxConfirmed = true;
+            Question question = new Question(Lang.t("Prepare and check the sandbox?", "Подготовить и проверить песочницу?"),
+                    overlay::close)
+                    .point(Icon.TERMINAL, Lang.t("Requires Ubuntu x64 with systemd. On Windows it runs in WSL 2.",
+                            "Нужна Ubuntu x64 с systemd. На Windows она работает в WSL 2."))
+                    .point(Icon.DOWNLOAD, Lang.t("Java 21 and Bubblewrap are downloaded once from Adoptium and Ubuntu "
+                            + "and verified by SHA-256.", "JarProbe один раз загрузит Java 21 и Bubblewrap с серверов Adoptium и "
+                            + "Ubuntu и сверит SHA-256."))
+                    .point(Icon.LAYERS, Lang.t("For Fabric mods JarProbe asks separately before downloading a server. "
+                            + "Forge and NeoForge need a prepared one.", "Для модов Fabric JarProbe отдельно спросит, скачать ли сервер. "
+                            + "Для Forge и NeoForge нужен готовый."))
+                    .point(Icon.SHIELD, Lang.t("If the sandbox does not start, the jar is not run locally instead.",
+                            "Если песочница не запустится, jar не будет запущен локально вместо неё."))
+                    .cancel()
+                    .accept(Lang.t("Continue", "Продолжить"), Icon.PLAY);
+            overlay.ask(question, () -> {
+                if (question.accepted()) {
+                    sandboxConfirmed = true;
+                    startScan(jar);
+                }
+            });
+            return;
         }
         if (wantsServerInstall(options)) {
             // Stage 17c: ask about the missing server BEFORE the scan, not after it - a scan without the server run is useless.
@@ -463,29 +491,40 @@ public final class JarProbeApp extends Application {
                 return;
             }
             InstallPlan plan = task.getValue();
-            boolean install = plan != null
-                    && InstallDialog.show(stage, plan, url -> getHostServices().showDocument(url));
-            startScan(jar, install ? options.withInstall(true) : options,
-                    install && options.sandbox() ? plan : null);
+            if (plan == null) {
+                startScan(jar, options);
+                return;
+            }
+            askInstall(plan, install -> startScan(jar, install ? options.withInstall(true) : options,
+                    install && options.sandbox() ? plan : null));
         });
         task.setOnFailed(e -> {
             planning = false;
             String why = Lang.t("Could not get the server versions: ", "Не удалось узнать версии сервера: ")
                     + message(task.getException());
             if (options.sandbox()) {
-                var warning = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.WARNING, why);
-                warning.initOwner(stage);
-                warning.setHeaderText(Lang.t("Automatic server setup unavailable. Continuing with existing files.",
-                        "Не удалось подготовить сервер. Проверка продолжится с имеющимися файлами."));
-                warning.showAndWait();
-            } else toast(Icon.ALERT, why, true);
-            startScan(jar, options);
+                Question warning = new Question(Lang.t("Could not prepare a server", "Не удалось подготовить сервер"),
+                        overlay::close)
+                        .point(Icon.ALERT, why)
+                        .point(Icon.INFO, Lang.t("The check continues with the files that are already here.",
+                                "Проверка продолжится с имеющимися файлами."))
+                        .accept(Lang.t("Continue", "Продолжить"), Icon.PLAY);
+                overlay.ask(warning, () -> startScan(jar, options));
+            } else {
+                toast(Icon.ALERT, why, true);
+                startScan(jar, options);
+            }
         });
         planning = true;
         toast(Icon.GLOBE, Lang.t("Checking whether the library has a server for this mod…", "Проверяю, есть ли в библиотеке сервер под этот мод…"), false);
         Thread thread = new Thread(task, "jarprobe-install-plan");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    private void askInstall(InstallPlan plan, Consumer<Boolean> answer) {
+        InstallDialog dialog = new InstallDialog(plan, url -> getHostServices().showDocument(url), overlay::close);
+        overlay.ask(dialog, () -> answer.accept(dialog.confirmed()));
     }
 
     /** The plan of an install, or null when there is nothing to install: the library already has a fitting server. */
@@ -524,9 +563,15 @@ public final class JarProbeApp extends Application {
             }
         };
         task.setOnSucceeded(e -> {
-            if (InstallDialog.show(stage, task.getValue(), url -> getHostServices().showDocument(url))) {
-                startScan(jar, options.withInstall(true));
+            // The user may have left the report, or asked twice, while the lists were loading.
+            if (report == null || !jar.equals(reportedJar) || overlay.isOpen()) {
+                return;
             }
+            askInstall(task.getValue(), install -> {
+                if (install) {
+                    startScan(jar, options.withInstall(true));
+                }
+            });
         });
         task.setOnFailed(e -> toast(Icon.ALERT,
                 Lang.t("Could not get the server versions: ", "Не удалось узнать версии сервера: ")

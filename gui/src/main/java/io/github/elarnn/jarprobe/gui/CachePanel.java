@@ -12,54 +12,42 @@ import io.github.elarnn.jarprobe.cli.loader.install.DownloadCache;
 import io.github.elarnn.jarprobe.core.Lang;
 import javafx.concurrent.Task;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.stage.Modality;
-import javafx.stage.Stage;
-import javafx.stage.Window;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 /**
  * The downloaded servers, clients and Javas with their sizes; the user ticks what to delete. Nothing is ticked at
- * first. The disk is read and cleaned on a background thread.
+ * first. The disk is read and cleaned on a background thread. Drops down from its button in the {@link Overlay}.
  */
-final class CacheDialog extends VBox {
+final class CachePanel extends VBox {
 
     private final DownloadCache cache;
     private final VBox list = new VBox(10);
-    private final ScrollPane scroll = new ScrollPane(list);
+    private final ScrollPane scroll = Ui.scroll(list);
     private final Label status = Ui.wrapped("", "option-hint");
     private final CheckBox all = new CheckBox(Lang.t("Select all", "Выбрать всё"));
     private final Button delete = Ui.button(Lang.t("Delete", "Удалить"), Icon.TRASH, true);
     private final Button close = Ui.button(Lang.t("Close", "Закрыть"), Icon.X, false);
     private final List<CheckBox> boxes = new ArrayList<>();
     private boolean busy;
-    private Runnable onClose = () -> {
-    };
-    private Runnable onResize = () -> {
-    };
 
-    CacheDialog(DownloadCache cache) {
+    CachePanel(DownloadCache cache, Runnable onClose) {
         super(16);
         this.cache = cache;
-        getStyleClass().addAll("card", "cache-dialog");
-        setPrefWidth(680);
-        setMaxWidth(680);
+        getStyleClass().addAll("card", "cache-panel");
+        setPrefWidth(620);
+        setMaxWidth(620);
         setMaxHeight(USE_PREF_SIZE);
 
-        scroll.getStyleClass().add("cache-list");
-        scroll.setFitToWidth(true);
-        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setMaxHeight(340);
         scroll.managedProperty().bind(scroll.visibleProperty());
         scroll.setVisible(false);
@@ -86,6 +74,11 @@ final class CacheDialog extends VBox {
 
     boolean busy() {
         return busy;
+    }
+
+    /** Not while deleting: a scan must not start with a server that is on its way out. */
+    boolean closable() {
+        return !close.isDisabled();
     }
 
     List<CheckBox> boxes() {
@@ -140,13 +133,11 @@ final class CacheDialog extends VBox {
             } else if (!doomed.isEmpty()) {
                 status.setText(Lang.t("Freed: ", "Освобождено: ") + Format.fileSize(result.freed()));
             }
-            onResize.run();
         });
         task.setOnFailed(e -> {
             show(List.of());
             status.setText(Lang.t("Could not read the folders: ", "Не удалось прочитать папки: ")
                     + task.getException().getMessage());
-            onResize.run();
         });
         Thread thread = new Thread(task, "jarprobe-cache");
         thread.setDaemon(true);
@@ -169,7 +160,9 @@ final class CacheDialog extends VBox {
             boxes.add(box);
             HBox row = new HBox(12, box, Ui.hSpacer(), Ui.label(Format.fileSize(item.bytes()), "option-title"));
             row.setAlignment(Pos.CENTER_LEFT);
-            list.getChildren().add(new VBox(4, row, Ui.wrapped(item.dir().toString(), "option-hint")));
+            Label path = Ui.label(item.dir().toString(), "option-hint");
+            path.setTextOverrun(OverrunStyle.CENTER_ELLIPSIS);
+            list.getChildren().add(new VBox(4, row, path));
         }
         list.setDisable(false);
         scroll.setVisible(!items.isEmpty());
@@ -195,29 +188,5 @@ final class CacheDialog extends VBox {
             case JAVA -> Lang.t("Java for the servers", "Java для серверов");
             case LEFTOVER -> Lang.t("Unfinished downloads", "Незавершённые загрузки");
         };
-    }
-
-    static void show(Window owner, DownloadCache cache) {
-        CacheDialog dialog = new CacheDialog(cache);
-        StackPane root = new StackPane(dialog);
-        root.getStyleClass().add("progress-screen");
-        Scene scene = new Scene(root);
-        scene.getStylesheets().add(Objects.requireNonNull(
-                CacheDialog.class.getResource(JarProbeApp.STYLESHEET)).toExternalForm());
-        Stage window = new Stage();
-        window.setTitle(Lang.t("Downloaded files", "Скачанные файлы"));
-        window.initOwner(owner);
-        window.initModality(Modality.APPLICATION_MODAL);
-        window.setScene(scene);
-        window.setMinWidth(560);
-        dialog.onClose = window::close;
-        dialog.onResize = window::sizeToScene;
-        // A scan must not start while its server is being deleted.
-        window.setOnCloseRequest(e -> {
-            if (dialog.close.isDisabled()) {
-                e.consume();
-            }
-        });
-        window.showAndWait();
     }
 }

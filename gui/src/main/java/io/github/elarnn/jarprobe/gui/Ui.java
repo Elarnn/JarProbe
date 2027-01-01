@@ -10,6 +10,7 @@ package io.github.elarnn.jarprobe.gui;
 
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -40,6 +41,17 @@ final class Ui {
         Button button = new Button(text, icon.node(16));
         button.getStyleClass().add(primary ? "button-primary" : "button-secondary");
         return button;
+    }
+
+    /** Scrolls the content only when the window has no room for its full height. */
+    static ScrollPane scroll(Region content) {
+        ScrollPane scroll = new ScrollPane(content);
+        scroll.getStyleClass().add("bare-scroll");
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        // By itself the pane asks for the height of unwrapped texts.
+        scroll.prefViewportHeightProperty().bind(content.heightProperty());
+        return scroll;
     }
 
     /** An icon in a rounded plate. */

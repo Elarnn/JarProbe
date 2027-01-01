@@ -11,18 +11,12 @@ package io.github.elarnn.jarprobe.gui;
 import io.github.elarnn.jarprobe.cli.loader.install.InstallPlan;
 import io.github.elarnn.jarprobe.core.Lang;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.stage.Modality;
-import javafx.stage.Stage;
-import javafx.stage.Window;
 
-import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
@@ -38,11 +32,9 @@ final class InstallDialog extends VBox {
     private final Button install = Ui.button(Lang.t("Install the server", "Установить сервер"), Icon.DOWNLOAD, true);
     private final Button cancel = Ui.button(Lang.t("Cancel", "Отмена"), Icon.X, false);
     private boolean confirmed;
-    private Runnable onClose = () -> {
-    };
 
     /** @param openLink opens the text of the EULA in the system browser */
-    InstallDialog(InstallPlan plan, Consumer<String> openLink) {
+    InstallDialog(InstallPlan plan, Consumer<String> openLink, Runnable onClose) {
         super(16);
         getStyleClass().addAll("card", "install-dialog");
         setMaxWidth(680);
@@ -54,9 +46,9 @@ final class InstallDialog extends VBox {
                 "Подходящего шаблона в библиотеке нет. JarProbe может установить сервер с вашего согласия."), "option-hint"));
         VBox lines = new VBox(6);
         for (String line : plan.lines()) {
-            lines.getChildren().add(Ui.wrapped(line, "step-detail"));
+            lines.getChildren().add(Ui.wrapped(line, "note-text"));
         }
-        getChildren().add(lines);
+        getChildren().add(Ui.scroll(lines));
 
         Button eula = Ui.button(Lang.t("Open the text of the Minecraft licence", "Открыть текст лицензии Minecraft"), Icon.LINK, false);
         eula.getStyleClass().setAll("link-button");
@@ -95,24 +87,5 @@ final class InstallDialog extends VBox {
 
     Button installButton() {
         return install;
-    }
-
-    /** Shows the dialog modally; returns whether the user agreed to the install. */
-    static boolean show(Window owner, InstallPlan plan, Consumer<String> openLink) {
-        InstallDialog dialog = new InstallDialog(plan, openLink);
-        StackPane root = new StackPane(dialog);
-        root.getStyleClass().add("progress-screen");
-        Scene scene = new Scene(root);
-        scene.getStylesheets().add(Objects.requireNonNull(
-                InstallDialog.class.getResource(JarProbeApp.STYLESHEET)).toExternalForm());
-        Stage window = new Stage();
-        window.setTitle(Lang.t("Server install", "Установка сервера"));
-        window.initOwner(owner);
-        window.initModality(Modality.APPLICATION_MODAL);
-        window.setScene(scene);
-        window.setMinWidth(560);
-        dialog.onClose = window::close;
-        window.showAndWait();
-        return dialog.confirmed();
     }
 }
