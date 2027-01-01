@@ -82,16 +82,17 @@ final class ReportBuilder {
     static ScanReport build(ScanReport.Target target, List<Finding> staticFindings, ScanReport.Run run,
                             List<Finding> dynamicFindings, ScanReport.UnverifiedMod unverified,
                             List<Library> libraries) {
-        return build(target, staticFindings, run, dynamicFindings, unverified, libraries, null);
+        return build(target, staticFindings, run, dynamicFindings, unverified, libraries, null, null);
     }
 
     /**
-     * @param modClasses classes of the scanned jar for a run on a loader's server: what the server did without any of
-     *                   them on the stack is not the mod's behaviour and goes into a summary; null - nothing is taken out
+     * @param modClasses  classes of the scanned jar for a run on a loader's server: what the server did without any of
+     *                    them on the stack is not the mod's behaviour and goes into a summary; null - nothing is taken out
+     * @param gameClasses classes that server came with: the loader reading one of them for the mod is its own work too
      */
     static ScanReport build(ScanReport.Target target, List<Finding> staticFindings, ScanReport.Run run,
                             List<Finding> dynamicFindings, ScanReport.UnverifiedMod unverified,
-                            List<Library> libraries, Set<String> modClasses) {
+                            List<Library> libraries, Set<String> modClasses, Set<String> gameClasses) {
         ScanReport.Bloat bloat = null;
         List<Finding> staticInput = new ArrayList<>();
         for (Finding finding : staticFindings) {
@@ -111,9 +112,9 @@ final class ReportBuilder {
         List<Finding> tunedDynamic = RiskTuning.tune(dynamicFindings, libraries);
         ScanReport.ServerActivity serverActivity = null;
         if (modClasses != null) {
-            ServerNoise.Split dynamicSplit = ServerNoise.splitDynamic(tunedDynamic, modClasses);
+            ServerNoise.Split dynamicSplit = ServerNoise.splitDynamic(tunedDynamic, modClasses, gameClasses);
             ServerNoise.Split staticSplit = ServerNoise.splitStatic(tunedStatic,
-                    ServerNoise.definedClasses(dynamicSplit.server(), modClasses));
+                    ServerNoise.definedClasses(dynamicSplit, modClasses));
             serverActivity = ServerNoise.summarize(dynamicSplit.server(), staticSplit.server());
             tunedDynamic = dynamicSplit.mine();
             tunedStatic = staticSplit.mine();

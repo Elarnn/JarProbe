@@ -40,6 +40,16 @@ class ServerNoiseTest {
     private static final ScanReport.Target TARGET = new ScanReport.Target("mod.jar", 1, "00");
     private static final ScanReport.Run RUN = new ScanReport.Run(true, null, 0, false, 10, "work");
     private static final Set<String> MOD = Set.of("org.example.Mod", "org.example.Mod$Task");
+    private static final String KNOT = "net.fabricmc.loader.impl.launch.knot.KnotClassLoader";
+    private static final String MIXIN = "org.spongepowered.asm.mixin.transformer.MixinTransformer";
+    private static final Set<String> GAME = Set.of("net.minecraft.class_310", "com.google.gson.Gson", MIXIN, KNOT,
+            "net.fabricmc.loader.impl.launch.knot.KnotClassDelegate");
+    /** What the loader does when a class is first used, the nearest frame first. */
+    private static final List<String> KNOT_LOADING = List.of(
+            KNOT + ".defineClassFwd(KnotClassLoader.java:160)",
+            "net.fabricmc.loader.impl.launch.knot.KnotClassDelegate.tryLoadClass(KnotClassDelegate.java:355)",
+            "net.fabricmc.loader.impl.launch.knot.KnotClassDelegate.loadClass(KnotClassDelegate.java:218)",
+            KNOT + ".loadClass(KnotClassLoader.java:119)");
 
     @TempDir
     Path tempDir;
@@ -80,6 +90,74 @@ class ServerNoiseTest {
     }
 
     @Test
+    void anOrdinaryClassTheLoaderReadForTheModIsNotTheModsDoing() {
+        List<Finding> dynamic = List.of(
+                loaded("org.example.Mod$Task", KNOT, KNOT_LOADING, "org.example.Mod.onInitialize(Mod.java:9)"),
+                loaded("net.minecraft.class_310", KNOT, KNOT_LOADING, "org.example.Mod.onInitialize(Mod.java:10)"),
+                // The mod called a library, and the library needed one more class of its own.
+                loaded("com.google.gson.Gson", KNOT, KNOT_LOADING, "com.google.gson.Helper.create(Helper.java:1)",
+                        "org.example.Mod.onInitialize(Mod.java:11)"));
+
+        ScanReport report = build(List.of(), dynamic);
+
+        assertEquals(Verdict.CLEAN, report.verdict());
+        assertTrue(report.dynamicOnly().isEmpty(), report.dynamicOnly().toString());
+        assertEquals(3, report.serverActivity().events());
+    }
+
+    @Test
+    void aHelperMixinMakesWhileTheLoaderLoadsAClassIsNotTheModsDoing() {
+        List<String> transforming = new ArrayList<>(List.of(MIXIN + ".transformClass(MixinTransformer.java:234)"));
+        transforming.addAll(KNOT_LOADING.subList(1, 4));
+        Finding helper = loaded("?", "-", transforming, "org.example.Mod.onInitialize(Mod.java:9)");
+        // The same, but the code of the mod was called in the middle of it: a plugin of its Mixin config.
+        Finding plugin = loaded("?", "-", List.of(), "org.example.Mod.preApply(Mod.java:5)", transforming.get(0),
+                transforming.get(1), transforming.get(2), transforming.get(3));
+        Finding unknown = loaded("?", "-", List.of(), "org.example.Downloaded.make(Downloaded.java:5)", transforming.get(0),
+                transforming.get(1), transforming.get(2), transforming.get(3), "org.example.Mod.onInitialize(Mod.java:9)");
+
+        ScanReport report = build(List.of(), List.of(helper, plugin, unknown));
+
+        assertEquals(List.of(plugin, unknown), report.dynamicOnly());
+        assertEquals(1, report.serverActivity().events());
+    }
+
+    @Test
+    void aClassTheLoaderCouldNotHaveReadByItselfStaysWithTheMod() {
+        String mod = "org.example.Mod.onInitialize(Mod.java:9)";
+        // A downloaded jar was added to the loader: nobody has seen such a class.
+        Finding unknown = loaded("org.example.Downloaded", KNOT, KNOT_LOADING, mod);
+        // The mod gave its own bytes to the loader under a familiar name, directly and through reflection.
+        Finding direct = loaded("org.example.Mod$Task", KNOT, KNOT_LOADING.subList(0, 1), mod);
+        Finding fromAbove = loaded("org.example.Mod$Task", KNOT, KNOT_LOADING.subList(0, 1), mod,
+                KNOT + ".loadClass(KnotClassLoader.java:119)");
+        // Another loader, and no loader at all (Lookup.defineClass).
+        Finding url = loaded("org.example.Mod$Task", "java.net.URLClassLoader", List.of(), mod);
+        Finding lookup = loaded("org.example.Mod$Task", "-", List.of(), mod);
+
+        for (Finding finding : List.of(unknown, direct, fromAbove, url, lookup)) {
+            ScanReport report = build(List.of(), List.of(finding));
+
+            assertEquals(List.of(finding), report.dynamicOnly());
+            assertEquals(Verdict.SUSPICIOUS, report.verdict(), finding.toString());
+            assertNull(report.serverActivity());
+        }
+    }
+
+    @Test
+    void aLoaderTheJarBroughtUnderTheNameOfTheRealOneIsNotTrusted() {
+        String fake = "net.fabricmc.loader.impl.launch.knot.Fake";
+        Finding finding = loaded("net.minecraft.class_310", fake,
+                List.of(fake + ".findClass(Fake.java:5)", fake + ".loadClass(Fake.java:3)"));
+
+        ScanReport report = ReportBuilder.build(TARGET, List.of(), RUN, List.of(finding), null, Libraries.DEFAULT,
+                Set.of(fake), GAME);
+
+        assertEquals(List.of(finding), report.dynamicOnly());
+        assertEquals(Verdict.SUSPICIOUS, report.verdict());
+    }
+
+    @Test
     void aProcessStartIsNeverTakenOutEvenWithoutTheModOnTheStack() {
         Finding process = new Finding(Source.DYNAMIC, Category.PROCESS, RiskLevel.HIGH, "net.minecraft.class_9", "run",
                 "Запуск процесса", List.of("event=PROCESS_START", "command=[cmd]", "at net.minecraft.class_9.run(A.java:1)"));
@@ -107,14 +185,40 @@ class ServerNoiseTest {
     }
 
     @Test
+    void theDumpOfAClassTheModHasDefinedTooStaysWithTheMod() {
+        Finding ordinary = loaded("com.google.gson.Gson", KNOT, KNOT_LOADING, "org.example.Mod.onInitialize(Mod.java:9)");
+        Finding own = loaded("com.google.gson.Gson", "java.net.URLClassLoader", List.of(),
+                "org.example.Mod.onInitialize(Mod.java:10)");
+        Finding inDump = new Finding(Source.STATIC, Category.REFLECTION, RiskLevel.LOW, "com.google.gson.Gson", "m",
+                "Вызов Method.invoke()", List.of("api=java.lang.reflect.Method.invoke",
+                "location=jarprobe-dumps/com.google.gson.Gson-12.class"));
+
+        ScanReport ordinaryOnly = build(List.of(inDump), List.of(ordinary));
+        ScanReport both = build(List.of(inDump), List.of(ordinary, own));
+
+        assertEquals(1, ordinaryOnly.serverActivity().classes());
+        assertEquals(0, both.serverActivity().classes());
+        assertEquals(List.of(own), both.dynamicOnly());
+    }
+
+    @Test
     void nothingIsTakenOutWhenTheRunWasNotOnAServer() {
         Finding define = define("net.minecraft.class_7", "net.fabricmc.loader.impl.launch.knot.KnotClassLoader",
                 "net.fabricmc.loader.impl.launch.knot.KnotClassLoader.defineClassFwd(KnotClassLoader.java:165)");
 
-        ScanReport report = ReportBuilder.build(TARGET, List.of(), RUN, List.of(define), null, Libraries.DEFAULT, null);
+        ScanReport report = ReportBuilder.build(TARGET, List.of(), RUN, List.of(define), null, Libraries.DEFAULT, null, null);
 
         assertEquals(List.of(define), report.dynamicOnly());
         assertNull(report.serverActivity());
+    }
+
+    @Test
+    void theLoaderOfTheNewestNeoForgeIsOrdinaryToo() {
+        Finding define = loaded("org.example.Mod", "net.neoforged.fml.classloading.transformation.TransformingClassLoader",
+                List.of("net.neoforged.fml.classloading.ModuleClassLoader.readerToClass(ModuleClassLoader.java:1)",
+                        "net.neoforged.fml.classloading.ModuleClassLoader.loadClass(ModuleClassLoader.java:2)"));
+
+        assertEquals(List.of(), build(List.of(), List.of(define)).dynamicOnly());
     }
 
     @Test
@@ -133,7 +237,7 @@ class ServerNoiseTest {
     }
 
     private static ScanReport build(List<Finding> staticFindings, List<Finding> dynamic) {
-        return ReportBuilder.build(TARGET, staticFindings, RUN, dynamic, null, Libraries.DEFAULT, MOD);
+        return ReportBuilder.build(TARGET, staticFindings, RUN, dynamic, null, Libraries.DEFAULT, MOD, GAME);
     }
 
     private static Finding define(String name, String className, String... frames) {
@@ -144,6 +248,17 @@ class ServerNoiseTest {
         }
         return new Finding(Source.DYNAMIC, Category.CLASS_LOADING, RiskLevel.HIGH, className, "defineClassFwd",
                 "Определение класса " + name + " в рантайме через java.lang.ClassLoader.defineClass", evidence);
+    }
+
+    /** A class defined by the given loader: the frames of the loading, then those that made it happen. */
+    private static Finding loaded(String name, String loader, List<String> loading, String... above) {
+        List<String> evidence = new ArrayList<>(List.of("event=CLASS_DEFINE", "name=" + name, "loader=" + loader,
+                "via=java.lang.ClassLoader.defineClass"));
+        List<String> frames = new ArrayList<>(loading);
+        frames.addAll(List.of(above));
+        frames.forEach(frame -> evidence.add("at " + frame));
+        return new Finding(Source.DYNAMIC, Category.CLASS_LOADING, RiskLevel.HIGH, ServerNoise.frameClass("at " + frames.get(0)),
+                "defineClassFwd", "Определение класса " + name + " в рантайме через java.lang.ClassLoader.defineClass", evidence);
     }
 
     private static Finding file(String path, String className) {

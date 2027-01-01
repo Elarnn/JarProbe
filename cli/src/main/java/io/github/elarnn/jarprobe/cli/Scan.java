@@ -106,6 +106,12 @@ public final class Scan {
                     true, eulaAccepted, sandbox);
         }
 
+        /** The same server run with the server already chosen. */
+        Options withTemplate(Path template) {
+            return new Options(timeout, staticOnly, workRoot, true, template, serverTemplates,
+                    installServer, minecraftEulaAccepted, sandbox);
+        }
+
         /** The ordinary run with java -jar: the default mode. */
         public Options(Duration timeout, boolean staticOnly, Path workRoot) {
             this(timeout, staticOnly, workRoot, false, null);
@@ -207,6 +213,9 @@ public final class Scan {
                             approved.target(), options.serverTemplates(), false, false, true);
                 }
                 progress.accept(Phase.DYNAMIC_RUN);
+                if (options.viaServer()) {
+                    options = options.withTemplate(LinuxSandbox.serverTemplate(target, options));
+                }
                 var isolated = LinuxSandbox.run(target, info.sha256(), options, detail);
                 result = new DynamicRunner.Result(isolated.run(), isolated.events(), null);
                 server = isolated.run().server();
@@ -273,7 +282,9 @@ public final class Scan {
 
         ScanReport.Run run = server == null ? result.run() : result.run().withServer(server);
         // On a loader's server most of the events are the server's own start: only those with the mod on the stack count.
-        Set<String> modClasses = run.ranOnServer() || run.client() != null ? ServerNoise.classesOf(target) : null;
+        boolean withLoader = run.ranOnServer() || run.client() != null;
+        Set<String> modClasses = withLoader ? ServerNoise.classesOf(target) : null;
+        Set<String> gameClasses = withLoader ? TemplateClasses.of(template(options, server)) : null;
         if (options.sandbox() && !options.staticOnly()) run = run.inSandbox();
         if (run.executed() && !options.sandbox()) {
             run = run.observed(RunEvidence.collect(target, run, result.findings(), modClasses),
@@ -283,7 +294,15 @@ public final class Scan {
             }
         }
         return ReportBuilder.build(info, staticFindings, run, dynamicFindings,
-                signature != null || run.client() != null || skippedMod != null ? skippedMod : unverifiedMod(target, options, server, staticFindings, run.workDir()), Libraries.DEFAULT, modClasses);
+                signature != null || run.client() != null || skippedMod != null ? skippedMod : unverifiedMod(target, options, server, staticFindings, run.workDir()), Libraries.DEFAULT, modClasses, gameClasses);
+    }
+
+    /** What the client or the server of the run was copied from. In the sandbox the server names its copy in there. */
+    private static Path template(Options options, ScanReport.ServerMode server) {
+        if (options.clientTemplate() != null) {
+            return options.clientTemplate();
+        }
+        return options.sandbox() ? options.serverTemplate() : Path.of(server.template());
     }
 
     /**

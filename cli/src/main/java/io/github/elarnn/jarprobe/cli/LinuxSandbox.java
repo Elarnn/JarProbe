@@ -107,16 +107,24 @@ public final class LinuxSandbox {
         }
     }
 
+    /** The server for this mod: the one given in the options or the fitting one of the library. */
+    static Path serverTemplate(Path target, Scan.Options options) throws IOException {
+        if (options.serverTemplate() != null) return options.serverTemplate();
+        ServerMod mod = serverMod(target);
+        Path library = options.serverTemplates() == null ? TemplateLibrary.defaultDir() : options.serverTemplates();
+        var choice = ServerRunner.chooseTemplate(library, TemplateLibrary.list(library), mod);
+        if (choice == null) throw new IOException(TemplateLibrary.missing(library, TemplateLibrary.list(library), mod.requirements()));
+        return choice.template().dir();
+    }
+
+    private static ServerMod serverMod(Path target) throws IOException {
+        return ServerMod.read(target).orElseThrow(() -> new IOException(t("Unknown loader", "Загрузчик не определён")));
+    }
+
     // Only a dedicated, user-selected server template, never the sample directory or user profile.
     private static void stageServer(Path target, Path destination, Scan.Options options) throws IOException {
-        ServerMod mod = ServerMod.read(target).orElseThrow(() -> new IOException(t("Unknown loader", "Загрузчик не определён")));
-        Path dir = options.serverTemplate();
-        if (dir == null) {
-            Path library = options.serverTemplates() == null ? TemplateLibrary.defaultDir() : options.serverTemplates();
-            var choice = ServerRunner.chooseTemplate(library, TemplateLibrary.list(library), mod);
-            if (choice == null) throw new IOException(TemplateLibrary.missing(library, TemplateLibrary.list(library), mod.requirements()));
-            dir = choice.template().dir();
-        }
+        ServerMod mod = serverMod(target);
+        Path dir = serverTemplate(target, options);
         var template = ServerTemplate.describe(dir).orElseThrow(() -> new IOException("Invalid server template"));
         if (!TemplateLibrary.fits(template, mod.requirements()) || !ServerTemplate.eulaAccepted(dir))
             throw new IOException(t("Check server compatibility and EULA", "Проверьте совместимость сервера и EULA"));

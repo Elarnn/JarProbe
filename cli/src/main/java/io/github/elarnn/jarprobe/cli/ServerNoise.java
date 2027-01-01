@@ -34,12 +34,17 @@ import java.util.zip.ZipInputStream;
  * The agent records the frames of the application code under every event. If none of them belongs to the scanned
  * jar, the mod's code was not on the stack: the event is the server's own. Whatever the mod does - even through the
  * loader's callbacks, a mixin or a thread it started - has a frame of its class on the stack, so it stays in the report.
+ * The one exception is the loader reading an ordinary class when the mod first uses it, see {@link #ordinaryLoading}.
  * Critical findings, derived rules and the start of a process never go into the summary.
  */
 final class ServerNoise {
 
     private static final int MAX_EXAMPLES = 4;
     private static final int NESTED_JAR_DEPTH = 2;
+
+    /** Packages with the class loaders of Fabric, Forge and NeoForge. */
+    private static final List<String> LOADERS = List.of("net.fabricmc.loader.impl.launch.knot.", "cpw.mods.",
+            "net.neoforged.fml.classloading.");
 
     private ServerNoise() {
     }
@@ -92,12 +97,16 @@ final class ServerNoise {
         return name.substring(0, name.length() - ".class".length()).replace('/', '.');
     }
 
-    /** Dynamic findings: those without a single frame of the jar's classes are the server's. */
-    static Split splitDynamic(List<Finding> findings, Set<String> modClasses) {
+    /**
+     * Dynamic findings: those without a single frame of the jar's classes are the server's.
+     *
+     * @param gameClasses classes the server or the client came with, see {@link TemplateClasses}
+     */
+    static Split splitDynamic(List<Finding> findings, Set<String> modClasses, Set<String> gameClasses) {
         List<Finding> mine = new ArrayList<>();
         List<Finding> server = new ArrayList<>();
         for (Finding finding : findings) {
-            (serverOwn(finding, modClasses) ? server : mine).add(finding);
+            (serverOwn(finding, modClasses, gameClasses) ? server : mine).add(finding);
         }
         return new Split(mine, server);
     }
@@ -119,13 +128,23 @@ final class ServerNoise {
         return new Split(mine, server);
     }
 
-    /** Names of the classes the server defined by itself: from the events that were found to be its own. */
-    static Set<String> definedClasses(List<Finding> serverFindings, Set<String> modClasses) {
+    /**
+     * Names of the classes the server defined by itself: from the events that were found to be its own. A name the mod
+     * has defined as well is not the server's: the dump may be either of the two.
+     */
+    static Set<String> definedClasses(Split dynamic, Set<String> modClasses) {
+        Set<String> names = defined(dynamic.server());
+        names.removeAll(defined(dynamic.mine()));
+        names.removeAll(modClasses);
+        return names;
+    }
+
+    private static Set<String> defined(List<Finding> findings) {
         Set<String> names = new HashSet<>();
-        for (Finding finding : serverFindings) {
+        for (Finding finding : findings) {
             if ("CLASS_DEFINE".equals(ReportSections.evidence(finding, "event="))) {
                 String name = ReportSections.evidence(finding, "name=");
-                if (name != null && !modClasses.contains(name)) {
+                if (name != null) {
                     names.add(name);
                 }
             }
@@ -133,7 +152,7 @@ final class ServerNoise {
         return names;
     }
 
-    private static boolean serverOwn(Finding finding, Set<String> modClasses) {
+    private static boolean serverOwn(Finding finding, Set<String> modClasses, Set<String> gameClasses) {
         if (finding.risk() == RiskLevel.CRITICAL || ReportSections.evidence(finding, "derived=") != null
                 || "PROCESS_START".equals(ReportSections.evidence(finding, "event="))
                 || "SELF_RELAUNCH".equals(ReportSections.evidence(finding, "event="))) {
@@ -141,23 +160,57 @@ final class ServerNoise {
         }
         for (String evidence : finding.evidence()) {
             if (evidence.startsWith("at ") && modClasses.contains(frameClass(evidence))) {
-                return false;
+                return ordinaryLoading(finding, modClasses, gameClasses);
             }
         }
-        // The loader defines the classes of the mod itself the same way: that is loading, not a class made at runtime.
         return true;
+    }
+
+    /**
+     * A loader defines a class when something first uses it, so the code of the mod is on the stack of thousands of
+     * definitions it knows nothing about. Such a definition is ordinary when the loader itself went for a class: its
+     * loadClass is on the stack, and above it there is only code the game came with. What the loader defines must also be
+     * a class it could find, of the mod or of the game; a definition without a loader is a helper that Mixin makes for
+     * the class being loaded. A loader of the mod's own, bytes handed to the real one directly and a class nobody has seen
+     * stay with the mod.
+     */
+    private static boolean ordinaryLoading(Finding finding, Set<String> modClasses, Set<String> gameClasses) {
+        String name = ReportSections.evidence(finding, "name=");
+        String loader = ReportSections.evidence(finding, "loader=");
+        if (!"CLASS_DEFINE".equals(ReportSections.evidence(finding, "event=")) || name == null || loader == null
+                || !("-".equals(loader) || ofLoader(loader) && (modClasses.contains(name) || gameClasses.contains(name)))) {
+            return false;
+        }
+        for (String evidence : finding.evidence()) {
+            if (!evidence.startsWith("at ")) {
+                continue;
+            }
+            String owner = frameClass(evidence);
+            if (modClasses.contains(owner) || !gameClasses.contains(owner)) {
+                return false;
+            }
+            if (ofLoader(owner) && frameCall(evidence).equals(owner + ".loadClass")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean ofLoader(String className) {
+        return LOADERS.stream().anyMatch(className::startsWith);
     }
 
     /** "at pkg.Class.method(File.java:12)" - the class name. */
     static String frameClass(String frame) {
-        int paren = frame.indexOf('(');
-        String call = frame.substring(3, paren < 0 ? frame.length() : paren);
-        int slash = call.lastIndexOf('/');
-        if (slash >= 0) {
-            call = call.substring(slash + 1);
-        }
+        String call = frameCall(frame);
         int dot = call.lastIndexOf('.');
         return dot < 0 ? call : call.substring(0, dot);
+    }
+
+    private static String frameCall(String frame) {
+        int paren = frame.indexOf('(');
+        String call = frame.substring(3, paren < 0 ? frame.length() : paren);
+        return call.substring(call.lastIndexOf('/') + 1);
     }
 
     /** One summary for everything taken out, or null if there was nothing. */

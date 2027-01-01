@@ -26,8 +26,8 @@ import java.util.Map;
  * @param unverified  non-null if the jar is a mod or plugin without Main-Class: running it via java -jar did not execute its code
  * @param libraries   quiet findings from library packages, collapsed into groups with a counter
  * @param bloat       non-null if the jar consists mostly of foreign library classes
- * @param serverActivity non-null if the server run took out what the server did by itself (no code of the jar on the
- *                    stack): it is counted here and is not part of the lists above or of the verdict
+ * @param serverActivity non-null if the server run took out what the server did by itself: it is counted here and is
+ *                    not part of the lists above or of the verdict
  */
 public record ScanReport(
         Target target,
@@ -346,8 +346,9 @@ public record ScanReport(
 
     /**
      * What the server did by itself while loading: defining the classes of Minecraft, remapping them, opening its logs
-     * and sockets. In none of these events there is a frame of the scanned jar, so they are not the mod's behaviour;
-     * they are counted here instead of making thousands of findings. The agent's journal of the run still has every one.
+     * and sockets. These events have no frame of the scanned jar, or the loader only read an ordinary class the mod had
+     * mentioned, so they are not the mod's behaviour; they are counted here instead of making thousands of findings.
+     * The agent's journal of the run still has every one.
      *
      * @param events   dynamic events of the run that were taken out
      * @param classes  static findings in the classes the server defined by itself that were taken out with them
@@ -362,8 +363,8 @@ public record ScanReport(
 
         public String text(boolean client) {
             if (!client) return text();
-            return Lang.t("Events without a stack frame from the target JAR · ",
-                    "События без кода проверяемого JAR в стеке · ") + events;
+            return Lang.t("Done by the game and the loader, not by the mod · ",
+                    "Выполнено игрой и загрузчиком, а не модом · ") + events;
         }
 
         public static String title() {
@@ -372,18 +373,15 @@ public record ScanReport(
 
         public String text() {
             if (!Lang.russian()) {
-                return "None of these events has a stack frame from the classes of the checked jar: the server and the "
-                        + "loader ran them, not the mod. Events: " + events
+                return "The server and the loader did this themselves: either no code of the checked jar was on the "
+                        + "stack, or the loader was only reading an ordinary class for it. Events: " + events
                         + (classes > 0 ? ", findings in the server's classes: " + classes : "")
-                        + ", highest risk: " + maxRisk + ". They do not affect the verdict; if the mod code turns up on "
-                        + "the stack of such an event, it goes straight into the ordinary lists. The full journal is "
-                        + "events.jsonl in the run folder.";
+                        + ", highest risk: " + maxRisk + ". They do not affect the verdict.";
             }
-            return "В этих событиях нет ни одного кадра стека из классов проверяемого jar: их выполнял сам сервер и "
-                    + "загрузчик, а не мод. Событий: " + events
+            return "Это делали сами сервер и загрузчик: либо кода проверяемого jar в стеке нет, либо загрузчик лишь "
+                    + "читал для него обычный класс. Событий: " + events
                     + (classes > 0 ? ", находок в классах сервера: " + classes : "")
-                    + ", максимальный риск: " + maxRisk + ". На вердикт они не влияют; если код мода окажется в стеке "
-                    + "такого события, оно сразу попадёт в обычные списки. Полный журнал — events.jsonl в папке запуска.";
+                    + ", максимальный риск: " + maxRisk + ". На вердикт они не влияют.";
         }
     }
 
