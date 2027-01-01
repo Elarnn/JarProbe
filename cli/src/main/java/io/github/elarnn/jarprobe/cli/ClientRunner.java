@@ -48,7 +48,8 @@ final class ClientRunner {
 
         Process start(List<String> java, Path agent, Path events, Path log) throws IOException {
             var command = new ArrayList<>(java);
-            command.addAll(List.of("-Xmx1152m", "-XX:ActiveProcessorCount=2",
+            // The game goes headless itself. Set from the start, it lets Fabric exit with an error, not wait in a window.
+            command.addAll(List.of("-Xmx1152m", "-XX:ActiveProcessorCount=2", "-Djava.awt.headless=true",
                     "-Dfabric.gameJarPath.client=" + client.resolve("client.jar"),
                     "-cp",String.join(File.pathSeparator,classpath), "net.fabricmc.loader.impl.launch.knot.KnotClient",
                     "--gameDir",dir.toString(),"--assetsDir",client.resolve("assets").toString(),"--assetIndex",assets,

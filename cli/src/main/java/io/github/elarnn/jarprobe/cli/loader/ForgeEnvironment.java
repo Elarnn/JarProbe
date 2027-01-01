@@ -86,10 +86,11 @@ public final class ForgeEnvironment extends AbstractServerEnvironment {
 
     @Override
     public void start() throws IOException {
+        dropPause(runScript());
         String script = runScript().toAbsolutePath().toString();
         ProcessBuilder builder = isWindows()
-                ? new ProcessBuilder("cmd.exe", "/c", script)
-                : new ProcessBuilder("sh", script);
+                ? new ProcessBuilder("cmd.exe", "/c", script, "nogui")
+                : new ProcessBuilder("sh", script, "nogui");
         if (javaHome != null) {
             // Windows calls the variable Path: the existing name is kept so there is no second entry.
             Map<String, String> env = builder.environment();
@@ -103,6 +104,15 @@ public final class ForgeEnvironment extends AbstractServerEnvironment {
                 .redirectErrorStream(true)
                 .redirectOutput(workDir.resolve("output.log").toFile())
                 .start();
+    }
+
+    /** The official run.bat ends with "pause": nobody presses the key here, and the script outlives a dead server. */
+    private static void dropPause(Path script) throws IOException {
+        String text = Files.readString(script, StandardCharsets.ISO_8859_1);
+        String without = text.replaceAll("(?im)^[ \\t@]*pause\\b.*$", "");
+        if (!without.equals(text)) {
+            Files.writeString(script, without, StandardCharsets.ISO_8859_1);
+        }
     }
 
     private Path runScript() {

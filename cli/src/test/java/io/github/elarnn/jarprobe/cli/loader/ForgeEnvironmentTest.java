@@ -90,6 +90,27 @@ class ForgeEnvironmentTest {
     }
 
     @Test
+    void thePauseOfRunBatDoesNotKeepADeadServerAlive() throws Exception {
+        Path template = fakeTemplate();
+        Files.writeString(template.resolve("run.bat"), "@echo off\r\necho %1\r\npause\r\n");
+        Files.writeString(template.resolve("run.sh"), "echo $1\n");
+        ForgeEnvironment env = new ForgeEnvironment(template);
+        env.prepareServerCopy();
+        env.configureAgent(AGENT_JAR, tempDir.resolve("events.jsonl"));
+
+        env.start();
+        long started = System.nanoTime();
+        try {
+            env.awaitStartupOrTimeout(Duration.ofSeconds(20));
+            assertTrue(System.nanoTime() - started < Duration.ofSeconds(15).toNanos(), "ждали мёртвый сервер");
+            assertEquals("nogui", Files.readString(env.workDir().resolve("output.log")).strip());
+        } finally {
+            env.stop();
+        }
+        assertTrue(Files.readString(template.resolve("run.bat")).contains("pause"));
+    }
+
+    @Test
     void missingUserJvmArgsIsRejectedAsOldForge() throws IOException {
         Path template = Files.createDirectories(tempDir.resolve("old-forge-template"));
         Files.writeString(template.resolve(isWindows() ? "run.bat" : "run.sh"), "echo no user_jvm_args.txt here");
