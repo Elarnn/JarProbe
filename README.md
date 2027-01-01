@@ -57,6 +57,23 @@ or files, and limits on memory, processes and time.
 
 Isolation is not proof that a file is safe.
 
+## What it catches
+
+- **Known malware.** The SHA-256 of the jar is compared with a bundled database of malicious Minecraft files, collected
+  from public research and MalwareBazaar. A file that matches is never run.
+- **Corrupted classes.** Malware breaks its class files on purpose, so that decompilers and scanners fail on them and
+  show nothing. JarProbe reports such a class as a finding of its own and still reads the strings in it to find links
+  and paths to passwords and sessions.
+- **Virtual machine checks.** Some malware stays quiet in a virtual machine. JarProbe reports such checks, and when the
+  code reads a system property that names one (VirtualBox, VMware, QEMU, WSL and others), the agent returns an ordinary
+  value. Other signs of a virtual machine are not hidden.
+- **Hidden content.** Base64 and hex strings are decoded, also when one is wrapped in the other, to find links,
+  webhooks and Java classes inside. Code that takes its next address from a paste service or a blockchain contract is
+  recognised too.
+- **Second stages.** Nested jars are scanned as well. Classes that the code creates while it runs are saved and
+  analysed, and the agent follows the program into every Java process it starts.
+- **Obfuscation.** Method names assembled at runtime, hidden reflection calls and unusual amounts of `invokedynamic`.
+
 ## Running mods in a background client
 
 Client-only mods do not start on a server, so JarProbe can download a Minecraft client and run the mod in it. This
