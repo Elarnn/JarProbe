@@ -31,10 +31,13 @@ so results on new malware may be weaker.</sub>
 
 ## Download
 
-Get a build from the [Releases](https://github.com/Elarnn/JarProbe/releases) page. Java 21 is needed.
+Get a build from the [Releases](https://github.com/Elarnn/JarProbe/releases) page.
 
-- `jarprobe-gui-windows-x64.jar` - the window for Windows. Double-click it or run `java -jar`.
-- `jarprobe-<version>.zip` - the command line for any OS.
+- `jarprobe-windows-x64.zip` - the window for Windows, Java included. Unpack it and run `JarProbe.exe`.
+- `jarprobe-gui-windows-x64.jar` - the same window as one small jar. Needs Java 21.
+- `jarprobe-<version>.zip` - the command line for any OS. Needs Java 21.
+
+The exe is not signed, so Windows may show a SmartScreen warning on the first start.
 
 On Linux and macOS build the window from source (see [Build](#build)).
 
@@ -146,6 +149,7 @@ each release, and static analysis sends nothing over the network. Add your own h
 ```
 ./gradlew build        # command line in build/jarprobe/
 ./gradlew :gui:run     # the window
+./gradlew :gui:exeZip  # JarProbe.exe with Java inside, Windows only
 ```
 
 | Module | Contents |

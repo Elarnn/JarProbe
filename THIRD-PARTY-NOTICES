@@ -25,3 +25,6 @@ OpenJFX 21.0.13 (org.openjfx:javafx-base, javafx-graphics, javafx-controls) - on
 Monocraft font - only in jarprobe-gui.jar - https://github.com/IdreesInc/Monocraft
   Copyright (c) 2022, Idrees Hassan
   SIL Open Font License 1.1, see licenses/Monocraft-OFL-1.1.txt
+
+OpenJDK 21 runtime - only in jarprobe-windows-x64.zip, next to JarProbe.exe - https://openjdk.org
+  GNU General Public License version 2 with the Classpath Exception, see JarProbe/runtime/legal in the archive
