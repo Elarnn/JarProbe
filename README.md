@@ -35,11 +35,8 @@ so results on new malware may be weaker.</sub>
 
 Get a build from the [Releases](https://github.com/Elarnn/JarProbe/releases) page.
 
-- `jarprobe-windows-x64.zip` - the window for Windows, Java included. Unpack it and run `JarProbe.exe`.
-- `jarprobe-gui-windows-x64.jar` - the same window as one small jar. Needs Java 21.
+- `jarprobe-gui-windows-x64.jar` - the window for Windows as one small jar. Needs Java 21.
 - `jarprobe-<version>.zip` - the command line for any OS. Needs Java 21.
-
-The exe is not signed, so Windows may show a SmartScreen warning on the first start.
 
 On Linux and macOS build the window from source (see [Build](#build)).
 
