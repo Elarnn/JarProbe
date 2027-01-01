@@ -73,6 +73,12 @@ public record ScanReport(
     @com.fasterxml.jackson.annotation.JsonProperty("identification")
     public Identification identification() { return Identification.of(this); }
 
+    /** The run folder is deleted: the report must not point at it. */
+    ScanReport withoutRunFolder() {
+        return new ScanReport(target, verdict, reasons, run.withoutFolder(), confirmed, staticOnly, dynamicOnly, metadata,
+                totals, unverified, libraries, bloat, serverActivity, assessment);
+    }
+
     public record Target(String path, long sizeBytes, String sha256) {
     }
 
@@ -193,6 +199,10 @@ public record ScanReport(
 
         Run inSandbox() {
             return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, null, vmHidden, server, observation, true, client);
+        }
+
+        Run withoutFolder() {
+            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, null, vmHidden, server, observation, sandbox, client);
         }
 
         public String sandboxNote() {

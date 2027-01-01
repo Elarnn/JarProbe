@@ -51,7 +51,7 @@ final class DropZone extends VBox {
         Button choose = Ui.button(Lang.t("Choose a file", "Выбрать файл"), Icon.FOLDER, true);
         choose.setOnAction(e -> choose());
 
-        Button folder = Ui.button(Lang.t("Folder · static only","Папка · только статика"), Icon.LAYERS, false);
+        Button folder = Ui.button(Lang.t("Check a folder","Проверить папку"), Icon.LAYERS, false);
         folder.setOnAction(e -> {
             var picker = new javafx.stage.DirectoryChooser();
             picker.setTitle(Lang.t("Scan folder","Проверить папку"));

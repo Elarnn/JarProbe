@@ -43,8 +43,12 @@ On Linux and macOS build the window from source (see [Build](#build)).
 
 ## Usage
 
-**Window:** drop a jar and start the check. A folder or several jars get static analysis only, except Fabric mods
-checked in the **Client** mode. The report can be exported to HTML and JSON.
+**Window:** drop a jar and start the check. The report can be exported to HTML and JSON.
+
+Drop a folder or several jars to check them one after another. **Auto** picks the run for each jar: client-only Fabric
+mods start in a client, other mods on a server of their loader, programs with `java -jar`. **Client** and **Server** use
+one way for all. Before the start the window shows how many jars run and how. Mods in the folder do not see each other,
+and one failed jar does not stop the rest. Turn on **Static analysis only** to check the folder without running it.
 
 **Command line:**
 
@@ -93,8 +97,8 @@ Isolation is not proof that a file is safe.
 Client-only mods do not start on a server, so JarProbe can download a Minecraft client and run the mod in it. This
 works in the window only, for Fabric mods, in the sandbox or locally.
 
-1. Choose **Sandbox** or **Local**, then **Client**, and drop one or several jars. In the sandbox, **Auto** mode offers
-   the client by itself when a single mod is client-only.
+1. Choose **Sandbox** or **Local**, then **Client**, and drop one or several jars. **Auto** picks the client by itself
+   for client-only mods: in the sandbox always, in the local mode for a folder or several jars.
 2. Accept the Minecraft EULA. You need to own Minecraft Java Edition.
 3. JarProbe picks the Minecraft and Fabric versions that fit the mod and downloads them from the official servers,
    with Fabric API. The next mod that fits the same client starts without downloading it again.

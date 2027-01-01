@@ -100,6 +100,11 @@ public final class Scan {
             this(timeout, staticOnly, workRoot, viaServer, serverTemplate, null);
         }
 
+        Options withTimeout(Duration limit) {
+            return new Options(limit, staticOnly, workRoot, viaServer, serverTemplate, serverTemplates,
+                    installServer, minecraftEulaAccepted, sandbox, clientTemplate);
+        }
+
         /** The same options with the automatic install allowed: the dialog of the window asked the user. */
         public Options withInstall(boolean eulaAccepted) {
             return new Options(timeout, staticOnly, workRoot, true, serverTemplate, serverTemplates,

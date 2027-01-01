@@ -354,7 +354,11 @@ class WindowFlowTest {
 
     @Test
     void folderToReportAndBack() throws Exception {
-        fx(() -> { app.startBatch(List.of(SAMPLES_DIR)); return null; });
+        fx(() -> {
+            ((ToggleSwitch) lookup(".toggle-switch").orElseThrow()).toggle();
+            app.startBatch(List.of(SAMPLES_DIR));
+            return null;
+        });
         await(() -> lookup(".batch-table").isPresent(),30);
         pause(300);
         shot("7-batch",scene());
@@ -364,6 +368,48 @@ class WindowFlowTest {
         fx(() -> { button("К списку").fire(); return null; });
         assertTrue(find(".batch-table").isPresent());
         fx(() -> { button("Новая проверка").fire(); return null; });
+        assertTrue(find(".drop-zone").isPresent());
+        fx(() -> { ((ToggleSwitch) lookup(".toggle-switch").orElseThrow()).toggle(); return null; });
+    }
+
+    @Test
+    void aFolderIsRunOnlyAfterTheQuestion() throws Exception {
+        fx(() -> {
+            chooseLocalRun();
+            app.startBatch(List.of(SAMPLES_DIR));
+            return null;
+        });
+        await(() -> lookup(".question").isPresent(), 30);
+        pause(400);
+        shot("7-queue-question", scene());
+        assertTrue(buttonVisible("Принимаю EULA"), "в папке есть моды: нужна лицензия Minecraft");
+        assertTrue(texts(".note-text").stream().anyMatch(text -> text.contains("на сервере — ")
+                && text.contains("как программа — ")), texts(".note-text").toString());
+        fx(() -> { button("Отмена").fire(); return null; });
+        await(() -> lookup(".question").isEmpty(), 10);
+        assertTrue(find(".drop-zone").isPresent(), "после отмены ничего не запускается");
+    }
+
+    @Test
+    void theQueueRunsProgramsAndShowsHowTheyRan() throws Exception {
+        fx(() -> {
+            chooseLocalRun();
+            app.startBatch(List.of(SAMPLES_DIR.resolve("loader-sample.jar"), SAMPLES_DIR.resolve("net-sample.jar")));
+            return null;
+        });
+        await(() -> lookup(".question").isPresent(), 30);
+        fx(() -> { button("Запустить").fire(); return null; });
+        await(() -> lookup(".batch-table").isPresent(), 120);
+        pause(300);
+        shot("7-queue-results", scene());
+        List<String> cells = texts(".table-cell");
+        assertEquals(2, cells.stream().filter("Программа"::equals).count(), cells.toString());
+        // The bar on top has a hidden button with the same text.
+        fx(() -> {
+            lookup(".progress-screen").orElseThrow().lookupAll(".button").stream().map(Button.class::cast)
+                    .filter(button -> button.getText().equals("Новая проверка")).findFirst().orElseThrow().fire();
+            return null;
+        });
         assertTrue(find(".drop-zone").isPresent());
     }
 

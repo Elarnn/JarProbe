@@ -281,8 +281,8 @@ final class HomeView extends ScrollPane {
         switches.getStyleClass().add("segmented");
         var row = new HBox(10, Ui.label(Lang.t("Environment", "Окружение"), "card-title"), Ui.hSpacer(), switches);
         row.setAlignment(Pos.CENTER_LEFT);
-        var hint = Ui.wrapped(Lang.t("Ubuntu / WSL 2 · Linux, no external network. Java 21 and Bubblewrap are downloaded once. Auto offers the background client for client-only Fabric mods. Choose Client to test multiple JARs.",
-                "Ubuntu / WSL 2 без внешней сети. Java 21 и Bubblewrap загружаются один раз. Для клиентских модов Fabric автовыбор предложит фоновый клиент. Для нескольких JAR выберите «Клиент»."), "option-hint");
+        var hint = Ui.wrapped(Lang.t("Ubuntu / WSL 2 · Linux, no external network. Java 21 and Bubblewrap are downloaded once. Auto offers the background client for client-only Fabric mods. Several JARs or a folder run one after another.",
+                "Ubuntu / WSL 2 без внешней сети. Java 21 и Bubblewrap загружаются один раз. Для клиентских модов Fabric автовыбор предложит фоновый клиент. Несколько JAR или папка запускаются по очереди."), "option-hint");
         hint.visibleProperty().bind(isolated.selectedProperty());
         hint.managedProperty().bind(hint.visibleProperty());
         var note = Ui.wrapped(Lang.t("No isolation. The JAR runs with your permissions and can read passwords, change files and access the network. The agent only observes. Use a disposable VM.",

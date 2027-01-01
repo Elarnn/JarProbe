@@ -27,8 +27,31 @@ public final class BatchScan {
 
     public static List<Row> run(List<Path> inputs, BiConsumer<Integer,Integer> progress)
             throws IOException, InterruptedException {
-        var paths = new TreeSet<Path>();
         var rows = new ArrayList<Row>();
+        var paths = collect(inputs,rows);
+        Scan.Options options = new Scan.Options(Scan.DEFAULT_TIMEOUT,true,null);
+        int n = 0;
+        progress.accept(n,paths.size());
+        for (Path path : paths) {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+            try {
+                rows.add(new Row(path.toString(),Scan.run(path,options),null));
+            } catch (IOException | RuntimeException e) {
+                rows.add(new Row(path.toString(),null,e.toString()));
+            }
+            progress.accept(++n,paths.size());
+        }
+        return sorted(rows);
+    }
+
+    /** The highest score first. */
+    public static List<Row> sorted(Collection<Row> rows) {
+        return rows.stream().sorted(Comparator.comparingInt(Row::points).reversed().thenComparing(Row::file)).toList();
+    }
+
+    /** The jars of the folders with everything inside them; what could not be read goes to rows. */
+    static SortedSet<Path> collect(List<Path> inputs,List<Row> rows) throws IOException, InterruptedException {
+        var paths = new TreeSet<Path>();
         for (Path input : inputs) {
             Path path = input.toAbsolutePath().normalize();
             if (Files.isDirectory(path,LinkOption.NOFOLLOW_LINKS)) {
@@ -47,20 +70,7 @@ public final class BatchScan {
             if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
         }
         if (paths.isEmpty() && rows.isEmpty()) throw new IOException(Lang.t("No JAR files","В папке нет JAR-файлов"));
-        Scan.Options options = new Scan.Options(Scan.DEFAULT_TIMEOUT,true,null);
-        int n = 0;
-        progress.accept(n,paths.size());
-        for (Path path : paths) {
-            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
-            try {
-                rows.add(new Row(path.toString(),Scan.run(path,options),null));
-            } catch (IOException | RuntimeException e) {
-                rows.add(new Row(path.toString(),null,e.toString()));
-            }
-            progress.accept(++n,paths.size());
-        }
-        rows.sort(Comparator.comparingInt(Row::points).reversed().thenComparing(Row::file));
-        return List.copyOf(rows);
+        return paths;
     }
 
     private static boolean jar(Path path) {

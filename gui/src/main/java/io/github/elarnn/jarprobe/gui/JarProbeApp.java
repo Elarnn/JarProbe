@@ -12,6 +12,7 @@ import io.github.elarnn.jarprobe.cli.HtmlReport;
 import io.github.elarnn.jarprobe.cli.BatchScan;
 import java.util.List;
 import io.github.elarnn.jarprobe.cli.JsonReport;
+import io.github.elarnn.jarprobe.cli.RunQueue;
 import io.github.elarnn.jarprobe.cli.Scan;
 import io.github.elarnn.jarprobe.cli.ScanReport;
 import io.github.elarnn.jarprobe.cli.loader.JavaRuntimes;
@@ -253,11 +254,46 @@ public final class JarProbeApp extends Application {
         show(home, false);
     }
 
+    /** A folder or several jars: without the run a static check, otherwise every jar is started, one after another. */
     void startBatch(List<Path> inputs) {
-        if (home.clientSelected() && inputs.stream().noneMatch(java.nio.file.Files::isDirectory)) {
-            startClient(inputs,home.options());
+        if (planning || running != null) return;
+        Scan.Options options = home.options();
+        if (options.staticOnly()) {
+            startStaticBatch(inputs);
             return;
         }
+        RunQueue.Mode mode = home.clientSelected() ? RunQueue.Mode.CLIENT
+                : options.viaServer() ? RunQueue.Mode.SERVER : RunQueue.Mode.AUTO;
+        Task<RunQueue.Plan> task = new Task<>() {
+            @Override protected RunQueue.Plan call() throws Exception {
+                return RunQueue.plan(inputs, mode, options.sandbox());
+            }
+        };
+        task.setOnSucceeded(e -> {
+            planning = false;
+            RunQueue.Plan plan = task.getValue();
+            if (plan.items().stream().allMatch(item -> item.way() == RunQueue.Way.STATIC)) {
+                startQueue(plan, options);
+                return;
+            }
+            Question question = queueQuestion(plan, options);
+            overlay.ask(question, () -> {
+                if (!question.accepted()) return;
+                if (options.sandbox()) sandboxConfirmed = true;
+                startQueue(plan, options);
+            });
+        });
+        task.setOnFailed(e -> {
+            planning = false;
+            showError(inputs.getFirst(), task.getException());
+        });
+        planning = true;
+        Thread thread = new Thread(task, "jarprobe-queue-plan");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private void startStaticBatch(List<Path> inputs) {
         Task<List<BatchScan.Row>> task = new Task<>() {
             @Override protected List<BatchScan.Row> call() throws Exception {
                 return BatchScan.run(inputs,(count,total)->{
@@ -266,39 +302,69 @@ public final class JarProbeApp extends Application {
                 });
             }
         };
-        var bar = new javafx.scene.control.ProgressBar();
-        bar.setMaxWidth(Double.MAX_VALUE);
-        bar.progressProperty().bind(task.progressProperty());
-        var count = Ui.label("","option-title");
-        count.textProperty().bind(task.messageProperty());
-        var cancel = Ui.button(Lang.t("Cancel","Отмена"),Icon.X,false);
-        cancel.setOnAction(e -> task.cancel(true));
-        var panel = new VBox(16,Ui.label(Lang.t("Batch · static only","Пакетная проверка · только статика"),"title-lg"),
-                count,bar,cancel);
-        panel.getStyleClass().add("card");
-        panel.setMaxSize(620,Region.USE_PREF_SIZE);
-        task.setOnSucceeded(e -> {
-            finished();
-            batch = new BatchView(task.getValue(),row -> {
-                newScan.setText(Lang.t("To results","К списку"));
-                showReport(row.report(),Path.of(row.file()),new Scan.Options(Scan.DEFAULT_TIMEOUT,true,null));
-            },this::showHome);
-            show(batch,false);
-        });
+        task.setOnSucceeded(e -> { finished(); showBatch(task.getValue(),home.options(),false); });
         task.setOnCancelled(e -> { finished(); showHome(); });
-        task.setOnFailed(e -> { finished(); showError(inputs.getFirst(),task.getException()); });
-        running = task;
-        runningThread = new Thread(task,"jarprobe-batch");
-        runningThread.setDaemon(true);
-        show(new StackPane(panel),false);
-        runningThread.start();
+        startTask(task,Lang.t("Batch · static only","Пакетная проверка · только статика"),inputs.getFirst());
     }
 
-    private void startClient(List<Path> inputs, Scan.Options options) {
-        if (inputs.isEmpty() || running != null) return;
+    private Question queueQuestion(RunQueue.Plan plan, Scan.Options options) {
+        long clients = plan.count(RunQueue.Way.CLIENT);
+        long programs = plan.count(RunQueue.Way.PROGRAM);
+        long statics = plan.count(RunQueue.Way.STATIC);
+        var ways = new java.util.StringJoiner(", ");
+        if (clients > 0) ways.add(Lang.t("in a client - ", "в клиенте — ") + clients);
+        if (plan.count(RunQueue.Way.SERVER) > 0) ways.add(Lang.t("on a server - ", "на сервере — ") + plan.count(RunQueue.Way.SERVER));
+        if (programs > 0) ways.add(Lang.t("as a program - ", "как программа — ") + programs);
+        if (statics > 0) ways.add(Lang.t("static analysis only - ", "только статика — ") + statics);
+        var question = new Question(Lang.t("Run the JAR files one after another?", "Запустить JAR-файлы по очереди?"), overlay::close)
+                .point(Icon.LAYERS, Lang.t("JAR files: ", "Файлов: ") + plan.items().size() + ". "
+                        + Lang.t("Will run ", "Запуск: ") + ways + ".");
+        if (options.sandbox()) {
+            question.point(Icon.SHIELD, Lang.t("Each JAR runs separately in Ubuntu / WSL 2 without external network. Java 21 "
+                    + "and Bubblewrap are downloaded once.", "Каждый JAR запускается отдельно в Ubuntu / WSL 2, без внешней сети. "
+                    + "Java 21 и Bubblewrap загружаются один раз."));
+        } else {
+            question.point(Icon.ALERT, Lang.t("No isolation: every JAR gets your permissions and the network. Use a "
+                    + "disposable virtual machine.", "Без изоляции: каждый JAR получит ваши права и доступ в сеть. Используйте "
+                    + "отдельную виртуальную машину.")
+                    + (clients == 0 ? "" : Lang.t(" For the client small game windows open and close by themselves.",
+                            " Для клиента будут открываться небольшие окна игры и сами закрываться.")));
+        }
+        if (!plan.needsMinecraft()) {
+            return question.cancel().accept(Lang.t("Run", "Запустить"), Icon.PLAY);
+        }
+        return question
+                .point(Icon.DOWNLOAD, Lang.t("JarProbe downloads the missing Minecraft, loaders and Java from the official "
+                        + "servers. A mod takes about a minute, longer with a download.", "JarProbe загрузит недостающие Minecraft, "
+                        + "загрузчики и Java с официальных серверов. Один мод занимает около минуты, с загрузкой дольше.")
+                        + (options.sandbox() ? Lang.t(" Forge and NeoForge need a prepared server.",
+                                " Для Forge и NeoForge нужен готовый сервер.") : ""))
+                .point(Icon.FILE_TEXT, Lang.t("For licensed Minecraft Java users. You accept the Minecraft EULA.",
+                        "Для владельцев Minecraft Java. Вы принимаете EULA Minecraft."))
+                .link(Lang.t("Open the text of the Minecraft licence", "Открыть текст лицензии Minecraft"),
+                        () -> getHostServices().showDocument("https://aka.ms/MinecraftEULA"))
+                .cancel()
+                .accept(Lang.t("I accept the EULA", "Принимаю EULA"), Icon.CHECK_CIRCLE);
+    }
+
+    private void startQueue(RunQueue.Plan plan, Scan.Options options) {
+        var task = new QueueTask(plan, options);
+        task.setOnSucceeded(e -> { finished(); showBatch(task.getValue(),options,true); });
+        // What is already checked is not lost.
+        task.setOnCancelled(e -> {
+            finished();
+            if (task.finishedRows().isEmpty()) showHome();
+            else showBatch(task.finishedRows(),options,true);
+        });
+        startTask(task,Lang.t("Checking one after another","Проверка по очереди"),plan.items().isEmpty()
+                ? Path.of(plan.unreadable().getFirst().file()) : plan.items().getFirst().jar());
+    }
+
+    private void startClient(Path jar, Scan.Options options) {
+        if (running != null) return;
         boolean local = !options.sandbox();
         if (local ? !localClientConfirmed : !clientConfirmed) {
-            Question question = (local ? localClientQuestion(inputs.size()) : sandboxClientQuestion(inputs.size()))
+            Question question = (local ? localClientQuestion() : sandboxClientQuestion())
                     .point(Icon.FILE_TEXT, Lang.t("For licensed Minecraft Java users. You accept the Minecraft EULA "
                             + "for this session.", "Для владельцев Minecraft Java. Вы принимаете EULA Minecraft на этот сеанс."))
                     .link(Lang.t("Open the text of the Minecraft licence", "Открыть текст лицензии Minecraft"),
@@ -309,71 +375,79 @@ public final class JarProbeApp extends Application {
                 if (question.accepted()) {
                     if (local) localClientConfirmed = true;
                     else clientConfirmed = true;
-                    startClient(inputs, options);
+                    startClient(jar, options);
                 }
             });
             return;
         }
-        var task = new ClientTask(inputs, options);
+        // The client is prepared for any jar here: for one that is not a Fabric mod it says so itself.
+        var task = new QueueTask(new RunQueue.Plan(List.of(new RunQueue.Item(jar, RunQueue.Way.CLIENT, null)), List.of()), options);
+        task.setOnSucceeded(e -> {
+            finished();
+            BatchScan.Row row = task.getValue().getFirst();
+            if (row.report()!=null && row.error()==null) showReport(row.report(),jar,options);
+            else showBatch(task.getValue(),options,true);
+        });
+        task.setOnCancelled(e -> { finished(); showHome(); });
+        startTask(task,local ? Lang.t("Client · Fabric", "Клиент · Fabric")
+                : Lang.t("Background client · Fabric", "Фоновый клиент · Fabric"),jar);
+    }
+
+    /** The screen of a long check of several files: what is being done, a bar and the cancel. */
+    private void startTask(Task<?> task, String title, Path first) {
         var bar = new javafx.scene.control.ProgressBar();
         bar.setMaxWidth(Double.MAX_VALUE);
         bar.progressProperty().bind(task.progressProperty());
-        var status = Ui.wrapped("", "option-title");
+        var status = Ui.wrapped("","option-title");
         status.textProperty().bind(task.messageProperty());
         var cancel = Ui.button(Lang.t("Cancel","Отмена"),Icon.X,false);
         cancel.setOnAction(e -> task.cancel(true));
-        var panel = new VBox(16, Ui.label(local ? Lang.t("Client · Fabric", "Клиент · Fabric")
-                : Lang.t("Background client · Fabric", "Фоновый клиент · Fabric"),"title-lg"),
-                status,bar,cancel);
+        var panel = new VBox(16,Ui.label(title,"title-lg"),status,bar,cancel);
         panel.getStyleClass().add("card");
         panel.setMaxSize(680,Region.USE_PREF_SIZE);
-        task.setOnSucceeded(e -> {
-            finished();
-            List<BatchScan.Row> rows = task.getValue();
-            if (rows.size()==1 && rows.getFirst().report()!=null && rows.getFirst().error()==null) {
-                showReport(rows.getFirst().report(),inputs.getFirst(),options);
-                return;
-            }
-            batch = new BatchView(rows,row -> {
-                newScan.setText(Lang.t("To results","К списку"));
-                showReport(row.report(),Path.of(row.file()),options);
-            },this::showHome,true);
-            show(batch,false);
-        });
-        task.setOnCancelled(e -> { finished(); showHome(); });
-        task.setOnFailed(e -> { finished(); showError(inputs.getFirst(),task.getException()); });
+        task.setOnFailed(e -> { finished(); showError(first,task.getException()); });
         running = task;
-        runningThread = new Thread(task,"jarprobe-client");
+        runningThread = new Thread(task,"jarprobe-batch");
         runningThread.setDaemon(true);
         show(new StackPane(panel),false);
         runningThread.start();
     }
 
-    private Question sandboxClientQuestion(int files) {
+    private void showBatch(List<BatchScan.Row> rows, Scan.Options options, boolean runs) {
+        batch = new BatchView(rows,row -> {
+            newScan.setText(Lang.t("To results","К списку"));
+            // The queue has already tried to install a server: the report does not offer it once more.
+            showReport(row.report(),Path.of(row.file()),row.report().run().server()==null ? options : options.withInstall(true));
+        },this::showHome,runs);
+        show(batch,false);
+    }
+
+    private Question sandboxClientQuestion() {
         return new Question(Lang.t("Run in a background client?", "Запустить в фоновом клиенте?"), overlay::close)
                 .point(Icon.DOWNLOAD, Lang.t("JarProbe downloads the client, Fabric, Java and Xvfb it needs.",
                         "JarProbe загрузит нужные версии клиента, Fabric, Java и Xvfb."))
-                .point(Icon.SHIELD, Lang.t("Each JAR runs separately in Ubuntu / WSL 2 without a game window, "
-                        + "account data or external network. JAR files: ", "Каждый JAR запускается отдельно в Ubuntu / WSL 2, без окна "
-                        + "игры, данных аккаунта и внешней сети. Файлов: ") + files);
+                .point(Icon.SHIELD, Lang.t("The JAR runs in Ubuntu / WSL 2 without a game window, account "
+                        + "data or external network.", "JAR запускается в Ubuntu / WSL 2, без окна игры, данных аккаунта и "
+                        + "внешней сети."));
     }
 
-    private Question localClientQuestion(int files) {
+    private Question localClientQuestion() {
         return new Question(Lang.t("Run in a client on this computer?", "Запустить в клиенте на этом компьютере?"), overlay::close)
                 .point(Icon.ALERT, Lang.t("No isolation: the mod gets your permissions and the network. Use a disposable "
-                        + "virtual machine. JAR files: ", "Без изоляции: мод получит ваши права и доступ в сеть. Используйте "
-                        + "отдельную виртуальную машину. Файлов: ") + files)
+                        + "virtual machine.", "Без изоляции: мод получит ваши права и доступ в сеть. Используйте отдельную "
+                        + "виртуальную машину."))
                 .point(Icon.DOWNLOAD, Lang.t("JarProbe downloads the client and Fabric, and Java 21 if it is missing.",
                         "JarProbe загрузит нужные версии клиента и Fabric, а также Java 21, если её нет."))
-                .point(Icon.PLAY, Lang.t("A small game window opens for each JAR and closes by itself. In a virtual "
-                        + "machine turn on 3D acceleration.", "Для каждого JAR откроется небольшое окно игры и само закроется. "
-                        + "В виртуальной машине включите 3D-ускорение."));
+                .point(Icon.PLAY, Lang.t("A small game window opens and closes by itself. In a virtual machine turn on "
+                        + "3D acceleration.", "Откроется небольшое окно игры и само закроется. В виртуальной машине включите "
+                        + "3D-ускорение."));
     }
 
     void startScan(Path jar) {
+        if (planning || running != null) return;
         Scan.Options options = home.options();
         if (home.clientSelected()) {
-            startClient(List.of(jar),options);
+            startClient(jar,options);
             return;
         }
         if (options.sandbox() && !sandboxConfirmed) {
@@ -501,7 +575,7 @@ public final class JarProbeApp extends Application {
         task.setOnSucceeded(e -> {
             planning = false;
             if (client.get()) {
-                startClient(List.of(jar),options);
+                startClient(jar,options);
                 return;
             }
             InstallPlan plan = task.getValue();

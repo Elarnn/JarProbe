@@ -26,17 +26,16 @@ import static io.github.elarnn.jarprobe.core.Lang.t;
 final class BatchView extends VBox {
     private final TableView<Row> table = new TableView<>();
 
-    BatchView(List<Row> rows, Consumer<Row> open, Runnable home) {
-        this(rows,open,home,false);
-    }
-
-    BatchView(List<Row> rows, Consumer<Row> open, Runnable home, boolean client) {
+    /** @param runs the jars were run, not only read */
+    BatchView(List<Row> rows, Consumer<Row> open, Runnable home, boolean runs) {
         super(14);
         getStyleClass().add("progress-screen");
         long high = rows.stream().filter(r -> r.points()>=60).count();
-        long errors = rows.stream().filter(r -> r.error()!=null).count();
-        var summary = Ui.label((client ? t("Client · ","Клиент · ") : t("Static scan · ","Статическая проверка · "))+rows.size()
+        long errors = rows.stream().filter(r -> r.report()==null).count();
+        long idle = rows.stream().filter(r -> r.report()!=null && !r.report().run().executed()).count();
+        var summary = Ui.label((runs ? t("Files · ","Файлов · ") : t("Static scan · ","Статическая проверка · "))+rows.size()
                 +t("    High risk or above · ","    Высокий риск и выше · ")+high
+                +(runs ? t("    Not run · ","    Не запускались · ")+idle : "")
                 +t("    Errors · ","    Ошибки · ")+errors,"option-title");
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         table.getStyleClass().add("batch-table");
@@ -59,11 +58,8 @@ final class BatchView extends VBox {
                     case HIGH_RISK -> t("High risk","Высокий риск");
                     case MALICIOUS -> t("Malicious","Вредоносный");
                 });
-        if (client) {
-            column(t("Startup","Запуск"),145,row -> {
-                if (row.report()==null || row.report().run().client()==null) return t("Skipped","Пропущен");
-                return row.report().run().client().ready() ? t("Ready","Готов") : t("Incomplete","Неполный");
-            });
+        if (runs) {
+            column(t("Run","Запуск"),190,BatchView::startup);
             column(t("Mod events","События мода"),125,row -> row.report()==null || row.report().run().observation()==null
                     ? "—" : Integer.toString(row.report().run().observation().targetEvents()));
         } else column(t("Family / method","Семейство / метод"),235,Row::family);
@@ -81,7 +77,7 @@ final class BatchView extends VBox {
         });
         table.getSelectionModel().selectedItemProperty().addListener((o,old,row) -> {
             inspect.setDisable(row==null || row.report()==null);
-            detail.setText(row==null ? "" : row.file()+(row.error()==null ? "" : " · "+row.error()));
+            detail.setText(row==null ? "" : row.file()+(note(row)==null ? "" : " · "+note(row)));
         });
         table.setRowFactory(t -> {
             var row = new TableRow<Row>();
@@ -108,6 +104,26 @@ final class BatchView extends VBox {
         VBox.setVgrow(table,Priority.ALWAYS);
         VBox.setVgrow(card,Priority.ALWAYS);
         getChildren().addAll(Ui.label(t("Folder results","Результаты проверки"),"title-xl"),card);
+    }
+
+    private static String startup(Row row) {
+        if (row.report()==null || !row.report().run().executed()) return t("Not run","Не запускался");
+        var run = row.report().run();
+        if (run.client()!=null) return t("Client · ","Клиент · ")+ready(run.client().ready());
+        if (run.ranOnServer()) return t("Server · ","Сервер · ")+ready(run.server().ready());
+        return t("Program","Программа");
+    }
+
+    private static String ready(boolean ready) {
+        return ready ? t("ready","готов") : t("incomplete","не полностью");
+    }
+
+    /** Why the jar was not run, or what went wrong. */
+    private static String note(Row row) {
+        if (row.error()!=null || row.report()==null) return row.error();
+        if (row.report().run().server()!=null && row.report().run().server().fellBack())
+            return row.report().run().server().fallbackReason();
+        return row.report().run().skippedReason();
     }
 
     private <T> TableColumn<Row,T> column(String title,int width,Function<Row,T> value) {
