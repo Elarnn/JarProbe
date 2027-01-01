@@ -17,18 +17,17 @@ Plugins usually get static analysis only: most have no entry point to run on the
 
 ## Detection results
 
-| Test files | Result | Scores |
+| Test files | Marked SUSPICIOUS or higher | Rated dangerous (60+) |
 |---|---|---|
-| **Real malware**: stealers and infected mods | **4 of 4 rated dangerous** | 90–100 |
-| The same files without the hash database | **4 of 4 rated dangerous** | 78–90 |
-| **Clean popular mods**: Sodium, Iris, Fabric API and others | **0 of 15 rated dangerous** | 6–45 |
+| **Real malware**: 8 stealers, loaders and infected mods | **8 of 8** | **5 of 8** |
+| **Clean mods**: 17, including Sodium, Iris and Fabric API | 2 of 17 | **0 of 17** |
 
-Dangerous means a score of 60 or more. One clean mod, the profiler spark, was marked SUSPICIOUS with 45; the other 14
-scored 32 or less.
+The counts are the same without the hash database. The three malicious files that did not reach 60 scored 45, and so did
+the two false alarms, spark and Xaero's Minimap. A SUSPICIOUS result therefore means "check by hand", not "malware".
 
 <sub>Static analysis only, December 2026 – January 2027. Three of the malicious files are listed in MalwareBazaar, the
-fourth is from our own collection. The sample is small and the rules were tuned on these files, so expect weaker
-results on new malware.</sub>
+others are from our own collection and were labelled by us. The sample is small and the rules were tuned on part of it,
+so results on new malware may be weaker.</sub>
 
 ## Download
 
