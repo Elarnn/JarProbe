@@ -20,12 +20,14 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +35,6 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
-import java.util.stream.Stream;
 
 /**
  * Installs a server template by itself (stage 17c), when the library has nothing that fits the mod. This is the
@@ -383,13 +384,33 @@ public final class ServerInstaller {
         }
     }
 
-    /** The paths are collected before anything is deleted: an open walk of its own holds the folder on Windows. */
+    /** Whether JarProbe installed this server: {@link #acceptEula} names it in eula.txt, in every language. */
+    static boolean installed(Path dir) throws IOException {
+        Path eula = dir.resolve("eula.txt");
+        return Files.isRegularFile(eula)
+                && Files.readString(eula, StandardCharsets.ISO_8859_1).contains("JarProbe");
+    }
+
+    /**
+     * The paths are collected before anything is deleted: an open walk of its own holds the folder on Windows.
+     * A junction counts as a folder there; it is removed itself and never entered, its target is someone else's.
+     */
     private static void delete(Path dir) throws IOException {
-        List<Path> paths;
-        try (Stream<Path> walk = Files.walk(dir)) {
-            paths = walk.sorted(Comparator.reverseOrder()).toList();
-        }
-        for (Path path : paths) {
+        List<Path> paths = new ArrayList<>();
+        Files.walkFileTree(dir, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path path, BasicFileAttributes attrs) {
+                paths.add(path);
+                return attrs.isOther() ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path path, BasicFileAttributes attrs) {
+                paths.add(path);
+                return FileVisitResult.CONTINUE;
+            }
+        });
+        for (Path path : paths.reversed()) {
             Files.deleteIfExists(path);
         }
     }

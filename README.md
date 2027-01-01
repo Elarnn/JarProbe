@@ -67,6 +67,7 @@ A mod has no `Main-Class`, so its loader has to start it. Put prepared servers w
 - If no server fits, `--install-server --accept-minecraft-eula` downloads one, and Java if it is missing.
   Without both flags no server is downloaded.
 - Minecraft older than 1.17 is not supported.
+- **Clear cache** in the window deletes downloaded servers, clients and Java. Servers you prepared stay.
 
 ## Reading the result
 

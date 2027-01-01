@@ -126,7 +126,12 @@
 .home { -fx-background-insets: 0; -fx-padding: 0; -fx-border-width: 0; }
 .home-content { -fx-padding: 16 32; }
 .home .card { -fx-padding: 15 21; }
-.home .check-box { -fx-text-fill: -mc-text; }
+.home .check-box, .cache-dialog .check-box { -fx-text-fill: -mc-text; }
+
+/* ---------- downloaded files ---------- */
+.cache-list, .cache-list > .viewport { -fx-background-color: transparent; }
+.cache-list { -fx-background-insets: 0; -fx-padding: 0; -fx-border-width: 0; }
+.cache-list > .viewport > * > * { -fx-padding: 0 12 0 0; }
 
 .drop-zone {
     -fx-background-color: rgba(26, 16, 9, 0.55);

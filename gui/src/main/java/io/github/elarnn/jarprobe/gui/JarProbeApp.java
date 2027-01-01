@@ -17,6 +17,7 @@ import io.github.elarnn.jarprobe.cli.ScanReport;
 import io.github.elarnn.jarprobe.cli.loader.JavaRuntimes;
 import io.github.elarnn.jarprobe.cli.loader.ModRequirements;
 import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
+import io.github.elarnn.jarprobe.cli.loader.install.DownloadCache;
 import io.github.elarnn.jarprobe.cli.loader.install.InstallPlan;
 import io.github.elarnn.jarprobe.cli.loader.install.SandboxFabric;
 import io.github.elarnn.jarprobe.cli.loader.install.ServerInstaller;
@@ -70,6 +71,7 @@ public final class JarProbeApp extends Application {
     private final StackPane content = new StackPane();
     private final StackPane toastLayer = new StackPane();
     // The texts come in relabel(): the saved language is known only in start().
+    private final Button clearCache = Ui.button("", Icon.TRASH, false);
     private final Button newScan = Ui.button("", Icon.REFRESH, false);
     private final Button export = Ui.button("", Icon.DOWNLOAD, true);
     private final Button exportJson = Ui.button("", Icon.DOWNLOAD, false);
@@ -105,7 +107,13 @@ public final class JarProbeApp extends Application {
         });
         export.setOnAction(e -> exportHtml());
         exportJson.setOnAction(e -> exportJson());
-        for (Button button : new Button[] {newScan, exportJson, export}) {
+        clearCache.setOnAction(e -> {
+            // While a scan is being prepared its server or client may be the one to delete.
+            if (!planning) {
+                CacheDialog.show(stage, DownloadCache.of(home.templateLibrary()));
+            }
+        });
+        for (Button button : new Button[] {clearCache, newScan, exportJson, export}) {
             button.setVisible(false);
             button.managedProperty().bind(button.visibleProperty());
         }
@@ -155,7 +163,8 @@ public final class JarProbeApp extends Application {
     private Node topBar() {
         Label name = Ui.label("JarProbe", "brand-name");
         VBox brand = new VBox(0, name, tagline);
-        HBox bar = new HBox(14, Logo.create(38), brand, Ui.hSpacer(), languageSwitch(), newScan, exportJson, export);
+        HBox bar = new HBox(14, Logo.create(38), brand, Ui.hSpacer(), clearCache, languageSwitch(),
+                newScan, exportJson, export);
         bar.getStyleClass().add("topbar");
         bar.setAlignment(Pos.CENTER_LEFT);
         return bar;
@@ -213,12 +222,14 @@ public final class JarProbeApp extends Application {
         newScan.setText(Lang.t("New check", "Новая проверка"));
         export.setText(Lang.t("Export HTML", "Экспорт HTML"));
         exportJson.setText(Lang.t("Export JSON", "Экспорт JSON"));
+        clearCache.setText(Lang.t("Clear cache", "Очистить кеш"));
         tagline.setText(Lang.t("a scanner for malicious code in jars", "сканер вредоносного кода в jar"));
     }
 
     private void show(Node view, boolean reportScreen) {
         content.getChildren().setAll(view);
         languageSwitch.setVisible(view == home);
+        clearCache.setVisible(view == home);
         newScan.setVisible(reportScreen);
         export.setVisible(reportScreen);
         exportJson.setVisible(reportScreen);

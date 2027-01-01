@@ -99,6 +99,11 @@ final class HomeView extends ScrollPane {
                 .withSandbox(run && !local.isSelected());
     }
 
+    /** The template library chosen on the screen; null - the field is empty. */
+    Path templateLibrary() {
+        return folder(library);
+    }
+
     private static Path folder(TextField field) {
         String text = field.getText().strip();
         return text.isEmpty() ? null : Path.of(text);

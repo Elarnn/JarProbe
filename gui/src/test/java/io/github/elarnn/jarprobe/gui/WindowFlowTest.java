@@ -12,6 +12,7 @@ import io.github.elarnn.jarprobe.cli.Scan;
 import io.github.elarnn.jarprobe.cli.loader.LoaderType;
 import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
 import io.github.elarnn.jarprobe.cli.loader.Version;
+import io.github.elarnn.jarprobe.cli.loader.install.DownloadCache;
 import io.github.elarnn.jarprobe.cli.loader.install.InstallPlan;
 import io.github.elarnn.jarprobe.cli.ScanReport;
 import io.github.elarnn.jarprobe.cli.Verdict;
@@ -45,6 +46,7 @@ import javafx.stage.Stage;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -402,6 +404,7 @@ class WindowFlowTest {
     @Test
     void theLanguageSwitchRebuildsTheWindowInEnglishAndIsOnlyOnTheHomeScreen() throws Exception {
         assertTrue(toggleVisible("EN"), "no language switch on the home screen");
+        assertTrue(buttonVisible("Очистить кеш"), "no cache button on the home screen");
         try {
             fx(() -> {
                 toggle("EN").fire();
@@ -427,6 +430,7 @@ class WindowFlowTest {
             assertTrue(sections.contains("Static findings"), sections.toString());
             assertTrue(buttonVisible("Export HTML"));
             assertFalse(toggleVisible("EN"), "the language must not change on a report");
+            assertFalse(buttonVisible("Clear cache"), "the cache is cleared from the home screen only");
 
             fx(() -> {
                 button("New check").fire();
@@ -520,6 +524,55 @@ class WindowFlowTest {
             return null;
         });
         assertFalse(fx(() -> home.options().viaServer()));
+    }
+
+    @Test
+    void theCacheDialogDeletesOnlyWhatIsTicked(@TempDir Path temp) throws Exception {
+        // Folders of its own: the test never looks into the real ~/.jarprobe.
+        Path server = Files.createDirectories(temp.resolve("servers/fabric-1.21.1-0.16.14"));
+        Files.writeString(server.resolve("eula.txt"), "# JarProbe\neula=true");
+        Files.write(server.resolve("server.jar"), new byte[3_000_000]);
+        Path client = Files.createDirectories(temp.resolve("clients/fabric-1.21.11-0.20.1"));
+        Files.writeString(client.resolve("client.info"), "1.21.11\n0.20.1\n29");
+        Files.write(client.resolve("client.jar"), new byte[5_000_000]);
+        Files.createDirectories(temp.resolve("java/21"));
+        CacheDialog dialog = fx(() -> {
+            CacheDialog view = new CacheDialog(new DownloadCache(List.of(temp.resolve("servers")),
+                    temp.resolve("clients"), temp.resolve("java")));
+            // The same frame as CacheDialog.show gives it.
+            StackPane root = new StackPane(view);
+            root.getStyleClass().add("progress-screen");
+            inScene(root, 760, 700);
+            return view;
+        });
+        await(() -> !dialog.busy(), 30);
+
+        assertEquals(3, fx(() -> dialog.boxes().size()));
+        assertTrue(fx(() -> dialog.deleteButton().isDisabled()), "something is ticked before the user ticks it");
+        fx(() -> {
+            dialog.boxes().get(1).setSelected(true);
+            return null;
+        });
+        assertFalse(fx(() -> dialog.deleteButton().isDisabled()));
+        write("1e-cache-dialog", fx(() -> dialog.getScene().snapshot(null)));
+        fx(() -> {
+            dialog.deleteButton().fire();
+            return null;
+        });
+        await(() -> !dialog.busy(), 30);
+        assertFalse(Files.exists(client));
+        assertTrue(Files.exists(server.resolve("server.jar")));
+        assertEquals(2, fx(() -> dialog.boxes().size()));
+
+        fx(() -> {
+            dialog.selectAll().fire();
+            dialog.deleteButton().fire();
+            return null;
+        });
+        await(() -> !dialog.busy(), 30);
+        assertFalse(Files.exists(server));
+        assertTrue(fx(() -> dialog.boxes().isEmpty() && dialog.selectAll().isDisabled()));
+        write("1f-cache-dialog-empty", fx(() -> dialog.getScene().snapshot(null)));
     }
 
     @Test
