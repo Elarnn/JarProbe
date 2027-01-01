@@ -21,6 +21,10 @@ public record ServerDependencies(List<Path> additions, List<Path> replaced, List
     public static final String POOL = "jarprobe-deps";
 
     public static ServerDependencies resolve(ServerTemplate.Info template, ServerMod target) throws IOException {
+        return resolve(template,target,false);
+    }
+
+    public static ServerDependencies resolve(ServerTemplate.Info template, ServerMod target, boolean client) throws IOException {
         var loaded = new LinkedHashMap<String,String>();
         var needed = new LinkedHashMap<String,Requirement>();
         var replaced = new ArrayList<Path>();
@@ -28,7 +32,7 @@ public record ServerDependencies(List<Path> additions, List<Path> replaced, List
         var issues = new ArrayList<String>();
         Requirement java = target.requirements().java();
         include(target, loaded, needed);
-        for (var mod : read(template, "mods")) {
+        for (var mod : read(template, "mods",client)) {
             if (!Collections.disjoint(mod.ids().keySet(), target.ids().keySet())) {
                 replaced.add(mod.file().getFileName());
             } else if (!mod.clientOnly()) {
@@ -36,7 +40,7 @@ public record ServerDependencies(List<Path> additions, List<Path> replaced, List
                 java = java.and(mod.requirements().java());
             }
         }
-        var pool = needed.isEmpty() ? List.<ServerMod>of() : read(template, POOL);
+        var pool = needed.isEmpty() ? List.<ServerMod>of() : read(template, POOL,client);
         // Each pass adds a previously absent ID. Recheck all constraints after adding transitive dependencies.
         var attempted = new HashSet<String>();
         while (additions.size() < 128) {
@@ -46,7 +50,7 @@ public record ServerDependencies(List<Path> additions, List<Path> replaced, List
             attempted.add(id);
             Requirement runtime = java;
             ServerMod best = pool.stream()
-                    .filter(m -> !m.clientOnly() && TemplateLibrary.fits(template, m.requirements()))
+                    .filter(m -> (client || !m.clientOnly()) && TemplateLibrary.fits(template, m.requirements()))
                     .filter(m -> compatibleJava(template, runtime, m.requirements().java()))
                     .filter(m -> Collections.disjoint(m.ids().keySet(), loaded.keySet()))
                     .filter(m -> version(m, id) != null && accepts(needed.get(id), version(m, id)))
@@ -100,7 +104,7 @@ public record ServerDependencies(List<Path> additions, List<Path> replaced, List
         mod.needs().forEach((id, range) -> needed.merge(id, range, Requirement::and));
     }
 
-    private static List<ServerMod> read(ServerTemplate.Info template, String folder) throws IOException {
+    private static List<ServerMod> read(ServerTemplate.Info template, String folder, boolean client) throws IOException {
         Path dir = template.dir().resolve(folder);
         if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) return List.of();
         var result = new ArrayList<ServerMod>();
@@ -108,7 +112,7 @@ public record ServerDependencies(List<Path> additions, List<Path> replaced, List
             for (var file : files.filter(f -> Files.isRegularFile(f, LinkOption.NOFOLLOW_LINKS))
                     .filter(f -> f.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar")).sorted().toList()) {
                 try {
-                    ServerMod.read(file).filter(m -> m.requirements().loader() == template.loader()).ifPresent(result::add);
+                    ServerMod.read(file,client).filter(m -> m.requirements().loader() == template.loader()).ifPresent(result::add);
                 } catch (IOException | IllegalArgumentException ignored) {
                     // A broken candidate cannot provide a dependency.
                 }

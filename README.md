@@ -33,8 +33,9 @@ Ready builds are on the [Releases](https://github.com/Elarnn/JarProbe/releases) 
 ## JarProbe Sandbox
 
 The GUI defaults to Sandbox. Drop a single JAR and confirm setup. Standalone applications run under Java 21.
-For Fabric, Forge and NeoForge the scanner selects a prepared loader server. Explicitly client-only Fabric mods
-receive static findings. Folder scans remain static. To use your own VM, select Local and acknowledge the warning.
+Auto offers the background client for a client-only Fabric JAR and looks for a loader server for other mods.
+Select **Sandbox → Client** to check one or more explicitly selected Fabric JARs in separate client processes.
+Folder scans remain static. To use your own VM, select Local and acknowledge the warning.
 Switching environments clears that acknowledgment.
 
 On Windows the sandbox requires an existing **WSL 2 distribution named Ubuntu**, x86-64, a non-root default user,
@@ -56,7 +57,7 @@ With `--sandbox`, a skipped run returns exit code 2 and keeps the static report.
 The worker starts with a new network and PID namespace, a read-only runtime and staged inputs, temporary
 storage in RAM, a 3 GiB memory ceiling, a 256-task limit and a runtime deadline. The host accepts a bounded
 JSON result, never a guest file path. Operating system isolation and agent logging are not proof of safety.
-Linux-specific limitations include no Windows APIs, no graphical Minecraft client and no internet for the sample.
+The sample has no access to Windows APIs, the desktop or the internet.
 A mod that needs a network service may act differently. Agent output is untrusted.
 
 For one Fabric JAR, the GUI checks the template library in Auto mode. If there is no compatible template,
@@ -64,7 +65,25 @@ it offers a Java 21 server and asks for Minecraft EULA acceptance before downloa
 JarProbe verifies downloads from Mojang and FabricMC and assembles the template without running an installer.
 The default cache is ~/.jarprobe/servers. The tested fallback for broad version ranges is Minecraft 1.21.1
 with Fabric Loader 0.16.14. Fabric API is staged in jarprobe-deps when published for that version.
-Other dependencies must be supplied separately. A client-only Fabric mod gets a static report.
+Other dependencies must be supplied separately. Server mode cannot load client-only mods.
+
+### Background Fabric client (GUI)
+
+Licensed Minecraft Java users can approve setup and the Minecraft EULA in the GUI. JarProbe selects a
+compatible Fabric profile from Mojang and Fabric metadata, verifies downloads and caches each version
+under ~/.jarprobe/clients. This mode targets Minecraft 1.19+ releases compatible with Java 21 and Linux
+x64 native libraries. Version ranges are hints about compatibility, not a guarantee of startup.
+Game files, Linux libraries, fonts and a minimal language set are staged without audio downloads.
+The cache includes Fabric API. Put any additional trusted dependencies in the matching template's
+jarprobe-deps folder. No other selected sample is automatically trusted as a dependency.
+
+On Ubuntu 24.04 the setup uses the system APT metadata to verify Xvfb packages and extracts them in
+~/.cache/jarprobe/xvfb-v1 without root. The host needs Mesa software rendering, XKB data and current
+Ubuntu package lists. The game runs in demo mode on a private display under Bubblewrap. JarProbe does
+not pass an account token, a real game directory, a desktop socket or a GPU device into the sandbox.
+The launcher stops the game after texture atlas creation plus a brief observation period. This checks
+startup only. No world is opened. Mod events count events attributed to the target, including class
+loading. A successful startup alone cannot establish that the mod is safe or that every feature ran.
 
 For Forge, NeoForge, CLI sandbox scans or a custom server, use an **offline-ready Linux server template**
 with an accepted EULA and all required libraries. Keep credentials and personal data out of it.

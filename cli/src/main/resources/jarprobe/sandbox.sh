@@ -32,6 +32,36 @@ prepare() (
     fi
 )
 prepare
+graphics=()
+if [[ ${4:-} == client ]]; then
+    # Keep X11 local to the private mount, PID and network namespaces.
+    display="$cache/xvfb-v1"
+    if [[ ! -x "$display/usr/bin/Xvfb" ]]; then
+        (
+            exec 9>"$cache/install.lock"
+            flock -w 180 9
+            [[ ! -x "$display/usr/bin/Xvfb" ]] || exit 0
+            tmp=$(mktemp -d "$cache/.graphics-XXXXXXXX")
+            trap 'rm -rf -- "$tmp"' EXIT
+            cd "$tmp"
+            for package in xvfb x11-xkb-utils libxfont2 libxkbfile1 libfontenc1; do
+                metadata=$(apt-cache show --no-all-versions "$package")
+                file=$(awk '/^Filename: / {print $2; exit}' <<< "$metadata")
+                hash=$(awk '/^SHA256: / {print $2; exit}' <<< "$metadata")
+                [[ $file == pool/* && $hash =~ ^[a-f0-9]{64}$ ]] || fail "Missing Ubuntu package metadata: $package"
+                curl -fsSL --retry 2 --max-time 90 --proto '=https' --proto-redir '=https' \
+                    -o package.deb "https://archive.ubuntu.com/ubuntu/$file"
+                echo "$hash  package.deb" | sha256sum --status -c - || fail "Invalid $package"
+                dpkg-deb -x package.deb display
+            done
+            mv display "$display"
+        )
+    fi
+    graphics=(--ro-bind "$display/usr" /graphics --ro-bind "$display/usr/bin/xkbcomp" /usr/bin/xkbcomp
+        --ro-bind /usr/share/X11/xkb /usr/share/X11/xkb --setenv DISPLAY :87
+        --setenv LD_LIBRARY_PATH /graphics/lib/x86_64-linux-gnu --setenv LIBGL_ALWAYS_SOFTWARE 1
+        --setenv LP_NUM_THREADS 2 --setenv ALSOFT_DRIVERS null --setenv XDG_RUNTIME_DIR /tmp/home)
+fi
 unit=$1
 seconds=$2
 shift 2
@@ -47,6 +77,7 @@ exec systemd-run --user --pipe --wait --collect --quiet --unit="$unit" \
     --ro-bind /usr/lib/x86_64-linux-gnu /usr/lib/x86_64-linux-gnu \
     --symlink usr/lib /lib --symlink usr/lib/x86_64-linux-gnu /lib64 \
     --ro-bind /usr/bin/bash /usr/bin/bash --symlink bash /usr/bin/sh --symlink usr/bin /bin \
+    "${graphics[@]}" \
     --ro-bind "$runtime/jre" /jre --ro-bind "$PWD/input" /input \
     --size 1610612736 --tmpfs /tmp --chdir /tmp --remount-ro / \
     /jre/bin/java -Xmx512m -Duser.home=/tmp/home -cp /input/scanner.jar \

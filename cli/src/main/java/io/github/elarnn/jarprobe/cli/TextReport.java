@@ -85,7 +85,7 @@ final class TextReport {
         standalone(out, Lang.t("Static analysis only (did not show up in the run)", "Только статика (при запуске не проявилось)"), report.assessment().visible(report.staticOnly()), processes);
         standalone(out, Lang.t("Run only (not linked to static findings)", "Только динамика (не связано со статическими находками)"), report.dynamicOnly(), processes);
         libraries(out, report.libraries());
-        serverActivity(out, report.serverActivity());
+        serverActivity(out, report.serverActivity(), report.run().client()!=null);
 
         StringJoiner totals = new StringJoiner(", ", Lang.t("All findings by original risk level: ", "Всего находок по исходному уровню риска: "), "");
         for (int i = RiskLevel.values().length - 1; i >= 0; i--) {
@@ -101,6 +101,7 @@ final class TextReport {
         if (run.server() != null) {
             line(out, run.server().heading() + " — " + run.server().text(run.sandbox()));
         }
+        if (run.client() != null) line(out, run.client().summary());
         if (run.sandbox()) line(out, run.sandboxNote());
         if (!run.executed()) {
             line(out, Lang.t("Run: not performed - ", "Запуск: не выполнялся — ") + run.skippedReason());
@@ -132,6 +133,8 @@ final class TextReport {
         if (run.timedOut()) {
             return Lang.t("stopped by the timeout after ", "прерван по таймауту через ") + time;
         }
+        if (run.client() != null && run.client().ready())
+            return Lang.t("client stopped after startup · ", "клиент остановлен после запуска · ") + time;
         if (run.exitCode() == null) {
             // Only the server run ends this way: JarProbe itself stopped the server once it was ready.
             return Lang.t("the server was stopped after getting ready, after ",
@@ -174,12 +177,12 @@ final class TextReport {
     }
 
     /** What the server did by itself: a counter and a few kinds of events instead of thousands of lines. */
-    private static void serverActivity(StringBuilder out, ScanReport.ServerActivity activity) {
+    private static void serverActivity(StringBuilder out, ScanReport.ServerActivity activity, boolean client) {
         if (activity == null) {
             return;
         }
-        section(out, ScanReport.ServerActivity.title());
-        line(out, activity.text());
+        section(out, ScanReport.ServerActivity.title(client));
+        line(out, activity.text(client));
         for (String example : activity.examples()) {
             line(out, "      " + example);
         }

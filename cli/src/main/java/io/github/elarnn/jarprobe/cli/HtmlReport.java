@@ -60,7 +60,7 @@ public final class HtmlReport {
         List<Finding> visible = report.assessment().visible(statics);
         if (!visible.isEmpty() || statics.isEmpty()) staticFindings(html, visible);
         libraries(html, report.libraries());
-        serverActivity(html, report.serverActivity());
+        serverActivity(html, report.serverActivity(), report.run().client()!=null);
         metadata(html, report.metadata());
         totals(html, report);
 
@@ -132,14 +132,14 @@ public final class HtmlReport {
     }
 
     /** What the server did by itself: one card with a counter. */
-    private static void serverActivity(StringBuilder html, ScanReport.ServerActivity activity) {
+    private static void serverActivity(StringBuilder html, ScanReport.ServerActivity activity, boolean client) {
         if (activity == null) {
             return;
         }
-        html.append("<section><h2>").append(escape(ScanReport.ServerActivity.title())).append("</h2>\n")
-                .append("<p class=\"hint\">").append(escape(activity.text())).append("</p>\n")
+        html.append("<section><h2>").append(escape(ScanReport.ServerActivity.title(client))).append("</h2>\n")
+                .append("<p class=\"hint\">").append(escape(activity.text(client))).append("</p>\n")
                 .append("<div class=\"card lib\">\n<div class=\"card-head\">").append(riskBadge(activity.maxRisk()))
-                .append(" <strong>" + Lang.t("The server and the loader", "Сервер и загрузчик") + "</strong> <span class=\"count\">").append(activity.events())
+                .append(" <strong>" + (client ? Lang.t("Client and loader","Клиент и загрузчик") : Lang.t("The server and the loader", "Сервер и загрузчик")) + "</strong> <span class=\"count\">").append(activity.events())
                 .append("</span></div>\n<ul class=\"evidence\">\n");
         for (String example : activity.examples()) {
             html.append("<li>").append(escape(example)).append("</li>\n");
@@ -159,6 +159,7 @@ public final class HtmlReport {
             }
             html.append("<br>");
         }
+        if (run.client() != null) html.append(escape(run.client().summary())).append("<br>");
         if (run.sandbox()) html.append(escape(run.sandboxNote())).append("<br>");
         if (!run.executed()) {
             html.append(Lang.t("Not performed - ", "Не выполнялся — ")).append(escape(run.skippedReason()));

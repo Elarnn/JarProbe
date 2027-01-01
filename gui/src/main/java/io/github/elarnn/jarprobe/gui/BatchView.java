@@ -27,11 +27,15 @@ final class BatchView extends VBox {
     private final TableView<Row> table = new TableView<>();
 
     BatchView(List<Row> rows, Consumer<Row> open, Runnable home) {
+        this(rows,open,home,false);
+    }
+
+    BatchView(List<Row> rows, Consumer<Row> open, Runnable home, boolean client) {
         super(14);
         getStyleClass().add("progress-screen");
         long high = rows.stream().filter(r -> r.points()>=60).count();
         long errors = rows.stream().filter(r -> r.error()!=null).count();
-        var summary = Ui.label(t("Static scan · ","Статическая проверка · ")+rows.size()
+        var summary = Ui.label((client ? t("Client · ","Клиент · ") : t("Static scan · ","Статическая проверка · "))+rows.size()
                 +t("    High risk or above · ","    Высокий риск и выше · ")+high
                 +t("    Errors · ","    Ошибки · ")+errors,"option-title");
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
@@ -55,7 +59,14 @@ final class BatchView extends VBox {
                     case HIGH_RISK -> t("High risk","Высокий риск");
                     case MALICIOUS -> t("Malicious","Вредоносный");
                 });
-        column(t("Family / method","Семейство / метод"),235,Row::family);
+        if (client) {
+            column(t("Startup","Запуск"),145,row -> {
+                if (row.report()==null || row.report().run().client()==null) return t("Skipped","Пропущен");
+                return row.report().run().client().ready() ? t("Ready","Готов") : t("Incomplete","Неполный");
+            });
+            column(t("Mod events","События мода"),125,row -> row.report()==null || row.report().run().observation()==null
+                    ? "—" : Integer.toString(row.report().run().observation().targetEvents()));
+        } else column(t("Family / method","Семейство / метод"),235,Row::family);
         table.getItems().setAll(rows);
         score.setSortType(TableColumn.SortType.DESCENDING);
         table.getSortOrder().add(score);

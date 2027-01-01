@@ -85,6 +85,7 @@ public final class JarProbeApp extends Application {
     /** The official lists are being asked before the scan; a second click must not start another question. */
     private boolean planning;
     private boolean sandboxConfirmed;
+    private boolean clientConfirmed;
     private ScanReport report;
     private Path reportedJar;
     private Scan.Options reportedOptions;
@@ -231,6 +232,10 @@ public final class JarProbeApp extends Application {
     }
 
     void startBatch(List<Path> inputs) {
+        if (home.clientSelected() && inputs.stream().noneMatch(java.nio.file.Files::isDirectory)) {
+            startClient(inputs,home.options());
+            return;
+        }
         boolean modrinth = home.options().modrinth();
         Task<List<BatchScan.Row>> task = new Task<>() {
             @Override protected List<BatchScan.Row> call() throws Exception {
@@ -268,8 +273,63 @@ public final class JarProbeApp extends Application {
         runningThread.start();
     }
 
+    private void startClient(List<Path> inputs, Scan.Options options) {
+        if (inputs.isEmpty() || running != null || !options.sandbox()) return;
+        if (!clientConfirmed) {
+            var accept = new javafx.scene.control.ButtonType(Lang.t("I accept the EULA", "Принимаю EULA"));
+            var dialog = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION,
+                    Lang.t("For licensed Minecraft Java users. JarProbe downloads compatible clients, Fabric, Java and Xvfb as needed. "
+                            + "Each JAR runs separately in Ubuntu / WSL 2 without a game window, account data or external network. "
+                            + "Accept the Minecraft EULA for this session? https://aka.ms/MinecraftEULA",
+                            "Для владельцев Minecraft Java. JarProbe загрузит нужные версии клиента, Fabric, Java и Xvfb. "
+                            + "Каждый JAR запускается отдельно в Ubuntu / WSL 2 без окна игры, данных аккаунта и внешней сети. "
+                            + "Принять EULA Minecraft на этот сеанс? https://aka.ms/MinecraftEULA"),
+                    accept, javafx.scene.control.ButtonType.CANCEL);
+            dialog.initOwner(stage);
+            dialog.setHeaderText(Lang.t("Background client · ", "Фоновый клиент · ") + inputs.size() + " JAR");
+            if (dialog.showAndWait().orElse(null) != accept) return;
+            clientConfirmed = true;
+        }
+        var task = new ClientTask(inputs, options);
+        var bar = new javafx.scene.control.ProgressBar();
+        bar.setMaxWidth(Double.MAX_VALUE);
+        bar.progressProperty().bind(task.progressProperty());
+        var status = Ui.wrapped("", "option-title");
+        status.textProperty().bind(task.messageProperty());
+        var cancel = Ui.button(Lang.t("Cancel","Отмена"),Icon.X,false);
+        cancel.setOnAction(e -> task.cancel(true));
+        var panel = new VBox(16, Ui.label(Lang.t("Background client · Fabric", "Фоновый клиент · Fabric"),"title-lg"),
+                status,bar,cancel);
+        panel.getStyleClass().add("card");
+        panel.setMaxSize(680,Region.USE_PREF_SIZE);
+        task.setOnSucceeded(e -> {
+            finished();
+            List<BatchScan.Row> rows = task.getValue();
+            if (rows.size()==1 && rows.getFirst().report()!=null && rows.getFirst().error()==null) {
+                showReport(rows.getFirst().report(),inputs.getFirst(),options);
+                return;
+            }
+            batch = new BatchView(rows,row -> {
+                newScan.setText(Lang.t("To results","К списку"));
+                showReport(row.report(),Path.of(row.file()),options);
+            },this::showHome,true);
+            show(batch,false);
+        });
+        task.setOnCancelled(e -> { finished(); showHome(); });
+        task.setOnFailed(e -> { finished(); showError(inputs.getFirst(),task.getException()); });
+        running = task;
+        runningThread = new Thread(task,"jarprobe-client");
+        runningThread.setDaemon(true);
+        show(new StackPane(panel),false);
+        runningThread.start();
+    }
+
     void startScan(Path jar) {
         Scan.Options options = home.options();
+        if (home.clientSelected()) {
+            startClient(List.of(jar),options);
+            return;
+        }
         if (!options.staticOnly() && !options.sandbox() && !home.localAllowed()) {
             home.requestConsent();
             toast(Icon.ALERT, Lang.t("Confirm local execution first.", "Подтвердите запуск без изоляции."), true);
@@ -373,14 +433,25 @@ public final class JarProbeApp extends Application {
         if (planning) {
             return;
         }
+        var client = new java.util.concurrent.atomic.AtomicBoolean();
         Task<InstallPlan> task = new Task<>() {
             @Override
             protected InstallPlan call() throws Exception {
+                if (options.sandbox() && !options.viaServer()
+                        && io.github.elarnn.jarprobe.cli.loader.ServerMod.clientOnly(jar)
+                        && !Scan.blockedBySignature(jar)) {
+                    client.set(true);
+                    return null;
+                }
                 return missingServerPlan(jar, options);
             }
         };
         task.setOnSucceeded(e -> {
             planning = false;
+            if (client.get()) {
+                startClient(List.of(jar),options);
+                return;
+            }
             InstallPlan plan = task.getValue();
             boolean install = plan != null
                     && InstallDialog.show(stage, plan, url -> getHostServices().showDocument(url));

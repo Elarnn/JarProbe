@@ -152,6 +152,8 @@ final class Format {
             return Lang.t("Not run - ", "Не запускался — ") + run.skippedReason();
         }
         String time = duration(run.durationMillis());
+        if (run.client() != null && run.client().ready())
+            return Lang.t("Client stopped after startup · ", "Клиент остановлен после запуска · ") + time;
         if (run.timedOut()) {
             return Lang.t("Stopped by the timeout after ", "Прерван по таймауту через ") + time;
         }

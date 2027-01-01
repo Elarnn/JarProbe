@@ -118,7 +118,7 @@ final class ReportView extends StackPane {
             libraries(page, report.libraries());
         }
         if (report.serverActivity() != null) {
-            serverActivity(page, report.serverActivity());
+            serverActivity(page, report.serverActivity(), report.run().client()!=null);
         }
         if (!report.metadata().isEmpty()) {
             metadata(page, report.metadata());
@@ -275,6 +275,14 @@ final class ReportView extends StackPane {
         text.setMinWidth(0);
         HBox.setHgrow(text, Priority.ALWAYS);
         if (run.sandbox()) text.getChildren().add(Ui.wrapped(run.sandboxNote(), "option-hint"));
+        if (run.client() != null) {
+            var client = run.client();
+            text.getChildren().add(Ui.wrapped("Minecraft " + client.minecraft() + " · Fabric " + client.loaderVersion()
+                    + Lang.t(" · background client", " · фоновый клиент"), "option-title"));
+            text.getChildren().add(Ui.wrapped(client.ready()
+                    ? Lang.t("Texture atlas built. No world was entered.", "Атлас текстур создан. Вход в мир не выполнялся.")
+                    : Lang.t("Client initialization not confirmed.", "Инициализация клиента не подтверждена."), "note-text"));
+        }
         if (run.server() != null) {
             // The server run is always visible: either the mod's code really ran here, or it did not run at all.
             Label server = Ui.wrapped(run.server().heading() + Lang.t(" - ", " — ") + run.server().text(run.sandbox()), "option-warning");
@@ -475,14 +483,14 @@ final class ReportView extends StackPane {
     }
 
     /** What the server did by itself: one card with a counter, not thousands of findings. */
-    private static void serverActivity(List<Row> page, ScanReport.ServerActivity activity) {
-        section(page, Icon.PACKAGE, ScanReport.ServerActivity.title(), 1, activity.text());
-        page.add(new Row(IN_SECTION, () -> serverCard(activity)));
+    private static void serverActivity(List<Row> page, ScanReport.ServerActivity activity, boolean client) {
+        section(page, Icon.PACKAGE, ScanReport.ServerActivity.title(client), 1, activity.text(client));
+        page.add(new Row(IN_SECTION, () -> serverCard(activity,client)));
     }
 
-    private static Node serverCard(ScanReport.ServerActivity activity) {
+    private static Node serverCard(ScanReport.ServerActivity activity, boolean client) {
         HBox head = new HBox(10, FindingCard.riskBadge(activity.maxRisk()),
-                Ui.label(Lang.t("The server and the loader", "Сервер и загрузчик"), "card-title"), Ui.label(String.valueOf(activity.events()), "count-pill"));
+                Ui.label((client ? Lang.t("Client and loader","Клиент и загрузчик") : Lang.t("The server and the loader", "Сервер и загрузчик")), "card-title"), Ui.label(String.valueOf(activity.events()), "count-pill"));
         head.setAlignment(Pos.CENTER_LEFT);
         VBox card = new VBox(8, head);
         for (String example : activity.examples()) {

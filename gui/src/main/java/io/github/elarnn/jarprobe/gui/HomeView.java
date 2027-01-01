@@ -50,6 +50,7 @@ final class HomeView extends ScrollPane {
     private final CheckBox consent = new CheckBox(Lang.t("I understand the risks of running locally", "Я понимаю риски локального запуска"));
     private final ToggleGroup modes = new ToggleGroup();
     private final ToggleButton ordinaryMode = new ToggleButton(Lang.t("Static + run", "Статика + динамика"));
+    private final ToggleButton clientMode = new ToggleButton(Lang.t("Client", "Клиент"));
     private final ToggleButton serverMode = new ToggleButton(Lang.t("Through the loader server", "Через сервер загрузчика"));
     private final TextField library = new TextField(TemplateLibrary.defaultDir().toString());
     private final TextField template = new TextField();
@@ -131,11 +132,21 @@ final class HomeView extends ScrollPane {
     }
 
     /** Stage 17: the mod runs inside a copy of the user's loader server instead of java -jar. */
+    boolean clientSelected() {
+        return clientMode.isSelected() && isolated.isSelected() && !staticOnly.isSelected();
+    }
+
     private VBox modeCard() {
-        HBox segmented = new HBox(2, ordinaryMode, serverMode);
+        HBox segmented = new HBox(2, ordinaryMode, clientMode, serverMode);
         segmented.getStyleClass().add("segmented");
         segmented.setMinWidth(Region.USE_PREF_SIZE);
         ordinaryMode.setToggleGroup(modes);
+        clientMode.setToggleGroup(modes);
+        clientMode.setId("client-mode");
+        clientMode.disableProperty().bind(local.selectedProperty());
+        local.selectedProperty().addListener((o,old,selected) -> {
+            if (selected && clientMode.isSelected()) ordinaryMode.setSelected(true);
+        });
         serverMode.setToggleGroup(modes);
         ordinaryMode.setSelected(true);
         modes.selectedToggleProperty().addListener((obs, old, now) -> {
@@ -338,8 +349,8 @@ final class HomeView extends ScrollPane {
             note.setText(local.isSelected()
                     ? Lang.t("No isolation. The JAR runs with your permissions and can read passwords, change files and access the network. The agent only observes. Use a disposable VM.",
                     "Без изоляции. JAR получит ваши права и сможет читать пароли, менять файлы и выходить в сеть. Агент только наблюдает. Используйте отдельную виртуальную машину.")
-                    : Lang.t("Ubuntu / WSL 2 · Linux, no external network. Java 21 and Bubblewrap are downloaded once. Auto can prepare a Fabric server. Client-only mods get static analysis only.",
-                    "Ubuntu / WSL 2 без внешней сети. Java 21 и Bubblewrap загружаются один раз. Автовыбор предложит подготовить сервер Fabric. Клиентские моды проверяются только статически."));
+                    : Lang.t("Ubuntu / WSL 2 · Linux, no external network. Java 21 and Bubblewrap are downloaded once. Auto offers the background client for client-only Fabric mods. Choose Client to test multiple JARs.",
+                    "Ubuntu / WSL 2 без внешней сети. Java 21 и Bubblewrap загружаются один раз. Для клиентских модов Fabric автовыбор предложит фоновый клиент. Для нескольких JAR выберите «Клиент»."));
             ordinaryMode.setText(local.isSelected() ? Lang.t("Static + run", "Статика + динамика")
                     : Lang.t("Auto", "Автовыбор"));
         };

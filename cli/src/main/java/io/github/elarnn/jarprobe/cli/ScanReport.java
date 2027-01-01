@@ -150,6 +150,15 @@ public record ScanReport(
         }
     }
 
+    /** Reaching a texture atlas is evidence of client startup, not proof that the mod executed. */
+    public record ClientMode(String minecraft, String loaderVersion, boolean ready, String console) {
+        public String summary() {
+            return "Minecraft " + minecraft + " · Fabric " + loaderVersion + Lang.t(" · background client", " · фоновый клиент")
+                    + (ready ? Lang.t(" · texture atlas created", " · атлас текстур создан")
+                             : Lang.t(" · startup not confirmed", " · запуск не подтверждён"));
+        }
+    }
+
     /**
      * @param executed whether the jar was run; if not, the reason is in skippedReason
      * @param exitCode exit code; null if there was no run or it was interrupted by the timeout
@@ -160,7 +169,14 @@ public record ScanReport(
      */
     public record Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
                       long durationMillis, String workDir, boolean vmHidden, ServerMode server,
-                      RunEvidence observation, boolean sandbox) {
+                      RunEvidence observation, boolean sandbox, ClientMode client) {
+        public Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
+                   long durationMillis, String workDir, boolean vmHidden, ServerMode server,
+                   RunEvidence observation, boolean sandbox) {
+            this(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server,
+                    observation, sandbox, null);
+        }
+
 
         public Run(boolean executed, String skippedReason, Integer exitCode, boolean timedOut,
                    long durationMillis, String workDir, boolean vmHidden, ServerMode server, RunEvidence observation) {
@@ -168,7 +184,7 @@ public record ScanReport(
         }
 
         Run inSandbox() {
-            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, null, vmHidden, server, observation, true);
+            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, null, vmHidden, server, observation, true, client);
         }
 
         public String sandboxNote() {
@@ -182,7 +198,7 @@ public record ScanReport(
         }
 
         Run observed(RunEvidence evidence) {
-            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server, evidence, sandbox);
+            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server, evidence, sandbox, client);
         }
 
         public static String vmHiddenTitle() {
@@ -213,7 +229,7 @@ public record ScanReport(
         }
 
         Run withServer(ServerMode server) {
-            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server, observation, sandbox);
+            return new Run(executed, skippedReason, exitCode, timedOut, durationMillis, workDir, vmHidden, server, observation, sandbox, client);
         }
     }
 
@@ -326,6 +342,16 @@ public record ScanReport(
      * @param examples one description of each kind of event, the riskiest first
      */
     public record ServerActivity(int events, int classes, RiskLevel maxRisk, List<String> examples) {
+
+        public static String title(boolean client) {
+            return client ? Lang.t("Client and loader activity", "События клиента и загрузчика") : title();
+        }
+
+        public String text(boolean client) {
+            if (!client) return text();
+            return Lang.t("Events without a stack frame from the target JAR · ",
+                    "События без кода проверяемого JAR в стеке · ") + events;
+        }
 
         public static String title() {
             return Lang.t("Folded: the server's own work", "Свёрнуто: работа самого сервера");

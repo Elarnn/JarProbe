@@ -304,6 +304,25 @@ class WindowFlowTest {
     }
 
     @Test
+    void clientModeIsSandboxOnly() throws Exception {
+        fx(() -> {
+            var home = new HomeView(path -> {});
+            inScene(home, 1000, 1100);
+            var client = (ToggleButton) home.lookup("#client-mode");
+            assertFalse(home.clientSelected());
+            client.fire();
+            assertTrue(home.clientSelected());
+            assertFalse(home.options().viaServer());
+            assertTrue(home.options().sandbox());
+            ((ToggleButton) home.lookup("#local-mode")).fire();
+            assertTrue(client.isDisabled());
+            assertFalse(home.clientSelected());
+            assertFalse(client.isSelected());
+            return null;
+        });
+    }
+
+    @Test
     void sandboxDefaultAndLocalConsent() throws Exception {
         fx(() -> {
             var home = new HomeView(path -> {});

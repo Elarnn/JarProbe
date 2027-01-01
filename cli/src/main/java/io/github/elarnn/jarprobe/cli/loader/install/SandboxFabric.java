@@ -38,6 +38,10 @@ public final class SandboxFabric {
         if (mod.loader() != LoaderType.FABRIC || ServerMod.clientOnly(jar)
                 || !mod.java().allows(Version.of("21"))) return Optional.empty();
         if (TemplateLibrary.choose(library, TemplateLibrary.list(library), mod).isPresent()) return Optional.empty();
+        return select(mod, library);
+    }
+
+    Optional<InstallPlan> select(ModRequirements mod, Path library) throws IOException, InterruptedException {
         var options = new ServerCatalog(sources, downloads).options(LoaderType.FABRIC);
         var hint = Version.parse(mod.fileMinecraft()).orElse(BASE);
         var selected = options.stream().filter(o -> mod.minecraft().allows(o.minecraft()))
@@ -102,7 +106,7 @@ public final class SandboxFabric {
         return parts[0].replace('.', '/') + "/" + parts[1] + "/" + parts[2] + "/" + parts[1] + "-" + parts[2] + ".jar";
     }
 
-    private void artifact(String relative, Path file, Consumer<String> progress) throws IOException, InterruptedException {
+    void artifact(String relative, Path file, Consumer<String> progress) throws IOException, InterruptedException {
         URI url = maven.resolve(relative);
         progress.accept(t("Downloading ", "Скачиваю ") + file.getFileName());
         String expected = downloads.publishedSha1(url).orElseThrow(() -> new IOException("Missing SHA-1: " + url));
@@ -110,7 +114,7 @@ public final class SandboxFabric {
     }
 
     // Only the official Fabric API goes in the dependency pool. ServerDependencies selects it when needed.
-    private void fabricApi(InstallPlan plan, Path temp, Consumer<String> progress) throws IOException, InterruptedException {
+    void fabricApi(InstallPlan plan, Path temp, Consumer<String> progress) throws IOException, InterruptedException {
         var versions = ServerCatalog.xmlValues(downloads.text(maven.resolve(API + "maven-metadata.xml")), "version");
         var api = versions.stream().filter(v -> v.endsWith("+" + plan.minecraft()))
                 .filter(v -> v.matches("[0-9.]+[+][0-9.]+")).reduce((a,b) -> b);

@@ -37,7 +37,7 @@ public record Assessment(Coverage coverage, List<Threat> threats, List<Group> ob
         if (run.exitCode() != null && run.exitCode() != 0) return Coverage.FAILED;
         if (e == null) return Coverage.PARTIAL;
         if (!e.agentReady() && e.events() == 0) return Coverage.NO_AGENT;
-        if (!e.agentReady() || e.targetEvents() == 0 || (run.exitCode() == null && !run.ranOnServer())
+        if (!e.agentReady() || e.targetEvents() == 0 || (run.exitCode() == null && !run.ranOnServer() && (run.client() == null || !run.client().ready()))
                 || (run.server() != null && (!run.server().ready() || run.server().fellBack()))) return Coverage.PARTIAL;
         return Coverage.OBSERVED;
     }

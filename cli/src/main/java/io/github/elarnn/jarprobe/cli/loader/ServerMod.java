@@ -35,6 +35,10 @@ public record ServerMod(Path file, ModRequirements requirements, boolean clientO
     }
 
     public static Optional<ServerMod> read(Path file) throws IOException {
+        return read(file,false);
+    }
+
+    public static Optional<ServerMod> read(Path file, boolean clientSide) throws IOException {
         var requirements = ModRequirements.read(file);
         if (requirements.isEmpty()) return Optional.empty();
         var ids = new LinkedHashMap<String,String>();
@@ -49,13 +53,14 @@ public record ServerMod(Path file, ModRequirements requirements, boolean clientO
                 } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
                     root = JSON.missingNode();
                 }
+                if (clientSide && "server".equals(root.path("environment").asText())) return Optional.empty();
                 client = "client".equals(root.path("environment").asText());
                 identities(root, ids);
                 root.path("depends").properties().forEach(entry -> {
                     if (!BUILTINS.contains(entry.getKey()) && valid(entry.getKey()))
                         needs.put(entry.getKey(), ModRequirements.fabricDependency(entry.getValue()));
                 });
-                if (!client) nested(zip, root, bundled);
+                if (!client || clientSide) nested(zip, root, bundled, clientSide);
             } else {
                 String name = zip.getEntry("META-INF/neoforge.mods.toml") == null
                         ? "META-INF/mods.toml" : "META-INF/neoforge.mods.toml";
@@ -95,7 +100,7 @@ public record ServerMod(Path file, ModRequirements requirements, boolean clientO
     }
 
     // Fabric API bundles many individual modules. Bound both compressed container reads and expanded entries.
-    private static void nested(ZipFile zip, JsonNode root, Map<String,String> ids) {
+    private static void nested(ZipFile zip, JsonNode root, Map<String,String> ids, boolean clientSide) {
         int remaining = 32 * 1024 * 1024, count = 0;
         byte[] buffer = new byte[8192];
         for (var item : root.path("jars")) {
@@ -111,7 +116,7 @@ public record ServerMod(Path file, ModRequirements requirements, boolean clientO
                         remaining -= bytes.length;
                         if (bytes.length <= 262144) {
                             JsonNode child = JSON.readTree(bytes);
-                            if (!"client".equals(child.path("environment").asText())) identities(child, ids);
+                            if (!(clientSide ? "server" : "client").equals(child.path("environment").asText())) identities(child, ids);
                         }
                         break;
                     }

@@ -61,7 +61,23 @@ public final class Scan {
     public record Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm,
                           boolean viaServer, Path serverTemplate, Path serverTemplates,
                           boolean installServer, boolean minecraftEulaAccepted, boolean modrinth,
-                          boolean sandbox) {
+                          boolean sandbox, Path clientTemplate) {
+        public Options {
+            if (clientTemplate != null && (!sandbox || viaServer || staticOnly))
+                throw new IllegalArgumentException("The client requires a dedicated sandbox run");
+        }
+
+        public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm, boolean viaServer,
+                       Path serverTemplate, Path serverTemplates, boolean installServer, boolean minecraftEulaAccepted,
+                       boolean modrinth, boolean sandbox) {
+            this(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, serverTemplates, installServer,
+                    minecraftEulaAccepted, modrinth, sandbox, null);
+        }
+
+        public Options withClient(Path template) {
+            return new Options(timeout, false, null, false, false, null, null, false, false,
+                    modrinth, true, java.util.Objects.requireNonNull(template));
+        }
 
         public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm, boolean viaServer,
                        Path serverTemplate, Path serverTemplates, boolean installServer, boolean minecraftEulaAccepted,
@@ -72,7 +88,7 @@ public final class Scan {
 
         public Options withSandbox(boolean enabled) {
             return new Options(timeout, staticOnly, workRoot, hideVm, viaServer, serverTemplate, serverTemplates,
-                    installServer, minecraftEulaAccepted, modrinth, enabled);
+                    installServer, minecraftEulaAccepted, modrinth, enabled, clientTemplate);
         }
 
         public Options(Duration timeout, boolean staticOnly, Path workRoot, boolean hideVm, boolean viaServer,
@@ -82,7 +98,7 @@ public final class Scan {
 
         public Options withModrinth(boolean enabled) {
             return new Options(timeout,staticOnly,workRoot,hideVm,viaServer,serverTemplate,serverTemplates,installServer,
-                    minecraftEulaAccepted,enabled,sandbox);
+                    minecraftEulaAccepted,enabled,sandbox,clientTemplate);
         }
 
         /** The server run from a prepared library, without the automatic install. */
@@ -187,7 +203,7 @@ public final class Scan {
         DynamicRunner.Result result = null;
         ScanReport.ServerMode server = null;
         ScanReport.UnverifiedMod skippedMod = null;
-        if (signature == null && !options.staticOnly() && options.sandbox() && !options.viaServer()
+        if (signature == null && !options.staticOnly() && options.sandbox() && !options.viaServer() && options.clientTemplate() == null
                 && ModLoaderDetector.detect(target).isPresent()) {
             options = new Options(options.timeout(),
                     false, options.workRoot(), options.hideVm(), true, options.serverTemplate(), options.serverTemplates(),
@@ -270,13 +286,13 @@ public final class Scan {
 
         ScanReport.Run run = server == null ? result.run() : result.run().withServer(server);
         // On a loader's server most of the events are the server's own start: only those with the mod on the stack count.
-        Set<String> modClasses = run.ranOnServer() ? ServerNoise.classesOf(target) : null;
+        Set<String> modClasses = run.ranOnServer() || run.client() != null ? ServerNoise.classesOf(target) : null;
         if (options.sandbox() && !options.staticOnly()) run = run.inSandbox();
         if (run.executed() && !options.sandbox()) {
             run = run.observed(RunEvidence.collect(target, run, result.findings(), modClasses));
         }
         return ReportBuilder.build(info, staticFindings, run, dynamicFindings,
-                signature != null ? null : skippedMod != null ? skippedMod : unverifiedMod(target, options, server, staticFindings, run.workDir()), Libraries.DEFAULT, modClasses);
+                signature != null || run.client() != null || skippedMod != null ? skippedMod : unverifiedMod(target, options, server, staticFindings, run.workDir()), Libraries.DEFAULT, modClasses);
     }
 
     /**

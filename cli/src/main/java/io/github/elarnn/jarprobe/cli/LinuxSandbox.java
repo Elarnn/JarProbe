@@ -37,7 +37,7 @@ public final class LinuxSandbox {
 
     static SandboxWorker.Evidence run(Path target, String hash, Scan.Options options, Consumer<String> detail)
             throws IOException, InterruptedException {
-        if (!options.viaServer() && !DynamicRunner.hasMainClass(target)) {
+        if (options.clientTemplate() == null && !options.viaServer() && !DynamicRunner.hasMainClass(target)) {
             var skipped = DynamicRunner.Result.skipped(t("No Main-Class. Select loader server mode for a mod.",
                     "Нет Main-Class. Для мода выберите режим сервера загрузчика."));
             return new SandboxWorker.Evidence(skipped.run().inSandbox(), List.of(), List.of(), null);
@@ -52,6 +52,7 @@ public final class LinuxSandbox {
         var evidence = new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                 .readValue(json, SandboxWorker.Evidence.class);
         if (evidence == null || evidence.run() == null || !evidence.run().sandbox()
+                || (options.clientTemplate() != null) != (evidence.run().client() != null)
                 || evidence.run().workDir() != null || evidence.events() == null || evidence.dumps() == null
                 || evidence.run().observation() == null || options.viaServer() != (evidence.run().server() != null)
                 || (options.viaServer() && (evidence.run().server().officialSite() != null || evidence.run().server().fellBack()))) {
@@ -82,6 +83,11 @@ public final class LinuxSandbox {
                 Path copy = Files.copy(target, input.resolve("target.jar"));
                 if (!hash.equals(Scan.digest(copy, "SHA-256"))) throw new IOException("JAR changed during scan");
                 if (options.viaServer()) stageServer(copy, input.resolve("server"), options);
+                if (options.clientTemplate() != null) {
+                    var path = options.clientTemplate();
+                    if (!Files.isRegularFile(path.resolve("client.info"))) throw new IOException("Missing client");
+                    stageTree(path.toRealPath(), input.resolve("client"));
+                }
             }
             detail.accept(t("Preparing Linux sandbox and checking isolation…",
                     "Подготовка Linux и проверка изоляции…"));
@@ -89,7 +95,7 @@ public final class LinuxSandbox {
             String unit = "jarprobe-" + UUID.randomUUID().toString().replace("-", "");
             List<String> args = new ArrayList<>(List.of("/bin/bash", "./sandbox.sh", unit, Long.toString(seconds)));
             if (options == null) args.add("probe");
-            else args.addAll(List.of(Long.toString(options.timeout().toSeconds()), Boolean.toString(options.viaServer()),
+            else args.addAll(List.of(Long.toString(options.timeout().toSeconds()), options.clientTemplate() == null ? Boolean.toString(options.viaServer()) : "client",
                     Boolean.toString(options.hideVm()), Lang.russian() ? "ru" : "en"));
             String response = invoke(stage, unit, args, seconds + 440);
             if (options == null && !response.equals(READY)) throw new IOException("Sandbox probe failed");
@@ -117,6 +123,10 @@ public final class LinuxSandbox {
         Path source = dir.toRealPath();
         if (source.getFileName() == null || destination.toAbsolutePath().startsWith(source)) throw new IOException("Invalid template root");
         Path templateDir = destination.resolve(source.getFileName());
+        stageTree(source, templateDir);
+    }
+
+    private static void stageTree(Path source, Path templateDir) throws IOException {
         Files.walkFileTree(source, new SimpleFileVisitor<>() {
             long bytes;
             @Override public FileVisitResult preVisitDirectory(Path path, BasicFileAttributes attrs) throws IOException {

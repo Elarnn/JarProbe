@@ -47,6 +47,7 @@ public final class SandboxWorker {
         }
         Lang.set(Lang.of(args[3]));
         Path input = Path.of("/input/target.jar");
+        boolean client = "client".equals(args[1]);
         boolean server = Boolean.parseBoolean(args[1]);
         Path template = null;
         if (server) {
@@ -59,7 +60,9 @@ public final class SandboxWorker {
         Files.createDirectories(Path.of("/tmp/home"));
         DynamicRunner.Result result;
         ScanReport.ServerMode mode = null;
-        if (server) {
+        if (client) {
+            result = ClientRunner.run(input, options.timeout());
+        } else if (server) {
             var outcome = new ServerRunner(null).run(input, options, phase -> {}, step -> {});
             result = outcome.result();
             mode = outcome.mode();
@@ -68,9 +71,9 @@ public final class SandboxWorker {
         }
         var run = result.run().withServer(mode);
         var scanner = JarScanner.withDefaultRules();
-        var unverified = Scan.unverifiedMod(input, options, mode, server ? scanner.scan(input) : List.of(), run.workDir());
+        var unverified = client ? ClientRunner.problem(run) : Scan.unverifiedMod(input, options, mode, server ? scanner.scan(input) : List.of(), run.workDir());
         if (run.executed()) {
-            var seen = RunEvidence.collect(input, run, result.findings(), server ? ServerNoise.classesOf(input) : null);
+            var seen = RunEvidence.collect(input, run, result.findings(), server || client ? ServerNoise.classesOf(input) : null);
             run = run.observed(seen);
             if (!seen.agentReady() || !Files.isRegularFile(Path.of(run.workDir(), "events.jsonl"))) {
                 unverified = new ScanReport.UnverifiedMod("JAR",
