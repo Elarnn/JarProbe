@@ -221,7 +221,7 @@ public final class ServerCatalog {
     }
 
     /** The text of every &lt;tag&gt; of the document. The parser is closed: no external entities, no doctype. */
-    private static List<String> xmlValues(String xml, String tag) throws IOException {
+    static List<String> xmlValues(String xml, String tag) throws IOException {
         try {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);

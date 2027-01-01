@@ -53,7 +53,8 @@ public final class TemplateLibrary {
         }
         List<ServerTemplate.Info> templates = new ArrayList<>();
         try (Stream<Path> children = Files.list(library)) {
-            for (Path child : children.filter(Files::isDirectory).sorted().toList()) {
+            for (Path child : children.filter(Files::isDirectory)
+                    .filter(p -> !p.getFileName().toString().startsWith(".jarprobe-install-")).sorted().toList()) {
                 ServerTemplate.describe(child).ifPresent(templates::add);
             }
         }

@@ -42,7 +42,13 @@ public final class LinuxSandbox {
                     "Нет Main-Class. Для мода выберите режим сервера загрузчика."));
             return new SandboxWorker.Evidence(skipped.run().inSandbox(), List.of(), List.of(), null);
         }
-        String json = execute(target, hash, options, detail);
+        String transport = execute(target, hash, options, detail);
+        byte[] json;
+        try (var gzip = new java.util.zip.GZIPInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(transport)))) {
+            int cap = 96 * 1024 * 1024;
+            json = gzip.readNBytes(cap + 1);
+            if (json.length > cap) throw new IOException("Sandbox response exceeds 96 MiB");
+        } catch (IllegalArgumentException ex) { throw new IOException("Invalid sandbox frame",ex); }
         var evidence = new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                 .readValue(json, SandboxWorker.Evidence.class);
         if (evidence == null || evidence.run() == null || !evidence.run().sandbox()

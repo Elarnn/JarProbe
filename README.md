@@ -59,10 +59,17 @@ JSON result, never a guest file path. Operating system isolation and agent loggi
 Linux-specific limitations include no Windows APIs, no graphical Minecraft client and no internet for the sample.
 A mod that needs a network service may act differently. Agent output is untrusted.
 
-Use a dedicated **offline-ready Linux server template** without credentials or personal data, with an accepted
-Minecraft EULA and all required libraries. The staged template is visible to the sample, including dependency JARs.
-The input template must be under 1 GiB and contain no symlinks. Automatic server installation is separate from
-sandbox setup. The sandbox never runs server installers on the host. An absent template leaves a diagnostic
+For one Fabric JAR, the GUI checks the template library in Auto mode. If there is no compatible template,
+it offers a Java 21 server and asks for Minecraft EULA acceptance before downloading the server or libraries.
+JarProbe verifies downloads from Mojang and FabricMC and assembles the template without running an installer.
+The default cache is ~/.jarprobe/servers. The tested fallback for broad version ranges is Minecraft 1.21.1
+with Fabric Loader 0.16.14. Fabric API is staged in jarprobe-deps when published for that version.
+Other dependencies must be supplied separately. A client-only Fabric mod gets a static report.
+
+For Forge, NeoForge, CLI sandbox scans or a custom server, use an **offline-ready Linux server template**
+with an accepted EULA and all required libraries. Keep credentials and personal data out of it.
+The staged template is visible to the sample, including dependency JARs. It must be under 1 GiB and contain
+no symlinks. The sandbox never runs server installers on the host. A missing template leaves a diagnostic
 in the static report.
 
 ## Modules

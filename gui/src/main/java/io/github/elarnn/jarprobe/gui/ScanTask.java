@@ -9,6 +9,7 @@
 package io.github.elarnn.jarprobe.gui;
 
 import io.github.elarnn.jarprobe.cli.Scan;
+import io.github.elarnn.jarprobe.cli.loader.install.InstallPlan;
 import io.github.elarnn.jarprobe.cli.ScanReport;
 import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyObjectProperty;
@@ -29,7 +30,14 @@ final class ScanTask extends Task<ScanReport> {
     private final Scan.Options options;
     private final ReadOnlyObjectWrapper<Scan.Phase> phase = new ReadOnlyObjectWrapper<>(this, "phase");
 
+    private final InstallPlan approved;
+
     ScanTask(Path jar, Scan.Options options) {
+        this(jar, options, null);
+    }
+
+    ScanTask(Path jar, Scan.Options options, InstallPlan approved) {
+        this.approved = approved;
         this.jar = jar;
         this.options = options;
     }
@@ -41,6 +49,6 @@ final class ScanTask extends Task<ScanReport> {
 
     @Override
     protected ScanReport call() throws Exception {
-        return Scan.run(jar, options, step -> Platform.runLater(() -> phase.set(step)), this::updateMessage);
+        return Scan.runWithPlan(jar, options, approved, step -> Platform.runLater(() -> phase.set(step)), this::updateMessage);
     }
 }

@@ -50,9 +50,8 @@ final class InstallDialog extends VBox {
 
         getChildren().add(Ui.wrapped(Lang.t("Install the server ", "Установить сервер ") + plan.title() + "?", "title-lg"));
         getChildren().add(Ui.wrapped(Lang.t("The library has no fitting template. JarProbe can install the server "
-                + "itself - the only case when it downloads anything, and only with your consent.",
-                "Подходящего шаблона в библиотеке нет. JarProbe может установить сервер сам — "
-                + "это единственный случай, когда он что-то скачивает, и только с вашего согласия."), "option-hint"));
+                + "with your consent.",
+                "Подходящего шаблона в библиотеке нет. JarProbe может установить сервер с вашего согласия."), "option-hint"));
         VBox lines = new VBox(6);
         for (String line : plan.lines()) {
             lines.getChildren().add(Ui.wrapped(line, "step-detail"));

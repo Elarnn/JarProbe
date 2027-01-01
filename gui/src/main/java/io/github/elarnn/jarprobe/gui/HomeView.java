@@ -181,15 +181,15 @@ final class HomeView extends ScrollPane {
                 + "is the \"Static + run\" mode. The library is a folder with prepared servers in subfolders named "
                 + "<loader>-<Minecraft version>-<loader version>, for example fabric-1.20.1-0.15.11. The mod gets "
                 + "a compatible template with the fewest missing dependencies, and the Java this Minecraft needs. If none fits, "
-                + "JarProbe offers to install a server from the official site - only with your consent. The template "
+                + "JarProbe can install Fabric with your consent. Forge and NeoForge in the sandbox need a prepared template. The template "
                 + "is not changed and not run - the mod runs in a copy of it, and the copy is deleted after the run. "
                 + "The loader of the mod must match the loader of the template.",
                 "Плагины и обычные Java-программы так не проверяются — для них режим «Статика + динамика». "
                 + "Библиотека — папка с подготовленными серверами в подпапках вида "
                 + "<загрузчик>-<версия Minecraft>-<версия загрузчика>, например fabric-1.20.1-0.15.11. Для мода "
                 + "берётся совместимый шаблон с наименьшим числом недостающих зависимостей и нужная этому Minecraft Java. "
-                + "Если подходящего нет, JarProbe предложит установить сервер с официального сайта — только с "
-                + "вашего согласия. Шаблон не меняется и не запускается — мод запускается в его копии, копия "
+                + "С вашего согласия JarProbe подготовит Fabric автоматически. Для Forge и NeoForge в песочнице "
+                + "нужен готовый шаблон. Шаблон не меняется и не запускается — мод запускается в его копии, копия "
                 + "удаляется после прогона. Загрузчик мода должен совпадать с загрузчиком шаблона."), "option-hint");
         VBox server = new VBox(8, modsOnly, Ui.label(Lang.t("Template library", "Библиотека шаблонов"), "option-hint"), libraryRow,
                 Ui.label(Lang.t("A separate template (optional)", "Отдельный шаблон (необязательно)"), "option-hint"), templateRow,
@@ -338,8 +338,8 @@ final class HomeView extends ScrollPane {
             note.setText(local.isSelected()
                     ? Lang.t("No isolation. The JAR runs with your permissions and can read passwords, change files and access the network. The agent only observes. Use a disposable VM.",
                     "Без изоляции. JAR получит ваши права и сможет читать пароли, менять файлы и выходить в сеть. Агент только наблюдает. Используйте отдельную виртуальную машину.")
-                    : Lang.t("Ubuntu / WSL 2 · Linux, no external network. The first run downloads Java 21 and Bubblewrap. Windows-specific behavior may be missed.",
-                    "Ubuntu / WSL 2 без внешней сети. При первом запуске загрузятся Java 21 и Bubblewrap. Код для Windows может не сработать."));
+                    : Lang.t("Ubuntu / WSL 2 · Linux, no external network. Java 21 and Bubblewrap are downloaded once. Auto can prepare a Fabric server. Client-only mods get static analysis only.",
+                    "Ubuntu / WSL 2 без внешней сети. Java 21 и Bubblewrap загружаются один раз. Автовыбор предложит подготовить сервер Fabric. Клиентские моды проверяются только статически."));
             ordinaryMode.setText(local.isSelected() ? Lang.t("Static + run", "Статика + динамика")
                     : Lang.t("Auto", "Автовыбор"));
         };

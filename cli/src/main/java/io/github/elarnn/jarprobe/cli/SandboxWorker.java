@@ -81,6 +81,8 @@ public final class SandboxWorker {
         }
         List<Finding> dumps = result.dumpsDir() == null ? List.of() : scanner.scanClassFiles(result.dumpsDir()).stream()
                 .filter(f -> ReportSections.evidence(f, "bloat=") == null).toList();
-        new ObjectMapper().writeValue(System.out, new Evidence(run.inSandbox(), result.findings(), dumps, unverified));
+        try (var gzip = new java.util.zip.GZIPOutputStream(java.util.Base64.getEncoder().wrap(System.out))) {
+            new ObjectMapper().writeValue(gzip, new Evidence(run.inSandbox(), result.findings(), dumps, unverified));
+        }
     }
 }

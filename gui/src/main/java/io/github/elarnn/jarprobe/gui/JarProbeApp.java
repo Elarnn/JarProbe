@@ -18,6 +18,7 @@ import io.github.elarnn.jarprobe.cli.loader.JavaRuntimes;
 import io.github.elarnn.jarprobe.cli.loader.ModRequirements;
 import io.github.elarnn.jarprobe.cli.loader.TemplateLibrary;
 import io.github.elarnn.jarprobe.cli.loader.install.InstallPlan;
+import io.github.elarnn.jarprobe.cli.loader.install.SandboxFabric;
 import io.github.elarnn.jarprobe.cli.loader.install.ServerInstaller;
 import io.github.elarnn.jarprobe.core.Lang;
 import javafx.animation.FadeTransition;
@@ -277,8 +278,8 @@ public final class JarProbeApp extends Application {
         if (options.sandbox() && !sandboxConfirmed) {
             var accept = new javafx.scene.control.ButtonType(Lang.t("Continue", "Продолжить"));
             var dialog = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION,
-                    Lang.t("Requires Ubuntu x64 with systemd. On Windows use WSL 2. Java 21 and Bubblewrap are downloaded once from Adoptium and Ubuntu and verified by SHA-256. Mods need a prepared Linux server template. No fallback to local execution.",
-                    "Нужна Ubuntu x64 с systemd. На Windows используется WSL 2. JarProbe один раз загрузит Java 21 и Bubblewrap из Adoptium и Ubuntu и сверит SHA-256. Для модов нужен готовый шаблон сервера под Linux. Перехода на локальный запуск не будет."),
+                    Lang.t("Requires Ubuntu x64 with systemd. On Windows use WSL 2. Java 21 and Bubblewrap are downloaded once from Adoptium and Ubuntu and verified by SHA-256. Fabric servers can be downloaded separately with your consent. Forge and NeoForge require a prepared server. No fallback to local execution.",
+                    "Нужна Ubuntu x64 с systemd. На Windows используется WSL 2. JarProbe один раз загрузит Java 21 и Bubblewrap из Adoptium и Ubuntu и сверит SHA-256. Для Fabric предложим загрузить сервер с вашего согласия. Forge и NeoForge требуют готовый шаблон. Перехода на локальный запуск не будет."),
                     accept, javafx.scene.control.ButtonType.CANCEL);
             dialog.initOwner(stage);
             dialog.setTitle("JarProbe Sandbox");
@@ -295,7 +296,11 @@ public final class JarProbeApp extends Application {
     }
 
     private void startScan(Path jar, Scan.Options options) {
-        ScanTask task = new ScanTask(jar, options);
+        startScan(jar, options, null);
+    }
+
+    private void startScan(Path jar, Scan.Options options, InstallPlan approved) {
+        ScanTask task = new ScanTask(jar, options, approved);
         ProgressView progress = new ProgressView(jar, options, () -> task.cancel(true));
         task.phaseProperty().addListener((obs, old, phase) -> progress.setPhase(phase));
         // What is happening inside a long step: the download and the official installer of a server.
@@ -354,7 +359,7 @@ public final class JarProbeApp extends Application {
 
     /** The scan goes through the server of the loader, with a library of the user's own and nothing allowed yet. */
     private static boolean wantsServerInstall(Scan.Options options) {
-        return !options.sandbox() && options.viaServer() && !options.staticOnly() && options.serverTemplate() == null
+        return (options.sandbox() || options.viaServer()) && !options.staticOnly() && options.serverTemplate() == null
                 && !options.installServer();
     }
 
@@ -379,12 +384,20 @@ public final class JarProbeApp extends Application {
             InstallPlan plan = task.getValue();
             boolean install = plan != null
                     && InstallDialog.show(stage, plan, url -> getHostServices().showDocument(url));
-            startScan(jar, install ? options.withInstall(true) : options);
+            startScan(jar, install ? options.withInstall(true) : options,
+                    install && options.sandbox() ? plan : null);
         });
         task.setOnFailed(e -> {
             planning = false;
-            toast(Icon.ALERT, Lang.t("Could not get the server versions: ", "Не удалось узнать версии сервера: ")
-                    + message(task.getException()), true);
+            String why = Lang.t("Could not get the server versions: ", "Не удалось узнать версии сервера: ")
+                    + message(task.getException());
+            if (options.sandbox()) {
+                var warning = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.WARNING, why);
+                warning.initOwner(stage);
+                warning.setHeaderText(Lang.t("Automatic server setup unavailable. Continuing with existing files.",
+                        "Не удалось подготовить сервер. Проверка продолжится с имеющимися файлами."));
+                warning.showAndWait();
+            } else toast(Icon.ALERT, why, true);
             startScan(jar, options);
         });
         planning = true;
@@ -396,6 +409,11 @@ public final class JarProbeApp extends Application {
 
     /** The plan of an install, or null when there is nothing to install: the library already has a fitting server. */
     private static InstallPlan missingServerPlan(Path jar, Scan.Options options) throws IOException, InterruptedException {
+        if (options.sandbox()) {
+            if (Scan.blockedBySignature(jar)) return null;
+            Path root = options.serverTemplates() == null ? TemplateLibrary.defaultDir() : options.serverTemplates();
+            return new SandboxFabric().plan(jar, root).orElse(null);
+        }
         Optional<ModRequirements> read = ModRequirements.read(jar);
         if (read.isEmpty()) {
             return null;

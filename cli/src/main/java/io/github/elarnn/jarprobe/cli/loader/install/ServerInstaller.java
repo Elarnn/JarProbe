@@ -300,7 +300,7 @@ public final class ServerInstaller {
     }
 
     /** eula.txt appears only here - after the user accepted the licence themselves. */
-    private static void acceptEula(Path dir, InstallPlan plan) throws IOException {
+    static void acceptEula(Path dir, InstallPlan plan) throws IOException {
         Files.writeString(dir.resolve("eula.txt"), String.join(System.lineSeparator(),
                 "# Minecraft licence (EULA): " + plan.eula(),
                 "# The JarProbe user accepted it themselves in the server install dialog.",

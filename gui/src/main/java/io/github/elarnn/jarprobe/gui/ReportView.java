@@ -87,7 +87,13 @@ final class ReportView extends StackPane {
 
         List<Row> page = new ArrayList<>();
         page.add(new Row(TOP, () -> hero(report)));
-        if (report.unverified() != null) {
+        if (!report.run().executed() && (report.run().sandbox() || report.unverified() == null)) {
+            page.add(new Row(BLOCK, () -> notice(
+                    Lang.t("Dynamic analysis did not run", "Динамический анализ не выполнен"),
+                    Format.runSummary(report.run()),
+                    report.unverified() == null ? Lang.t("Static findings only.", "Доступен только статический анализ.")
+                            : report.unverified().advice())));
+        } else if (report.unverified() != null) {
             page.add(new Row(BLOCK, () -> unverifiedNotice(report.unverified())));
         }
         if (report.bloat() != null) {

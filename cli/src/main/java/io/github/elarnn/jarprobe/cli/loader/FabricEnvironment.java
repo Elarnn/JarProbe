@@ -12,6 +12,8 @@ import io.github.elarnn.jarprobe.cli.JavaExecutable;
 import io.github.elarnn.jarprobe.core.Lang;
 
 import java.io.IOException;
+import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
@@ -51,7 +53,18 @@ public final class FabricEnvironment extends AbstractServerEnvironment {
     public void start() throws IOException {
         String java = javaHome == null ? JavaExecutable.path() : JavaRuntimes.executable(javaHome).toString();
         String launcher = ServerTemplate.fabricLauncher(workDir).orElseThrow().getFileName().toString();
-        process = new ProcessBuilder(java, agentArg, "-jar", launcher, "nogui")
+        ProcessBuilder command = new ProcessBuilder(java, agentArg, "-jar", launcher, "nogui");
+        Path libraries = workDir.resolve("jarprobe-classpath.txt");
+        if (Files.isRegularFile(libraries)) {
+            var entries = Files.readAllLines(libraries);
+            for (String entry : entries) {
+                if (!entry.matches("libraries/[a-zA-Z0-9_+./-]+[.]jar") || entry.contains(".."))
+                    throw new IOException("Invalid Fabric classpath");
+            }
+            command = new ProcessBuilder(java, agentArg, "-cp", String.join(File.pathSeparator, entries),
+                    "net.fabricmc.loader.impl.launch.server.FabricServerLauncher", "nogui");
+        }
+        process = command
                 .directory(workDir.toFile())
                 .redirectErrorStream(true)
                 .redirectOutput(workDir.resolve("output.log").toFile())

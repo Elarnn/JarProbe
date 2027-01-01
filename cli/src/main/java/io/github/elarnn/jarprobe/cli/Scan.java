@@ -11,6 +11,8 @@ package io.github.elarnn.jarprobe.cli;
 import io.github.elarnn.jarprobe.cli.loader.ModLoaderDetector;
 import io.github.elarnn.jarprobe.cli.loader.ServerMod;
 import io.github.elarnn.jarprobe.cli.loader.install.ServerInstaller;
+import io.github.elarnn.jarprobe.cli.loader.install.InstallPlan;
+import io.github.elarnn.jarprobe.cli.loader.install.SandboxFabric;
 import io.github.elarnn.jarprobe.core.Category;
 import io.github.elarnn.jarprobe.core.Finding;
 import io.github.elarnn.jarprobe.core.Lang;
@@ -122,6 +124,11 @@ public final class Scan {
         REPORT
     }
 
+    /** Avoid prompting for a server for a sample that will never be run. Rechecked at scan time. */
+    public static boolean blockedBySignature(Path jar) throws IOException {
+        return Signatures.lookup(digest(jar, "SHA-256")) != null;
+    }
+
     private Scan() {
     }
 
@@ -153,6 +160,17 @@ public final class Scan {
     /** @param installer the source of server templates; the tests pass one that downloads from localhost */
     static ScanReport run(Path target, Options options, Consumer<Phase> progress, Consumer<String> detail,
                           ServerInstaller installer) throws IOException, InterruptedException {
+        return run(target, options, progress, detail, installer, null);
+    }
+
+    public static ScanReport runWithPlan(Path target, Options options, InstallPlan approved,
+                                         Consumer<Phase> progress, Consumer<String> detail)
+            throws IOException, InterruptedException {
+        return run(target, options, progress, detail, ServerInstaller.official(), approved);
+    }
+
+    private static ScanReport run(Path target, Options options, Consumer<Phase> progress, Consumer<String> detail,
+                                  ServerInstaller installer, InstallPlan approved) throws IOException, InterruptedException {
         progress.accept(Phase.STATIC_ANALYSIS);
         ScanReport.Target info = new ScanReport.Target(target.toAbsolutePath().toString(), Files.size(target), digest(target,"SHA-256"));
         Signatures.Match signature = Signatures.lookup(info.sha256());
@@ -190,8 +208,14 @@ public final class Scan {
                             "Выполнена только статическая проверка. Для клиентского кода нужен клиент Minecraft."),
                     Lang.t("Client-only mod", "Клиентский мод"));
         } else if (options.sandbox()) {
-            progress.accept(Phase.DYNAMIC_RUN);
             try {
+                if (approved != null && options.installServer() && options.minecraftEulaAccepted()) {
+                    progress.accept(Phase.SERVER_INSTALL);
+                    new SandboxFabric().install(approved, true, detail);
+                    options = new Options(options.timeout(), false, options.workRoot(), false, true,
+                            approved.target(), options.serverTemplates(), false, false, options.modrinth(), true);
+                }
+                progress.accept(Phase.DYNAMIC_RUN);
                 var isolated = LinuxSandbox.run(target, info.sha256(), options, detail);
                 result = new DynamicRunner.Result(isolated.run(), isolated.events(), null);
                 server = isolated.run().server();

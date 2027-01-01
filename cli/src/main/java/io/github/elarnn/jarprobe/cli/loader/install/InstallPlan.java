@@ -81,6 +81,13 @@ public record InstallPlan(LoaderType loader, Version minecraft, Version loaderVe
 
     /** What the dialog and the console show before the download starts. */
     public List<String> lines() {
+        if (javaHome == null && javaDownload == null) {
+            return List.of(Lang.t("Minecraft from Mojang, Fabric Loader, libraries and Fabric API from FabricMC.",
+                    "Minecraft от Mojang, загрузчик, библиотеки и Fabric API от FabricMC."),
+                    Lang.t("Java 21 · offline sandbox. Only a disposable copy will run.",
+                            "Java 21 · песочница без сети. Запускается только временная копия."),
+                    Lang.t("Reuse for compatible mods in ", "Кеш для совместимых модов в ") + target().toAbsolutePath());
+        }
         if (!Lang.russian()) {
             List<String> lines = new ArrayList<>(List.of(
                     "Loader: " + title(),

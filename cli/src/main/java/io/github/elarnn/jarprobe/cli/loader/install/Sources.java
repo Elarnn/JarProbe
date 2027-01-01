@@ -50,7 +50,7 @@ public record Sources(URI minecraftVersions, URI fabricGame, URI fabricLoaders, 
             URI.create("https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml"),
             "https://maven.neoforged.net/releases/net/neoforged/neoforge/",
             URI.create("https://aka.ms/MinecraftEULA"),
-            Set.of("piston-meta.mojang.com", "meta.fabricmc.net", "maven.fabricmc.net",
+            Set.of("piston-meta.mojang.com", "piston-data.mojang.com", "meta.fabricmc.net", "maven.fabricmc.net",
                     "maven.minecraftforge.net", "maven.neoforged.net",
                     // Eclipse Temurin: the list of builds, the releases on GitHub they point to and the storage
                     // GitHub redirects the download to.

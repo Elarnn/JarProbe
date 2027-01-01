@@ -156,7 +156,7 @@ final class ProgressView extends StackPane {
     private static String detail(Scan.Phase phase, Scan.Options options) {
         return switch (phase) {
             case STATIC_ANALYSIS -> Lang.t("bytecode, strings, nested jars, mod metadata", "байткод, строки, вложенные jar, метаданные мода");
-            case SERVER_INSTALL -> Lang.t("the official installer of the loader - when there is no fitting template", "официальный установщик загрузчика — если подходящего шаблона нет");
+            case SERVER_INSTALL -> Lang.t("preparing a compatible server", "подготовка совместимого сервера");
             case DYNAMIC_RUN -> Lang.t("a separate JVM, timeout " + options.timeout().toSeconds() + " s: network, files, processes",
                     "отдельная JVM, таймаут " + options.timeout().toSeconds() + " с: сеть, файлы, процессы");
             case DUMPS_ANALYSIS -> Lang.t("static analysis of the classes defined on the fly", "статический анализ классов, определённых на лету");
