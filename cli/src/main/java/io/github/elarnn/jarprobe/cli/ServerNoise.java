@@ -35,7 +35,8 @@ import java.util.zip.ZipInputStream;
  * jar, the mod's code was not on the stack: the event is the server's own. Whatever the mod does - even through the
  * loader's callbacks, a mixin or a thread it started - has a frame of its class on the stack, so it stays in the report.
  * The one exception is the loader reading an ordinary class when the mod first uses it, see {@link #ordinaryLoading}.
- * Critical findings, derived rules and the start of a process never go into the summary.
+ * Critical findings, derived rules and the start of a process never go into the summary, except for the question the
+ * console of the server asks about its terminal, see {@link #terminalQuestion}.
  */
 final class ServerNoise {
 
@@ -45,6 +46,13 @@ final class ServerNoise {
     /** Packages with the class loaders of Fabric, Forge and NeoForge. */
     private static final List<String> LOADERS = List.of("net.fabricmc.loader.impl.launch.knot.", "cpw.mods.",
             "net.neoforged.fml.classloading.");
+
+    /** The event bus of Forge makes a class "__Owner_method_Event" for every event handler of a mod. */
+    private static final String EVENT_BUS = "net.minecraftforge.eventbus.ModLauncherFactory.createWrapper";
+
+    /** The console library of Forge and NeoForge, and what it starts to find out which terminal it has. */
+    private static final String CONSOLE = "org.jline.utils.ExecHelper";
+    private static final Set<String> TERMINAL_QUESTIONS = Set.of("command=[tty]", "command=[tty.exe]");
 
     private ServerNoise() {
     }
@@ -155,6 +163,7 @@ final class ServerNoise {
     private static boolean serverOwn(Finding finding, Set<String> modClasses, Set<String> gameClasses) {
         if (finding.risk() == RiskLevel.CRITICAL || ReportSections.evidence(finding, "derived=") != null
                 || "PROCESS_START".equals(ReportSections.evidence(finding, "event="))
+                && !terminalQuestion(finding, modClasses, gameClasses)
                 || "SELF_RELAUNCH".equals(ReportSections.evidence(finding, "event="))) {
             return false;
         }
@@ -166,21 +175,35 @@ final class ServerNoise {
         return true;
     }
 
+    /** The server's own console library starting exactly "tty", with no arguments: any other process stays. */
+    private static boolean terminalQuestion(Finding finding, Set<String> modClasses, Set<String> gameClasses) {
+        String nearest = finding.evidence().stream().filter(line -> line.startsWith("at ")).findFirst().orElse(null);
+        return nearest != null && CONSOLE.equals(frameClass(nearest))
+                && gameClasses.contains(CONSOLE) && !modClasses.contains(CONSOLE)
+                && finding.evidence().stream().anyMatch(TERMINAL_QUESTIONS::contains);
+    }
+
     /**
      * A loader defines a class when something first uses it, so the code of the mod is on the stack of thousands of
      * definitions it knows nothing about. Such a definition is ordinary when the loader itself went for a class: its
-     * loadClass is on the stack, and above it there is only code the game came with. What the loader defines must also be
-     * a class it could find, of the mod or of the game; a definition without a loader is a helper that Mixin makes for
-     * the class being loaded. A loader of the mod's own, bytes handed to the real one directly and a class nobody has seen
-     * stay with the mod.
+     * loadClass is on the stack, and above it there is only code the game came with. What the loader defines must also
+     * be a class it could find, of the mod or of the game; a definition without a loader is a helper that Mixin makes
+     * for the class being loaded, and one more kind of helper is asked for by the event bus of Forge. A loader of the
+     * mod's own, bytes handed to the real one directly and a class nobody has seen stay with the mod.
      */
     private static boolean ordinaryLoading(Finding finding, Set<String> modClasses, Set<String> gameClasses) {
         String name = ReportSections.evidence(finding, "name=");
         String loader = ReportSections.evidence(finding, "loader=");
         if (!"CLASS_DEFINE".equals(ReportSections.evidence(finding, "event=")) || name == null || loader == null
-                || !("-".equals(loader) || ofLoader(loader) && (modClasses.contains(name) || gameClasses.contains(name)))) {
+                || !("-".equals(loader) || ofLoader(loader))) {
             return false;
         }
+        boolean known = "-".equals(loader) || modClasses.contains(name) || gameClasses.contains(name);
+        boolean handler = name.startsWith("__", name.lastIndexOf('.') + 1);
+        if (!known && !handler) {
+            return false;
+        }
+        boolean loading = false;
         for (String evidence : finding.evidence()) {
             if (!evidence.startsWith("at ")) {
                 continue;
@@ -189,8 +212,16 @@ final class ServerNoise {
             if (modClasses.contains(owner) || !gameClasses.contains(owner)) {
                 return false;
             }
-            if (ofLoader(owner) && frameCall(evidence).equals(owner + ".loadClass")) {
+            if (loading && frameCall(evidence).equals(EVENT_BUS)) {
                 return true;
+            }
+            if (ofLoader(owner) && frameCall(evidence).equals(owner + ".loadClass")) {
+                if (known) {
+                    return true;
+                }
+                loading = true;
+            } else if (loading) {
+                return false;
             }
         }
         return false;

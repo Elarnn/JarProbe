@@ -169,6 +169,53 @@ class ServerNoiseTest {
     }
 
     @Test
+    void theHandlerClassesOfTheForgeEventBusAreNotTheModsDoing() {
+        String loader = "cpw.mods.cl.ModuleClassLoader";
+        String bus = "net.minecraftforge.eventbus.ModLauncherFactory";
+        List<String> loading = List.of(loader + ".readerToClass(ModuleClassLoader.java:119)",
+                loader + ".loadClass(ModuleClassLoader.java:135)");
+        String wrapper = bus + ".createWrapper(ModLauncherFactory.java:24)";
+        String init = "org.example.Mod.<init>(Mod.java:9)";
+        String name = "org.example.__Mod_onTick_TickEvent";
+        Set<String> game = Set.of(loader, bus);
+
+        List<Finding> handler = List.of(loaded(name, loader, loading, wrapper, init));
+        assertEquals(handler, ServerNoise.splitDynamic(handler, MOD, game).server());
+
+        List<Finding> others = List.of(
+                loaded("org.example.Payload", loader, loading, wrapper, init),
+                loaded(name, loader, loading, init),
+                loaded(name, loader, loading, init, wrapper),
+                loaded(name, loader, loading.subList(0, 1), wrapper, init),
+                loaded(name, "org.example.Loader", loading, wrapper, init));
+        assertEquals(others, ServerNoise.splitDynamic(others, MOD, game).mine());
+        // The jar brought an event bus of its own.
+        assertEquals(handler, ServerNoise.splitDynamic(handler, Set.of("org.example.Mod", bus), game).mine());
+    }
+
+    @Test
+    void onlyTheTerminalQuestionOfTheServersConsoleIsItsOwn() {
+        String console = "org.jline.utils.ExecHelper";
+        String jline = console + ".exec(ExecHelper.java:35)";
+        String server = "net.minecrell.terminalconsole.TerminalConsoleAppender.initializeTerminal(A.java:234)";
+        Set<String> game = Set.of(console);
+
+        for (String command : List.of("tty", "tty.exe")) {
+            assertEquals(1, ServerNoise.splitDynamic(List.of(process(command, jline, server)), MOD, game).server().size());
+        }
+        List<Finding> others = List.of(
+                process("cmd, /c, tty", jline, server),
+                process("tty.exe, x", jline, server),
+                process("tty", jline, "org.example.Mod.onInitialize(Mod.java:9)"),
+                process("tty", server, jline));
+        assertEquals(others, ServerNoise.splitDynamic(others, MOD, game).mine());
+        // The library is not the server's, or the jar brought one under the same name.
+        List<Finding> question = List.of(process("tty", jline, server));
+        assertEquals(question, ServerNoise.splitDynamic(question, MOD, Set.of()).mine());
+        assertEquals(question, ServerNoise.splitDynamic(question, Set.of(console), game).mine());
+    }
+
+    @Test
     void staticFindingsInTheClassesTheServerDefinedGoWithThem() {
         Finding define = define("net.minecraft.class_7", "net.fabricmc.loader.impl.launch.knot.KnotClassLoader",
                 "net.fabricmc.loader.impl.launch.knot.KnotClassLoader.defineClassFwd(KnotClassLoader.java:165)");
@@ -259,6 +306,16 @@ class ServerNoiseTest {
         frames.forEach(frame -> evidence.add("at " + frame));
         return new Finding(Source.DYNAMIC, Category.CLASS_LOADING, RiskLevel.HIGH, ServerNoise.frameClass("at " + frames.get(0)),
                 "defineClassFwd", "Определение класса " + name + " в рантайме через java.lang.ClassLoader.defineClass", evidence);
+    }
+
+    private static Finding process(String command, String... frames) {
+        List<String> evidence = new ArrayList<>(List.of("event=PROCESS_START", "command=[" + command + "]",
+                "via=java.lang.ProcessBuilder.start"));
+        for (String frame : frames) {
+            evidence.add("at " + frame);
+        }
+        return new Finding(Source.DYNAMIC, Category.PROCESS, RiskLevel.HIGH, ServerNoise.frameClass("at " + frames[0]),
+                "exec", "Запуск процесса: " + command, evidence);
     }
 
     private static Finding file(String path, String className) {
