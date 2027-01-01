@@ -17,6 +17,8 @@ Plugins usually get static analysis only: most have no entry point to run on the
 
 ## Detection results
 
+**In our test, JarProbe flagged all 8 malicious files, and rated none of the 17 clean mods as dangerous.**
+
 | Test files | Marked SUSPICIOUS or higher | Rated dangerous (60+) |
 |---|---|---|
 | **Real malware**: 8 stealers, loaders and infected mods | **8 of 8** | **5 of 8** |
